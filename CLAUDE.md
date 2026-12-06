@@ -4,11 +4,11 @@ Context for Claude Code and Codex working in this repo.
 
 ## Pick up here — 2026-12-06
 
-- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit. No remote yet; nothing pushed.
+- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive (private); `main` and `dev` pushed.
 - Done (docs only): design review; demo scope = two of 厉娜's own accounts (`role=idol`: Baidu Weibo mirror, Sina blog); new `idol` role tier above `official`; roadmap reordered (agent before more sources); global branch model; normalization and regex traps in DESIGN §6; probe results in `docs/SOURCES.md`; API on a small HK/JP/SG VPS, PWA on pages.dev / github.io / vercel.app.
 - Verified: one GET to each demo source (SOURCES.md); `packs/lina.yaml` parses. No code exists.
 - Not verified: Baidu mirror date range, list endpoint, completeness of long posts.
-- Waiting for Yuhan: create the empty GitHub repo (no README/license/.gitignore), then approve the first push; copyright name for the MIT `LICENSE` (file not created yet); VPS provider; UI sketch + data-flow diagram before code.
+- Waiting for Yuhan: VPS provider (Phase 2); UI sketch + data-flow diagram before code. MIT `LICENSE` added (holder `byhAnita`).
 - Next action: Phase 0 skeleton (`backend/` uv project, `docker-compose.yml`, CI), then the Baidu mirror spike in `scripts/spike/`.
 
 ## Project
