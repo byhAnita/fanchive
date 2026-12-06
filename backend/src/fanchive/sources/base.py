@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
-from typing import ClassVar, Protocol
+from typing import TYPE_CHECKING, ClassVar, Protocol
 
 from fanchive.models import Document, SourceConfig
+
+if TYPE_CHECKING:  # fetch/ imports this module; the reverse is for type checkers only
+    from fanchive.fetch.context import CrawlContext
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,11 @@ class Source(Protocol):
 
     @property
     def source_key(self) -> str: ...
+
+    def iter_raw(self, ctx: CrawlContext) -> Iterator[RawItem]:
+        """Fetch and yield raw responses, every request through ctx.get().
+        Restartable from the top: on resume ctx.get() replays from disk."""
+        ...
 
     def parse(self, raw: RawItem) -> list[Document]:
         """Pure: raw response to documents, no network. Pages that only lead to

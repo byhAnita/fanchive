@@ -26,7 +26,7 @@ class SourceConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     type: str
-    key: str
+    key: str = Field(pattern=r"^[a-z0-9_]+$")  # names a folder under data/raw/ (DESIGN 5.5)
     role: Role
     name: dict[str, str]
     enabled: bool = True

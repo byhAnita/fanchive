@@ -54,12 +54,14 @@ sources:
   # --- Later sources (Phase 4), disabled ---
   - type: weibo_user
     key: lina_official
+    name: { zh: 厉娜（微博）, en: Li Na (Weibo) }
     uid: "TODO"
     role: idol
     enabled: false                   # first Phase 4 source: the mirror lacks 2009-2018-11
 
   - type: tieba_bar
     key: tieba_lina
+    name: { zh: 厉娜吧, en: Li Na bar (Tieba) }
     bar: 厉娜
     role: fan
     only_featured: true
@@ -68,6 +70,7 @@ sources:
 
   - type: wayback
     key: wayback_ent
+    name: { zh: 新浪娱乐（网页存档）, en: Sina Entertainment (Wayback Machine) }
     role: media
     url_prefixes:                    # TODO: pick sites and paths in a later spike
       - "ent.sina.com.cn/*"
@@ -76,6 +79,7 @@ sources:
 
   - type: mangou_import
     key: mangou_feixue
+    name: { zh: 飞雪档案馆, en: Feixue Archive (mangou.dev) }
     role: fan                        # per-item role from their categories
     curated_by: mangou
     only_entities: [lina]

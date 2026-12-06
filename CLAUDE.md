@@ -13,14 +13,17 @@ Context for Claude Code and Codex working in this repo.
 - Skipped on purpose: `Makefile` (Windows has no `make` by default; the commands below are enough), mypy (ROADMAP Phase 1 CI item, once there is code to type-check).
 - Done (Baidu mirror spike, 2026-12-06): Yuhan decided to send the visitor token back (exception written into `docs/ETHICS.md` first; the mangou.dev developer did the same with curl). `scripts/spike/baidu_mirror.py` (stdlib; `uv run --no-project python scripts/spike/baidu_mirror.py [MAX_PAGES]`) pages all 273 items in 28 requests. **Earliest item 2018-12-07**: the mirror has none of her 2009–2018 Weibo posts. No Weibo `mid` in items. Details: `docs/SOURCES.md`.
 - Decided (Yuhan, 2026-12-06): demo stays as is, both accounts whole (blog 2007–2010, mirror 2018–2026, gap 2010–2018); `weibo_user` is the first Phase 4 source. This widened the DESIGN §1 non-goal and the pack `range` to 2026 (DESIGN "Demo scope"). Phase 0 is complete.
-- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`). `dev` pushed through f9ab263 (step 1) on her OK, 2026-12-06; the step 2 commit is **unpushed**. Pushing needs Yuhan's OK each time.
+- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`). `dev` pushed through f9ab263 (step 1) on her OK, 2026-12-06; the step 2 commit (6c13851) and the step 3 commit are **unpushed**. Pushing needs Yuhan's OK each time.
 - Done (Phase 1 step 1, 2026-12-06): `models.py` (`SourceConfig`, `MediaRef`, `Document`: DESIGN §4.1 note), `sources/base.py` (`RawItem`, `Source` protocol, registry with discovery; DESIGN §5.1 changed: crawl context goes to `iter_raw`, not the constructor), `normalize/encoding.py`, `normalize/dates.py`, `sources/sina_blog.py` (`parse()`, `parse_list()`). Fixtures: `backend/tests/fixtures/sina_blog/` (made by `scripts/fixtures/trim_sina_blog.py`; expected values hand-written in `expected.json`). New dependencies: pydantic, beautifulsoup4, lxml, tzdata (Windows has no zone database). Why each: `docs/TECH_NOTES.md`.
 - Verified: ruff, ruff format, pytest (28 passed); 22 mutations, each red against its test, run twice with `PYTHONDONTWRITEBYTECODE=1` (one run without it showed a false survivor, likely stale bytecode, **unverified**); trim script re-run gives byte-identical fixtures; no non-ASCII in `backend/` or `scripts/fixtures/` Python source.
 - Known: `scripts/spike/*.py` (committed earlier) contain non-ASCII in two regexes; left as is, they are frozen spike records.
 - Done (Phase 1 step 2, 2026-12-06): `normalize/text.py`, `normalize()` and `simplify()` per DESIGN §6 (rewritten first: per-character t2s/NFKC/case-fold, whitespace mapped not collapsed, emoji-code rule from the mirror's real codes, offsets in code points, `text_norm` is derived). Package: official `opencc` 1.4.2 (wheels for Windows and manylinux; `opencc-python-reimplemented` clashes on the import name). Dev dependency `hypothesis`. Why: `docs/TECH_NOTES.md`; mirror emoji codes and link placeholders: `docs/SOURCES.md`.
 - Verified (step 2): ruff, ruff format, pytest (49 passed); 22 mutations, 21 red on two clean runs, the survivor an equivalent mutant (one-to-one guard seen through `simplify()`, unreachable because t2s alone never returns two characters).
 - Not verified: whether the Sina blog has `[转载]`-style bracketed titles that the emoji rule would blank (only 2 posts saved); where the mirror keeps the URLs behind `[网页链接]`.
-- Next action: Phase 1 step 3, fetch layer and the crawl command (ROADMAP): pack loader (`pyyaml`), `fetch/` (httpx, rate limiter, retries, raw store), `sina_blog.iter_raw()`, checkpoints. Tests with a fake transport only.
+- Done (Phase 1 step 3, 2026-12-06): DESIGN §5.5 written first. `packs.py` (safe_load + per-adapter models; four disabled pack sources lacked `name`, added), `fetch/` (`limiter.py` 3 s floor, `http.py` retries/stop rules, `store.py` run folders + `manifest.jsonl`, `context.py` `ctx.get()` with replay), `crawl.py`, `sina_blog.iter_raw()`, `fanchive crawl`. `since/until` dropped from `iter_raw()` until a source needs them. New dependencies: httpx, pyyaml. Why: `docs/TECH_NOTES.md`.
+- Verified (step 3): ruff, ruff format, pytest (112 passed); 53 mutations, 53 red (5 tests added because writing the mutation list showed behaviour with no test); no non-ASCII in Python source; real crawl `uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog --data-dir ../data`: 53 fetched, 0 not found, 2 min 37 s, run `data/raw/sina_blog/lina_blog/20261206T091348Z/`; all 51 posts parse, no `[...]` codes in the blog (SOURCES.md).
+- Not verified (step 3): `Retry-After` in HTTP-date form (ignored by design, fixed wait applies); a real 429/5xx from Sina (none seen); whether `album.sina.com.cn/pic/` image URLs still serve.
+- Next action: Phase 1 step 4, database (ROADMAP): SQLAlchemy models, Alembic migration for `documents`, `sources`, `crawl_runs`, `aliases`; `fanchive load`; integration test against the compose Postgres. A schema change is a red line: show Yuhan the migration before applying it.
 
 ## Project
 
@@ -47,9 +50,10 @@ cd backend && uv sync                  # install into backend/.venv
 uv run ruff check && uv run ruff format --check && uv run pytest
 bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
+cd backend && uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # 53 requests, ~2.5 min; resumes an unfinished run, --new-run for a fresh one
 ```
 
-Planned (Phase 1): `uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog`; `cd web && npm install && npm run dev`.
+Planned (Phase 1): `cd web && npm install && npm run dev`.
 
 ## Conventions
 

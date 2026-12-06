@@ -111,3 +111,33 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** the rule must hold for all of Unicode, and the cases that break it are the ones nobody lists. Mutation-checked: 21 of 22 mutations red, twice; the survivor is an equivalent mutant (the one-to-one guard seen through `simplify()`, where t2s alone can never return two characters).
 
 **Cost:** one dev dependency; random inputs, so the hard cases must be pinned with `@example` for mutation runs to be deterministic. `.hypothesis/` ignores itself.
+
+## Crawl resume by replaying the run's manifest (2026-12-06)
+
+**What:** each crawl run writes its responses into one folder plus `manifest.jsonl` (one line per request). `ctx.get(url)` first looks the URL up in that manifest; if it is there, the saved response (or the saved 404) is returned from disk. A stopped crawl is resumed by running the same adapter loop again from the top: everything already fetched replays from disk in milliseconds, and the network sees only the rest (DESIGN §5.5).
+
+**Instead of:** a checkpoint per adapter (a page number for the blog, a `ctime` cursor for the Baidu mirror) saved after each step and read back on start.
+
+**Why:** the adapter stays a plain loop with no resume code, so each new adapter cannot get resume wrong; cursors that come from response bodies (the mirror's `data.query`) are re-read from the saved bodies for free; and a resumed run stays one consistent snapshot, because its list pages are not fetched again. Tested: a crawl stopped by a network failure after 3 requests resumes in the same folder and requests only the 3 URLs it had not saved.
+
+**Cost:** an unfinished run resumed much later still uses its old list pages (start fresh with `--new-run`); each run folder keeps a full copy of the source (1.3 MB for the blog's 53 responses); one response can be fetched twice if the process dies between saving the body and writing its manifest line.
+
+## Fetch policy in one client, tested on a fake transport and a fake clock (2026-12-06)
+
+**What:** `fetch/http.py` holds the whole request policy: user agent, redirects, a rate limiter with a 3 s floor, retries with fixed waits for connection errors and 429/5xx, `NotFound` for 404/410, stop on anything else. Tests build the real `Fetcher` with an `httpx.MockTransport` (a function that answers requests) and a fake clock whose `sleep` advances time and records the wait. `tests/conftest.py` patches `httpx.HTTPTransport.handle_request` to raise, for every test, and one test proves the patch fires.
+
+**Instead of:** mocking `httpx.Client.get`, or real sleeps in tests.
+
+**Why:** everything above the socket is the production path, so the tests check the real retry and stop rules by counting the requests the fake site saw; waits are asserted exactly (`[10, 30, 90]`, `[3.0] * 5`) and the suite stays at about 3 s. The autouse guard turns the rule "never call live platforms in tests" from a convention into a failure.
+
+**Cost:** the fake site answers with the trimmed fixtures, not the live site; the real crawl at the end of step 3 is the check that the two agree (53 of 53 fetched, 51 of 51 posts parsed).
+
+## Packs: `yaml.safe_load`, then each adapter's own pydantic model (2026-12-06)
+
+**What:** `packs.py` reads the pack with `yaml.safe_load` and validates each source entry with the config model of the adapter its `type` names (`extra="forbid"`). Entries whose adapter does not exist yet get the common fields checked. Keys must be unique and usable as a folder name.
+
+**Instead of:** reading the YAML into dicts and letting each adapter pick its keys.
+
+**Why:** a typo in a pack (`blog_hots`) or an unquoted id that YAML reads as a number fails at load time with the file and the entry named, instead of crawling with a default. On its first run the loader found four disabled sources in `packs/lina.yaml` without a `name`; they now have one. `safe_load` only builds plain data; `yaml.load` with the full loader can construct arbitrary Python objects from tags (tested with a `!!python/object/apply` tag).
+
+**Cost:** two dependencies (`pyyaml`, `httpx`); a source type without an adapter is checked only loosely until its adapter exists.

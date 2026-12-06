@@ -11,15 +11,22 @@ image shapes must leave `text` and go to `media`:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
+from fanchive.fetch.http import NotFound
 from fanchive.models import Document, MediaRef, SourceConfig
 from fanchive.normalize.dates import shanghai_to_utc
 from fanchive.normalize.encoding import decode_html
 from fanchive.sources.base import ParseError, RawItem, register
 
+if TYPE_CHECKING:
+    from fanchive.fetch.context import CrawlContext
+
+BASE_URL = "https://blog.sina.com.cn"
 POST_URL_RE = re.compile(r"/s/blog_([0-9a-z]+)\.html")
 PAGE_COUNT_RE = re.compile(r"\u5171(\d+)\u9875")  # "gong N ye": N pages in all
 TIME_RE = re.compile(r"\((\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\)")
@@ -72,6 +79,30 @@ class SinaBlogSource:
     @property
     def source_key(self) -> str:
         return f"sina_blog:{self.cfg.uid}"
+
+    def iter_raw(self, ctx: CrawlContext) -> Iterator[RawItem]:
+        """Every list page, then every post once, in list order (newest first).
+        A missing list page stops the crawl (NotFound propagates); a missing
+        post is skipped, since a deleted post is normal."""
+        first = ctx.get(self._list_url(1), kind="list", name="list_1.html")
+        yield first
+        listing = parse_list(first)
+        post_ids = list(listing.post_ids)
+        for page in range(2, listing.page_count + 1):
+            item = ctx.get(self._list_url(page), kind="list", name=f"list_{page}.html")
+            yield item
+            post_ids += parse_list(item).post_ids
+        for post_id in dict.fromkeys(post_ids):  # once each, in order
+            try:
+                post = ctx.get(
+                    f"{BASE_URL}/s/blog_{post_id}.html", kind="post", name=f"post_{post_id}.html"
+                )
+            except NotFound:
+                continue
+            yield post
+
+    def _list_url(self, page: int) -> str:
+        return f"{BASE_URL}/s/articlelist_{self.cfg.uid}_0_{page}.html"
 
     def parse(self, raw: RawItem) -> list[Document]:
         if raw.kind == "list":

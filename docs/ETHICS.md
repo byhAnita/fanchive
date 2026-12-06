@@ -8,7 +8,7 @@ These rules are part of the design. Not legal advice. When in doubt, collect les
 - Use your **own** login when one is needed. No account farms.
 - Do **not** bypass captchas, paywalls, encryption or other access controls.
 - One exception, decided by Yuhan on 2026-12-06: a token that a public page hands to **every anonymous visitor** (a cookie or page value that the page's own script sends back with its requests) may be sent back by our code in the same way. Limits: no login, no forged signatures or device ids, no reverse-engineered cryptography. If the site starts asking for a captcha, a login or a computed signature, stop. Used so far only for the Baidu mirror (`Hmery-Time` cookie sent back as `Tenger-Mhor`). Why: the requests and the data are the same as a browser's; a manual browser capture (HAR) would get the same bytes, less conveniently.
-- Be slow and polite: low request rates, backoff on errors, stop on blocks.
+- Be slow and polite: low request rates, backoff on errors, stop on blocks. In code (`fetch/`, DESIGN §5.5): at least 3 s between requests, a lower setting is refused; 401/403 and other unexpected statuses stop the crawl at once.
 - Prefer the Internet Archive for old media pages when a snapshot exists.
 - Do not copy code from projects with incompatible licenses (e.g. MediaCrawler's non-commercial license) into this MIT repo.
 

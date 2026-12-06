@@ -136,7 +136,7 @@ fanchive/
 │   └── ISSUE_TEMPLATE/
 │
 └── data/                     git-ignored, local only
-    ├── raw/                  raw responses by platform/source/date
+    ├── raw/                  raw responses by platform/pack key/run (5.5)
     ├── snapshots/            exported DB snapshots
     └── cookies/              login cookies, never shared
 ```
@@ -218,9 +218,9 @@ class Source(Protocol):
     @property
     def source_key(self) -> str: ...           # e.g. "sina_blog:1282376182"
 
-    def iter_raw(self, ctx: CrawlContext, since: date | None, until: date | None) -> Iterator[RawItem]:
-        """Fetch and yield raw responses. Must save each one via ctx.raw_store
-        and respect ctx.rate_limiter. Resumable from ctx.checkpoint. (Step 3.)"""
+    def iter_raw(self, ctx: CrawlContext) -> Iterator[RawItem]:
+        """Fetch and yield raw responses, every request through ctx.get(), which
+        rate-limits, retries, saves to data/raw/ and replays on resume (5.5)."""
 
     def parse(self, raw: RawItem) -> list[Document]:
         """Pure function: raw → documents. No network. Unit-tested on fixtures."""
@@ -229,6 +229,20 @@ class Source(Protocol):
 The crawl context goes to `iter_raw()`, not to the constructor (changed 2026-12-06), so `fanchive parse` can build an adapter from the pack alone and re-parse `data/raw/` with no network. A `RawItem` carries the URL, a `kind` the adapter set when fetching (e.g. `list`, `post`), the body bytes, the `Content-Type` header, `fetched_at` and `raw_path`. Pages that only lead to other pages (a list page) give no documents; the adapter reads them with its own pure helper (e.g. `sina_blog.parse_list()`).
 
 Adapters register themselves under a `type` name used in packs (`baidu_mirror`, `weibo_user`, `tieba_bar`, `sina_blog`, `news_site`, `wayback`, `mangou_import`, `reddit_sub`). A new platform is a new module plus fixtures and tests; nothing else changes.
+
+### 5.5 Fetching and crawl runs (`fetch/`, `fanchive crawl`)
+
+Decided 2026-12-06 (Phase 1 step 3).
+
+- **One request path.** Adapters never open their own HTTP client. They call `ctx.get(url, kind=..., name=...)`, which returns a `RawItem`. Behind it: rate limiter, retries, raw store, resume.
+- **Rate limit.** At least `CRAWL_MIN_DELAY_SECONDS` between the starts of two requests, retries included. The floor is 3 s in code: a higher setting slows the crawl, a lower one is refused (ETHICS: never raise crawl rates). One crawl runs one source, one request at a time.
+- **Retries.** Retried with waits of 10, 30 and 90 s (4 attempts): connection errors and timeouts, HTTP 429, 500, 502, 503, 504. A `Retry-After` in seconds replaces the wait when it is longer; one above 300 s stops the crawl. 404 and 410 raise `NotFound`, are recorded, and are not retried: the adapter decides whether that item can be skipped (a deleted post) or not (a list page). Any other non-2xx status (401, 403, ...) stops the crawl at once: it may be a block. No jitter: one client, one request at a time, so there is no crowd of retries to spread out.
+- **Identity.** User agent `fanchive/<version> (+https://github.com/byhAnita/fanchive)`, redirects followed (the blog sends `http://` to `https://`), timeout 30 s. A source that needs other headers gets them in step 5.
+- **Raw store layout.** `data/raw/<platform>/<pack key>/<run id>/`, run id = UTC start time `YYYYMMDDTHHMMSSZ`. The pack key, not `source_key`, names the folder, because `source_key` contains `:`, which Windows forbids in file names. In each run folder: one file per response, named by the adapter (`list_1.html`, `post_<id>.html`; letters, digits, `.`, `_`, `-` only), and `manifest.jsonl`, one line per request: `url`, `final_url`, `kind`, `file`, `status`, `content_type`, `fetched_at`, `sha256`. The body is written first (to a temporary name, then renamed), the manifest line after it, so a line never points at a missing or partial file. A 404 gets a line with `file: null`. `finished.json` (end time, counts) marks a run complete. `raw_path` on a `RawItem` is relative to `data/raw/`, with `/` separators.
+- **Checkpoint = the run's manifest.** On resume, `ctx.get()` serves any URL the manifest already holds from disk, and fetches only the rest. The adapter re-runs its loop from the start, re-reading list pages (or cursors, for the Baidu mirror) from disk, so it needs no checkpoint code of its own. A run is one consistent snapshot: on resume, list pages are not fetched again. `fanchive crawl` resumes the newest unfinished run of that source; `--new-run` starts a fresh one. When `crawl_runs` exists (step 4) it records the run folder.
+- **`since` / `until`** are left out of `iter_raw()` until a source needs incremental crawls (`weibo_user`, Phase 4). Both demo accounts are crawled whole (blog: 53 requests; mirror: 28), and the pack's `range` applies at load time.
+- **Packs.** `packs.py` reads YAML with `yaml.safe_load` (plain data only; never `yaml.load`, which can build arbitrary Python objects) and validates with pydantic. A source whose `type` has an adapter is validated by that adapter's config model (`extra="forbid"`: a misspelled key is an error). A source whose `type` has no adapter yet (e.g. `tieba_bar`) is checked for the common fields only, and `crawl` refuses it. Source keys must be unique within a pack.
+- **Command.** `fanchive crawl --pack PATH --source KEY [--data-dir DIR] [--new-run]`. `--data-dir` defaults to `$DATA_DIR`; with neither, the command stops (no guessed path). Exit 0 when the run finishes, 1 when it stops; the message says to rerun the same command to resume.
 
 ### 5.2 Credibility: two separate ideas
 
