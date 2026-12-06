@@ -11,9 +11,9 @@ Goal: prove that 厉娜's Weibo mirror and Sina blog can be collected, with date
 - [x] `git init`, branches `main` and `dev` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); public GitHub repo, MIT license
 - [x] Data-flow diagrams before any code: [DATAFLOW.md](DATAFLOW.md)
 - [x] README in en and zh
-- [ ] Repo skeleton per [DESIGN.md §3](DESIGN.md#3-repository-layout)
-- [ ] `docker-compose.yml` with Postgres; `uv` project for `backend/`
-- [ ] CI: ruff + pytest on every push
+- [x] Repo skeleton per [DESIGN.md §3](DESIGN.md#3-repository-layout): only the folders Phase 0 uses; the rest appear with their code
+- [x] `docker-compose.yml` with Postgres; `uv` project for `backend/`
+- [x] CI: ruff + pytest on every push, plus a guard that no `data/`, `.env` or cookie file is tracked
 - [ ] Spike scripts (throwaway, in `scripts/spike/`):
   - [ ] Baidu mirror: find the feed XHR, page through all ~273 items, record the **earliest date** and whether items carry the original Weibo id, full text of long posts, reposted content
   - [ ] Sina blog: list all ~51 posts, fetch one, record dates and encoding

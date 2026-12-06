@@ -42,6 +42,7 @@
 | [ROADMAP.md](docs/ROADMAP.md) | 阶段与里程碑 |
 | [SOURCES.md](docs/SOURCES.md) | 各数据源说明与探查结果 |
 | [ETHICS.md](docs/ETHICS.md) | 抓取与发布规则 |
+| [TECH_NOTES.md](docs/TECH_NOTES.md) | 每种技术为什么胜过简单做法 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 分支、提交、检查 |
 
 ## 伦理

@@ -5,16 +5,16 @@ Context for Claude Code and Codex working in this repo.
 ## Pick up here — 2026-12-06
 
 - Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
-- Done (docs only): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE` (holder `byhAnita`); data-flow diagrams in `docs/DATAFLOW.md` (they surfaced two search rules, now in DESIGN §7: highlight position from the engine that matched, API sends segments not offsets); README in en (`README.md`) and zh (`README.zh-CN.md`), linked to each other at the top.
-- Decided 2026-12-06: VPS choice is discussed at the start of Phase 2, not before. UI layout sketch is postponed until the search API works end to end (ROADMAP Phase 1).
-- Verified: one GET to each demo source (SOURCES.md); `packs/lina.yaml` parses. No code exists.
-- Verified 2026-12-06: all 4 Mermaid diagrams in DATAFLOW.md render with mermaid-cli 12.2.0 (installed in a temp folder, not in the repo; overview switched to top-to-bottom so it fits a phone).
-- Not verified: GitHub's own Mermaid rendering (different Mermaid version); Baidu mirror date range, list endpoint, completeness of long posts.
-- Next action: Phase 0 skeleton (`backend/` uv project, `docker-compose.yml`, CI), then the Baidu mirror spike in `scripts/spike/`.
+- Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
+- Done (Phase 0 skeleton, 2026-12-06): `backend/` uv package (src layout, console script `fanchive`, ruff + pytest), `docker-compose.yml` (Postgres 16, localhost only), `.github/workflows/ci.yml` (tracked-files guard, `uv sync --locked`, ruff, pytest), `scripts/check_tracked.sh`. Why each choice: `docs/TECH_NOTES.md`.
+- Verified: `uv run ruff check`, `ruff format --check`, `pytest` (1 passed) in `backend/`; the packaging test fails when the entry point is broken; `check_tracked.sh` fails on a tracked `data/` file, `.env`, `backend/.env.local` and `cookies-*.txt`, passes on `.env.example` (scratch clone); `docker compose config` passes with `.env.example` and fails loudly without values.
+- Not verified: `docker compose up` (Docker Desktop was not running); the CI run itself (runs on the next push); Baidu mirror date range, list endpoint, completeness of long posts.
+- Skipped on purpose: `Makefile` (Windows has no `make` by default; the commands below are enough), mypy (ROADMAP Phase 1 CI item, once there is code to type-check).
+- Next action: start Docker Desktop, `cp .env.example .env`, `docker compose up -d --wait db`; then the Baidu mirror spike in `scripts/spike/`.
 
 ## Project
 
-Fanchive: crawl a small curated set of sources about an idol's early years into Postgres, then serve zh/en search through a FastAPI API and a PWA. First demo: 厉娜, about 320 documents from her own accounts (Weibo via a Baidu mirror, plus the Sina blog). Full design: `docs/DESIGN.md`. Data flow: `docs/DATAFLOW.md`. Plan: `docs/ROADMAP.md`. Sources: `docs/SOURCES.md`. Rules: `docs/ETHICS.md`.
+Fanchive: crawl a small curated set of sources about an idol's early years into Postgres, then serve zh/en search through a FastAPI API and a PWA. First demo: 厉娜, about 320 documents from her own accounts (Weibo via a Baidu mirror, plus the Sina blog). Full design: `docs/DESIGN.md`. Data flow: `docs/DATAFLOW.md`. Plan: `docs/ROADMAP.md`. Sources: `docs/SOURCES.md`. Rules: `docs/ETHICS.md`. Why each technique: `docs/TECH_NOTES.md`.
 
 ## Layout
 
@@ -30,14 +30,15 @@ Python 3.12, uv, FastAPI, SQLAlchemy 2, Alembic, Postgres 16, httpx, OpenCC, pyt
 
 ## Commands
 
-Fill these in as they are created.
-
 ```bash
-docker compose up -d db
-cd backend && uv sync && uv run pytest
-uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog
-cd web && npm install && npm run dev
+cp .env.example .env                   # once; never commit .env
+docker compose up -d --wait db         # Postgres 16 on 127.0.0.1:5432
+cd backend && uv sync                  # install into backend/.venv
+uv run ruff check && uv run ruff format --check && uv run pytest
+bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
 ```
+
+Planned (Phase 1): `uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog`; `cd web && npm install && npm run dev`.
 
 ## Conventions
 

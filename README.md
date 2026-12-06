@@ -40,6 +40,7 @@ Planned stack: Python 3.12, FastAPI, Postgres, React + Vite + TypeScript, Docker
 | [ROADMAP.md](docs/ROADMAP.md) | phases and milestones |
 | [SOURCES.md](docs/SOURCES.md) | per-source notes and probe results |
 | [ETHICS.md](docs/ETHICS.md) | crawling and publishing rules |
+| [TECH_NOTES.md](docs/TECH_NOTES.md) | why each technique beat the simple option |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | branches, commits, checks |
 
 ## Ethics
