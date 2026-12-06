@@ -2,3 +2,5 @@
 *.png binary
 *.jpg binary
 *.ico binary
+# Recorded responses: keep the bytes exactly as fetched
+backend/tests/fixtures/** -text

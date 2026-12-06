@@ -41,3 +41,53 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** `.gitignore` only stops `git add` of untracked files. `git add -f`, or a file tracked before the ignore rule existed, gets past it. In a public repo, a tracked file is a published file. Mutation-checked in a scratch clone: each of `data/raw/x.json`, `.env`, `backend/.env.local`, `packs/cookies-weibo.txt` fails it; `backend/.env.example` passes.
 
 **Cost:** CI catches it after the push, so the file is already on GitHub at that point and needs history cleaning. Run the script before pushing anything near `data/`.
+
+## Adapter registry filled by discovery, not by a list (2026-12-06)
+
+**What:** each adapter class carries `@register`, which files it under its pack `type` (`sina_blog`, later `baidu_mirror`). `source_class(type)` first imports every module in `fanchive/sources/` with `pkgutil.iter_modules`, so the decorator has run before the lookup. The `Source` protocol (`sources/base.py`) is structural: an adapter needs no base class, only the attributes and methods the protocol names.
+
+**Instead of:** a dict in one file that maps names to classes and must be edited for every new adapter.
+
+**Why:** a hand-kept list is the one thing that goes stale. `tests/unit/test_registry.py` checks the folder against the registry (every module except `base.py` registers a type) and runs the lookup in a fresh interpreter, where no adapter has been imported yet. Mutation-checked: removing `@register` or the discovery loop turns them red.
+
+**Cost:** an import error in any adapter module breaks every lookup, not just that adapter's; and only `base.py` may sit in `sources/` without registering (helpers live in `normalize/`).
+
+## HTML parsed into a tree (BeautifulSoup + lxml), not matched with regexes (2026-12-06)
+
+**What:** `sina_blog.parse()` builds a tree with BeautifulSoup over the lxml parser and selects by id and class.
+
+**Instead of:** the spike's regexes, which find the body with `.*?</div>` and break as soon as the body contains a nested `<div>` (the 2007 post does).
+
+**Why:** old pages are invalid HTML. The 2010 post nests `<a>` inside `<a>`; lxml repairs that the way browsers do (it closes the outer link first), so the parser matches image links by `href` and is indifferent to which repair happened. Text extraction follows HTML rules: whitespace in the source collapses, and `<br>` and block elements become line breaks.
+
+**Cost:** two dependencies (`beautifulsoup4`, `lxml`, which has compiled wheels for Windows and Linux) and slower parsing than a regex, irrelevant at 53 pages.
+
+## Decode with the declared charset, strictly (2026-12-06)
+
+**What:** `normalize/encoding.py` takes the charset from the `Content-Type` header, then from `<meta charset>` in the first 4 KB, and otherwise raises. `gb2312` and `gbk` are decoded as `gb18030`. Decoding is strict.
+
+**Instead of:** `body.decode("utf-8", errors="replace")`, or letting BeautifulSoup guess.
+
+**Why:** Sina blog post pages send `text/html` with no charset (probed); assuming a default would turn every Chinese character into mojibake. Old pages labelled gb2312 often contain characters only GBK has (镕, as in 朱镕基), and Python's `gb2312` codec rejects them; gb18030 is a superset of both. Strict decoding turns a wrong label into an error instead of silently replacing characters with `?`, which would corrupt search text.
+
+**Cost:** a page with no declared charset fails until detection is added (planned when a source needs it, DESIGN §6).
+
+## IANA time zone plus the `tzdata` package (2026-12-06)
+
+**What:** platform times are parsed as `ZoneInfo("Asia/Shanghai")` and converted to UTC; `tzdata` is a runtime dependency. The pydantic `Document` rejects naive times and converts aware ones to UTC.
+
+**Instead of:** a fixed `+08:00` offset, or relying on the system's zone database.
+
+**Why:** China observed summer time in 1986–1991, which a fixed offset gets wrong (not relevant to 2005+ content, but a named zone costs nothing). Windows has no system zone database: without `tzdata`, `ZoneInfo("Asia/Shanghai")` raises `ZoneInfoNotFoundError` there (probed 2026-12-06). Linux CI would not have caught that.
+
+**Cost:** one small dependency whose data must be updated now and then (`uv lock --upgrade-package tzdata`).
+
+## Fixtures cut from raw responses by a script, plus synthetic pages (2026-12-06)
+
+**What:** `scripts/fixtures/trim_sina_blog.py` slices the bytes of the parts the parser reads out of the spike's raw pages; `.gitattributes` marks `backend/tests/fixtures/**` `-text` so git never rewrites them. Expected titles and text live in `fixtures/sina_blog/expected.json`, written by hand from reading the pages. Shapes the two real posts lack (a plain `<img>`, a bare placeholder, `<br>` inside a paragraph, a page missing its title, time or body) are tested on small synthetic pages.
+
+**Instead of:** committing whole pages (20 KB each, with sidebars and other users' names), trimming by hand, or generating the expected values from the parser's own output.
+
+**Why:** slicing bytes keeps the real broken markup; parsing and re-serialising would have repaired it. The script makes the trim repeatable (re-running it gives identical bytes). Hand-written expectations test the parser against the page, not against itself. The synthetic pages exist because mutation testing found two checks the real fixtures could not exercise: every `<br>` sat next to a block boundary, and the missing-body check was masked by the missing-time check firing first.
+
+**Cost:** fixtures can only be regenerated where `data/raw/` holds the spike files; expected values must be edited by hand if a fixture changes.

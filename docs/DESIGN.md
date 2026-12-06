@@ -188,6 +188,14 @@ One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply,
 
 `MediaRef`: `{ "type": "image"|"video"|"audio", "url": "...", "archive_url": null, "local_path": null, "caption": null }`.
 
+The pydantic `Document` in `models.py` is what `parse()` returns, so it holds only what a parser can know (decided 2026-12-06, Phase 1 step 1):
+
+- No `id`, `parent_id` or `thread_id`: the database assigns them at load time. Links between documents arrive with the first threaded source (Tieba, Phase 4); until then no demo document has a parent.
+- No `about_period` yet (later, see above).
+- `text_norm` and `content_hash` are derived from `text` by the one `normalize()` (step 2), never set by an adapter.
+- `published_at` and `fetched_at` must be timezone-aware; the model converts them to UTC and rejects naive times.
+- `text` may be empty: a post that is only images (the blog's 《忘》) keeps its title and its `media`.
+
 ### 4.2 Other tables
 
 - `sources`: one row per configured source (pack, platform, key, role, display name).
@@ -200,17 +208,25 @@ One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply,
 
 ```python
 class Source(Protocol):
-    platform: ClassVar[str]
+    type: ClassVar[str]                        # name used in packs, e.g. "baidu_mirror"
+    platform: ClassVar[str]                    # stored on documents, e.g. "weibo"
+    parser_version: ClassVar[str]              # bump when parse() output changes
+    config_model: ClassVar[type[SourceConfig]] # validates this type's pack entry
 
-    def __init__(self, cfg: SourceConfig, ctx: CrawlContext) -> None: ...
+    def __init__(self, cfg: SourceConfig) -> None: ...
 
-    def iter_raw(self, since: date | None, until: date | None) -> Iterator[RawItem]:
+    @property
+    def source_key(self) -> str: ...           # e.g. "sina_blog:1282376182"
+
+    def iter_raw(self, ctx: CrawlContext, since: date | None, until: date | None) -> Iterator[RawItem]:
         """Fetch and yield raw responses. Must save each one via ctx.raw_store
-        and respect ctx.rate_limiter. Resumable from ctx.checkpoint."""
+        and respect ctx.rate_limiter. Resumable from ctx.checkpoint. (Step 3.)"""
 
     def parse(self, raw: RawItem) -> list[Document]:
         """Pure function: raw → documents. No network. Unit-tested on fixtures."""
 ```
+
+The crawl context goes to `iter_raw()`, not to the constructor (changed 2026-12-06), so `fanchive parse` can build an adapter from the pack alone and re-parse `data/raw/` with no network. A `RawItem` carries the URL, a `kind` the adapter set when fetching (e.g. `list`, `post`), the body bytes, the `Content-Type` header, `fetched_at` and `raw_path`. Pages that only lead to other pages (a list page) give no documents; the adapter reads them with its own pure helper (e.g. `sina_blog.parse_list()`).
 
 Adapters register themselves under a `type` name used in packs (`baidu_mirror`, `weibo_user`, `tieba_bar`, `sina_blog`, `news_site`, `wayback`, `mangou_import`, `reddit_sub`). A new platform is a new module plus fixtures and tests; nothing else changes.
 

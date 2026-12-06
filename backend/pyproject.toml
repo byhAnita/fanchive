@@ -7,7 +7,12 @@ authors = [
     { name = "byhAnita", email = "52732052+byhAnita@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "lxml>=6.2.1",
+    "pydantic>=2.14.4",
+    "tzdata>=2026.6",
+]
 
 [project.scripts]
 fanchive = "fanchive.cli:main"

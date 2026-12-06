@@ -1,0 +1,83 @@
+"""The adapter contract (DESIGN 5.1): RawItem, the Source protocol and the registry.
+
+A pack names each source by `type`. The registry maps that name to an adapter
+class. Adapters add themselves with @register; source_class() first imports
+every module in this package, so a new adapter module needs no list updated
+by hand.
+"""
+
+from __future__ import annotations
+
+import importlib
+import pkgutil
+from dataclasses import dataclass
+from datetime import datetime
+from typing import ClassVar, Protocol
+
+from fanchive.models import Document, SourceConfig
+
+
+@dataclass(frozen=True)
+class RawItem:
+    """One response as fetched and saved under data/raw/: the input of parse()."""
+
+    url: str
+    kind: str  # set by the adapter when fetching, e.g. "list" or "post"
+    body: bytes
+    content_type: str | None  # the HTTP header as received, charset or not
+    fetched_at: datetime
+    raw_path: str  # relative to data/raw/
+
+
+class Source(Protocol):
+    type: ClassVar[str]  # name used in packs, e.g. "baidu_mirror"
+    platform: ClassVar[str]  # stored on documents, e.g. "weibo"
+    parser_version: ClassVar[str]  # bump when parse() output changes
+    config_model: ClassVar[type[SourceConfig]]  # validates this type's pack entry
+
+    def __init__(self, cfg: SourceConfig) -> None: ...
+
+    @property
+    def source_key(self) -> str: ...
+
+    def parse(self, raw: RawItem) -> list[Document]:
+        """Pure: raw response to documents, no network. Pages that only lead to
+        other pages (lists) give an empty list."""
+        ...
+
+
+class ParseError(ValueError):
+    """A page lacks something the parser needs; the message names the URL."""
+
+
+_REGISTRY: dict[str, type[Source]] = {}
+
+
+def register[S: type[Source]](cls: S) -> S:
+    """Class decorator: make an adapter available under its `type` name."""
+    if cls.type in _REGISTRY and _REGISTRY[cls.type] is not cls:
+        raise ValueError(f"source type {cls.type!r} registered twice")
+    _REGISTRY[cls.type] = cls
+    return cls
+
+
+def _import_adapters() -> None:
+    package = importlib.import_module("fanchive.sources")
+    for module in pkgutil.iter_modules(package.__path__):
+        importlib.import_module(f"{package.__name__}.{module.name}")
+
+
+def source_class(type_name: str) -> type[Source]:
+    """The adapter class for a pack's `type`, e.g. source_class("sina_blog")."""
+    _import_adapters()
+    try:
+        return _REGISTRY[type_name]
+    except KeyError:
+        known = ", ".join(sorted(_REGISTRY))
+        raise KeyError(f"unknown source type {type_name!r}; known: {known}") from None
+
+
+def registered_types() -> dict[str, str]:
+    """Every registered `type`, mapped to the module that defines it."""
+    _import_adapters()
+    return {name: cls.__module__ for name, cls in sorted(_REGISTRY.items())}

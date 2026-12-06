@@ -13,7 +13,11 @@ Context for Claude Code and Codex working in this repo.
 - Skipped on purpose: `Makefile` (Windows has no `make` by default; the commands below are enough), mypy (ROADMAP Phase 1 CI item, once there is code to type-check).
 - Done (Baidu mirror spike, 2026-12-06): Yuhan decided to send the visitor token back (exception written into `docs/ETHICS.md` first; the mangou.dev developer did the same with curl). `scripts/spike/baidu_mirror.py` (stdlib; `uv run --no-project python scripts/spike/baidu_mirror.py [MAX_PAGES]`) pages all 273 items in 28 requests. **Earliest item 2018-12-07**: the mirror has none of her 2009–2018 Weibo posts. No Weibo `mid` in items. Details: `docs/SOURCES.md`.
 - Decided (Yuhan, 2026-12-06): demo stays as is, both accounts whole (blog 2007–2010, mirror 2018–2026, gap 2010–2018); `weibo_user` is the first Phase 4 source. This widened the DESIGN §1 non-goal and the pack `range` to 2026 (DESIGN "Demo scope"). Phase 0 is complete.
-- Next action: **Yuhan to OK the Phase 1 order of work** in `docs/ROADMAP.md` (6 steps; step 1 = `models.py`, `sources/base.py`, `sina_blog.parse()` on trimmed fixtures, adds pydantic, beautifulsoup4, lxml). Then start step 1. `dev` is unpushed; pushing needs Yuhan's OK.
+- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`) and the push of `dev` (pushed 76c6cf3, 2026-12-06).
+- Done (Phase 1 step 1, 2026-12-06): `models.py` (`SourceConfig`, `MediaRef`, `Document`: DESIGN §4.1 note), `sources/base.py` (`RawItem`, `Source` protocol, registry with discovery; DESIGN §5.1 changed: crawl context goes to `iter_raw`, not the constructor), `normalize/encoding.py`, `normalize/dates.py`, `sources/sina_blog.py` (`parse()`, `parse_list()`). Fixtures: `backend/tests/fixtures/sina_blog/` (made by `scripts/fixtures/trim_sina_blog.py`; expected values hand-written in `expected.json`). New dependencies: pydantic, beautifulsoup4, lxml, tzdata (Windows has no zone database). Why each: `docs/TECH_NOTES.md`.
+- Verified: ruff, ruff format, pytest (28 passed); 22 mutations, each red against its test, run twice with `PYTHONDONTWRITEBYTECODE=1` (one run without it showed a false survivor, likely stale bytecode, **unverified**); trim script re-run gives byte-identical fixtures; no non-ASCII in `backend/` or `scripts/fixtures/` Python source.
+- Known: `scripts/spike/*.py` (committed earlier) contain non-ASCII in two regexes; left as is, they are frozen spike records.
+- Next action: Phase 1 step 2, `normalize()` (ROADMAP). First check which OpenCC package installs on Windows and in CI (**unverified**: `opencc` vs `opencc-python-reimplemented`).
 
 ## Project
 
@@ -39,6 +43,7 @@ docker compose up -d --wait db         # Postgres 16 on 127.0.0.1:5432
 cd backend && uv sync                  # install into backend/.venv
 uv run ruff check && uv run ruff format --check && uv run pytest
 bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
+uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
 ```
 
 Planned (Phase 1): `uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog`; `cd web && npm install && npm run dev`.
