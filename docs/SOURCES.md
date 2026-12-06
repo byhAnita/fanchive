@@ -22,6 +22,15 @@ Spike 2026-12-06 (static reading of `profile.3aa16d4c.js`, then 6 requests by ha
 - **probed**: the home page sets `Hmery-Time=<number>` and writes the same number into `runtime.staticMap.timestamp`; the bundle sends it back as the `Tenger-Mhor` query parameter. This looks like an anti-scraping token. **Not tried**: replaying it by hand. Stopped there because ETHICS.md forbids bypassing access controls; the way forward is Yuhan's decision (see the handoff block in `CLAUDE.md`).
 - Spike files are in `data/raw/baidu_mirror/spike/` (git-ignored): `home.html`, the two bundles, the failed responses.
 
+Spike 2026-12-06, after Yuhan's decision to send the visitor token back (`scripts/spike/baidu_mirror.py`; 29 requests, 3 s apart, no login; exception recorded in ETHICS.md):
+
+- **probed**: the token is the same value in the `Hmery-Time` cookie and `runtime.staticMap.timestamp` (3445898827 on two loads hours apart, so not per-request). With it, the list call works. Parameters as the bundle's `getListData` sends them: the `main` tab URL from `runtime.user.tabs`, plus `format=jsonp`, `otherext=h5_<data-version>`, `Tenger-Mhor=<token>`, `sid=`, `timeout=5000`, `ext={"uk":...,"lastcontent_nid":""}`, `callback`; Referer = the home page.
+- **probed**: cursor pagination works. `data.query.ctime` from one response goes into the next request; `hasMore` turns 0 on the last page. **28 pages, 273 items, 273 unique `feed_id`.**
+- **probed**: dates (`dynamic_ctime`, Unix seconds) run **2018-12-07 to 2026-12-02**. Per year: 2018: 7, 2019: 24, 2020: 77, 2021: 32, 2022: 14, 2023: 14, 2024: 36, 2025: 32, 2026: 37. **No 2009–2018 posts: the mirror does not cover her early years.** Types: 252 `dynamic`, 12 `video`, 9 `mainSmallVideo`.
+- **probed**: items carry `source_from: weibo_spider` (Baidu copied them from Weibo) but no Weibo `mid`; `third_id` is empty.
+- **not checked**: whether long posts are complete; reposted content; images.
+- **Verdict: go for 2018-12 onward, no-go for the early years.** the rule in DESIGN §13 (open questions) applies: the direct Weibo adapter moves up (Yuhan to confirm).
+
 Original spike plan: open the page in a headless browser (Playwright), record the JSON responses as it scrolls, save them to `data/raw/baidu_mirror/`. If the list call turns out to be a plain GET with a cursor, replay it with httpx and drop the browser.
 
 ## Sina blog 厉娜 (demo)

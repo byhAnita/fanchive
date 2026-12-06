@@ -335,7 +335,7 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 
 ## 13. Open questions
 
-- **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4.
+- **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md).
 - Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.
