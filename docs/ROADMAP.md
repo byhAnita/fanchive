@@ -18,12 +18,21 @@ Goal: prove that 厉娜's Weibo mirror and Sina blog can be collected, with date
   - [x] Baidu mirror: find the feed XHR, page through all ~273 items, record the **earliest date** and whether items carry the original Weibo id, full text of long posts, reposted content (273 items, **earliest 2018-12-07**, no Weibo id; long posts and reposts not checked; see SOURCES.md)
   - [x] Sina blog: list all ~51 posts, fetch one, record dates and encoding (51 posts, 2007-03 to 2010-03, UTF-8; see SOURCES.md)
   - [x] Ask the mangou.dev owner how far back the Baidu mirror goes, and what they found missing (2026-12-06: they replayed the page token with curl; date range not answered)
-- [ ] Write findings into [SOURCES.md](SOURCES.md)
-- [ ] Go / no-go per source. If the mirror has no 2009–2015 items, decide before Phase 1 whether a direct Weibo adapter moves up
+- [x] Write findings into [SOURCES.md](SOURCES.md)
+- [x] Go / no-go per source. If the mirror has no 2009–2015 items, decide before Phase 1 whether a direct Weibo adapter moves up (2026-12-06: both go; the mirror has no early years; Yuhan kept the demo as is, gap 2010–2018 included, and put `weibo_user` first in Phase 4)
 
 ## Phase 1: MVP (thin vertical slice)
 
-Goal: search the 厉娜 demo corpus (~320 documents, all from her own accounts) from a phone.
+Goal: search the 厉娜 demo corpus (~320 documents, all from her own accounts: blog 2007–2010, Weibo via the mirror 2018–2026) from a phone.
+
+Order of work (proposed 2026-12-06, **awaiting Yuhan's OK**). One adapter end to end first, the simplest one (`sina_blog`: plain GETs, no token), then the second. Each step is one batch: code, tests, docs, commit.
+
+1. **Types and the first parser, no network.** `models.py` (`Document`, `MediaRef` as pydantic models, fields per DESIGN §4.1), `sources/base.py` (`RawItem`, `Source` protocol, registry by pack `type`), `sources/sina_blog.py` with `parse()` only. Fixtures: trimmed copies of the two spike post pages (2007 lazy `real_src` images; 2010 truncated `http://s8/...` links) and of list page 2, in `backend/tests/fixtures/sina_blog/`. Tests from SOURCES.md facts: title, time with seconds (Asia/Shanghai to UTC, `date_precision=exact`), both image shapes out of `text` and into `media`, list page gives ids but no documents, decoding by `<meta charset>` when the header has none. New dependencies: `pydantic`, `beautifulsoup4` + `lxml` (HTML parser; the spike's regexes break on nesting).
+2. **`normalize()`**, length-preserving (DESIGN §6): OpenCC character-level t2s, width folding, lower-case, emoji codes to spaces; one function for documents and queries; property test `len(text_norm) == len(text)`. New dependency: an OpenCC package (**unverified** which one installs cleanly on Windows and in CI: the C++ binding `opencc` or the pure-Python `opencc-python-reimplemented`; check before choosing).
+3. **Fetch layer and the crawl command.** Pack loader with validation (`packs.py`, `pyyaml`), `fetch/` (httpx client, rate limiter, retries with backoff, raw store under `data/raw/<platform>/<source_key>/`), `sina_blog.iter_raw()`, checkpoints, `fanchive crawl --pack ... --source lina_blog`. Tests use a fake transport, never the live site. One real crawl (53 requests, 3 s apart) by hand at the end.
+4. **Database.** SQLAlchemy models, Alembic migration for `documents`, `sources`, `crawl_runs`, `aliases`; `fanchive load` (upsert on `(platform, external_id)`, skip when `content_hash` is unchanged); integration test against the compose Postgres.
+5. **`baidu_mirror` adapter**, same pattern as steps 1 and 3 (`platform=weibo`, `via=baidu_mirror`; token handling per ETHICS.md).
+6. Search, API, UI sketch, PWA, CI types, tag: the remaining checklist below.
 
 - [ ] `models.py`, `Source` protocol, adapter registry, pack loader with validation
 - [ ] Raw store, rate limiter, retries, checkpoints
@@ -59,10 +68,10 @@ Goal: search the 厉娜 demo corpus (~320 documents, all from her own accounts) 
 
 Each one needs a spike first. Fan sources bring the privacy defaults in DESIGN §5.3 into play.
 
+- [ ] Direct `weibo_user` adapter, **first** (decided 2026-12-06): the Baidu mirror has none of her 2009–2018-11 Weibo posts. Own login, ETHICS.md
 - [ ] mangou.dev 飞雪档案馆 import (only with permission)
 - [ ] Tieba 厉娜吧, featured (精华) threads
 - [ ] Wayback CDX + `news_site` rules for 2006–2008 media
-- [ ] Direct `weibo_user` adapter (if the Baidu mirror has gaps)
 - [ ] Privacy defaults for fan content: pseudonymous authors, snippets only
 - [ ] pg_bigm, if keyword search on the larger corpus gets slow (measure first)
 

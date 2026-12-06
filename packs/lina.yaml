@@ -8,9 +8,11 @@ display_name:
   zh: 厉娜
   en: Li Na
 
+# The project is about 2005-2015. The demo takes her own two accounts whole,
+# so the range reaches the present (decided 2026-12-06, DESIGN "Demo scope").
 range:
   from: 2005-01-01
-  to: 2015-12-31
+  to: 2026-12-31
 
 entities:
   - id: lina
@@ -54,7 +56,7 @@ sources:
     key: lina_official
     uid: "TODO"
     role: idol
-    enabled: false                   # only if the Baidu mirror has gaps
+    enabled: false                   # first Phase 4 source: the mirror lacks 2009-2018-11
 
   - type: tieba_bar
     key: tieba_lina

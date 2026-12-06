@@ -4,6 +4,8 @@ Status: draft v0.2 (2026-12-06). This is the working design; update it when a de
 
 **Demo scope (decided 2026-12-06).** The first demo uses two sources only, both 厉娜's own accounts (`role=idol`): her Weibo posts as mirrored on her Baidu homepage (~273 items), and her Sina blog (~51 posts). That makes about 320 documents. Tieba, Wayback, mangou.dev and a direct Weibo adapter come after the fact-check agent (ROADMAP Phase 4). Counts come from a single probe on 2026-12-06; see [SOURCES.md](SOURCES.md).
 
+**Coverage of the demo (decided 2026-12-06, after the spikes).** The mirror holds only 2018-12 to 2026, the blog 2007-03 to 2010-03, so the demo has a gap from 2010 to 2018. Yuhan decided to keep the demo as is and take both accounts whole, recent posts included, and to make the direct `weibo_user` adapter the first source after the demo (ROADMAP Phase 4). The demo proves the pipeline and the search; the early-years coverage comes from the later sources.
+
 ## 1. Goals and non-goals
 
 **Goals**
@@ -18,7 +20,7 @@ Status: draft v0.2 (2026-12-06). This is the working design; update it when a de
 **Non-goals (for now)**
 
 - Crawling everything on a platform. We crawl named accounts, bars and sites only.
-- Recent content. The first demo covers 2005–2015; content from 2026 is out of scope.
+- Recent content from sources other than the idol's own accounts. The project is about the early years (2005–2015). The demo is the exception: it takes her own two accounts whole, 2007–2026 (see Demo scope above).
 - Real-time crawling. Crawling is manual and runs locally.
 - Hosting media files. We store media *references* only.
 
@@ -335,7 +337,7 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 
 ## 13. Open questions
 
-- **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md).
+- **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md). **Decided 2026-12-06 (Yuhan):** the demo stays as is, with the 2010–2018 gap; `weibo_user` becomes the first Phase 4 source instead of entering the demo.
 - Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.

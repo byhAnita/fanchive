@@ -29,7 +29,7 @@ Spike 2026-12-06, after Yuhan's decision to send the visitor token back (`script
 - **probed**: dates (`dynamic_ctime`, Unix seconds) run **2018-12-07 to 2026-12-02**. Per year: 2018: 7, 2019: 24, 2020: 77, 2021: 32, 2022: 14, 2023: 14, 2024: 36, 2025: 32, 2026: 37. **No 2009–2018 posts: the mirror does not cover her early years.** Types: 252 `dynamic`, 12 `video`, 9 `mainSmallVideo`.
 - **probed**: items carry `source_from: weibo_spider` (Baidu copied them from Weibo) but no Weibo `mid`; `third_id` is empty.
 - **not checked**: whether long posts are complete; reposted content; images.
-- **Verdict: go for 2018-12 onward, no-go for the early years.** the rule in DESIGN §13 (open questions) applies: the direct Weibo adapter moves up (Yuhan to confirm).
+- **Verdict: go for 2018-12 onward, no-go for the early years.** Yuhan decided 2026-12-06: keep the mirror in the demo for 2018-12 onward; the direct Weibo adapter becomes the first source after the demo (DESIGN §13).
 
 Original spike plan: open the page in a headless browser (Playwright), record the JSON responses as it scrolls, save them to `data/raw/baidu_mirror/`. If the list call turns out to be a plain GET with a cursor, replay it with httpx and drop the browser.
 
