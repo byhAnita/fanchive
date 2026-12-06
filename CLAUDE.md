@@ -4,7 +4,7 @@ Context for Claude Code and Codex working in this repo.
 
 ## Pick up here — 2026-12-06
 
-- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive (private); `main` and `dev` pushed.
+- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive (public); `main` and `dev` pushed.
 - Done (docs only): design review; demo scope = two of 厉娜's own accounts (`role=idol`: Baidu Weibo mirror, Sina blog); new `idol` role tier above `official`; roadmap reordered (agent before more sources); global branch model; normalization and regex traps in DESIGN §6; probe results in `docs/SOURCES.md`; API on a small HK/JP/SG VPS, PWA on pages.dev / github.io / vercel.app.
 - Verified: one GET to each demo source (SOURCES.md); `packs/lina.yaml` parses. No code exists.
 - Not verified: Baidu mirror date range, list endpoint, completeness of long posts.
