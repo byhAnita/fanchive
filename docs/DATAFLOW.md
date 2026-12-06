@@ -1,11 +1,11 @@
 # Data flow
 
-Status: v0.1 (2026-12-06), drawn before any code (ROADMAP Phase 0). The diagrams are [Mermaid](https://mermaid.js.org/); GitHub renders them. [DESIGN.md](DESIGN.md) holds the decisions; this file shows how data moves between them. Change both in the same commit.
+Status: v0.1 (2026-12-06), drawn before any code (ROADMAP Phase 0). The diagrams are [Mermaid](https://mermaid.js.org/); GitHub renders them. Check locally before committing a diagram change: `npx -p @mermaid-js/mermaid-cli mmdc -i docs/DATAFLOW.md -o <tmp>/DATAFLOW.md -e png` (renders every block; a syntax error fails the command). [DESIGN.md](DESIGN.md) holds the decisions; this file shows how data moves between them. Change both in the same commit.
 
 ## 1. Overview: where data lives and who moves it
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph NET["Public platforms"]
     BM["Baidu homepage<br/>Weibo mirror"]
     SB["Sina blog<br/>nana223"]

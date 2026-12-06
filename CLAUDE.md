@@ -8,7 +8,8 @@ Context for Claude Code and Codex working in this repo.
 - Done (docs only): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE` (holder `byhAnita`); data-flow diagrams in `docs/DATAFLOW.md` (they surfaced two search rules, now in DESIGN §7: highlight position from the engine that matched, API sends segments not offsets); README in en (`README.md`) and zh (`README.zh-CN.md`), linked to each other at the top.
 - Decided 2026-12-06: VPS choice is discussed at the start of Phase 2, not before. UI layout sketch is postponed until the search API works end to end (ROADMAP Phase 1).
 - Verified: one GET to each demo source (SOURCES.md); `packs/lina.yaml` parses. No code exists.
-- Not verified: the Mermaid diagrams render (no local renderer; check on GitHub after push); Baidu mirror date range, list endpoint, completeness of long posts.
+- Verified 2026-12-06: all 4 Mermaid diagrams in DATAFLOW.md render with mermaid-cli 12.2.0 (installed in a temp folder, not in the repo; overview switched to top-to-bottom so it fits a phone).
+- Not verified: GitHub's own Mermaid rendering (different Mermaid version); Baidu mirror date range, list endpoint, completeness of long posts.
 - Next action: Phase 0 skeleton (`backend/` uv project, `docker-compose.yml`, CI), then the Baidu mirror spike in `scripts/spike/`.
 
 ## Project
