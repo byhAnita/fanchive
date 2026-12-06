@@ -91,3 +91,23 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** slicing bytes keeps the real broken markup; parsing and re-serialising would have repaired it. The script makes the trim repeatable (re-running it gives identical bytes). Hand-written expectations test the parser against the page, not against itself. The synthetic pages exist because mutation testing found two checks the real fixtures could not exercise: every `<br>` sat next to a block boundary, and the missing-body check was masked by the missing-time check firing first.
 
 **Cost:** fixtures can only be regenerated where `data/raw/` holds the spike files; expected values must be edited by hand if a fixture changes.
+
+## Search folding one character at a time, official `opencc` package (2026-12-06)
+
+**What:** `normalize/text.py`. `normalize()` folds text for search with a `str.translate` table that computes each code point on first use: NFKC, then OpenCC `t2s` on the character alone, then `casefold`, then whitespace to a space; a step whose result is longer than one character is skipped. Emoji codes are matched after folding and replaced by as many spaces. `simplify()` is the t2s step alone, for regex patterns. Documents and queries go through the same function.
+
+**Instead of:** OpenCC's normal whole-string `t2s`, `unicodedata.normalize` and `.lower()` on the whole string, whitespace collapsing, deleting emoji codes; and the pure-Python `opencc-python-reimplemented`.
+
+**Why:** every one of those can change the length, and the design needs `len(text_norm) == len(text)` so a match offset is the highlight offset (DESIGN §6). Whole-string t2s applies phrase rules (乾隆 stays 乾隆, 乾 alone becomes 干); a character converted alone has no neighbours, so the phrase rules cannot fire. Probed with `opencc` 1.4.2 (2026-12-06): 5,118 of ~100k CJK code points change, none to more than one character; converting all of them one by one takes 0.13 s. Package: the official `opencc` binding has wheels for Windows and manylinux (checked with `uv pip compile --python-platform ... --only-binary :all:`) and ships its dictionaries; `opencc-python-reimplemented` 0.1.7 installs into the same `opencc` import name, so the two cannot coexist.
+
+**Cost:** false positives (a query 干 hits 乾隆); characters that fold to several (ﬁ, ß) are not folded; `text_norm` depends on the Python Unicode version and the OpenCC dictionaries, so it is derived data to recompute, never to migrate. Lone surrogates skip t2s (OpenCC raises on them).
+
+## Property-based test for the length rule (Hypothesis) (2026-12-06)
+
+**What:** `hypothesis` (dev dependency) generates arbitrary text, lone surrogates included, and checks `len(normalize(t)) == len(t)`; `@example` pins the hard inputs (a lone surrogate, U+FDFA which NFKC turns into 18 characters, ﬁ and ß, an emoji code next to a non-BMP emoji). A third test proves the generator can produce a surrogate.
+
+**Instead of:** a hand-written list of tricky strings only.
+
+**Why:** the rule must hold for all of Unicode, and the cases that break it are the ones nobody lists. Mutation-checked: 21 of 22 mutations red, twice; the survivor is an equivalent mutant (the one-to-one guard seen through `simplify()`, where t2s alone can never return two characters).
+
+**Cost:** one dev dependency; random inputs, so the hard cases must be pinned with `@example` for mutation runs to be deterministic. `.hypothesis/` ignores itself.

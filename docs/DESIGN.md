@@ -270,9 +270,9 @@ See [ETHICS.md](ETHICS.md).
 
 ## 6. Normalization
 
-- Traditional → Simplified with OpenCC for `text_norm` (keep the original in `text`).
-- Full-width → half-width, lower-case Latin, collapse whitespace.
-- Weibo emoji codes like `[哈哈]`: keep in `text`, strip from `text_norm`.
+- Traditional → Simplified with OpenCC for `text_norm` (keep the original in `text`), **one character at a time**: each character is converted alone with the official `opencc` package's `t2s` config and the result kept only if it is one character. Phrase rules never apply, so 乾隆 becomes 干隆 in `text_norm`; the query 乾隆 becomes 干隆 too, so matching stays consistent, and a query 干 also hits 乾隆 (accepted false positive). Probed 2026-12-06 with `opencc` 1.4.2: 5,118 of the ~100k CJK code points change, none to more than one character.
+- Per character, in this order: NFKC (full-width → half-width, U+3000 → space, compatibility ideographs → unified ones), t2s, case-fold, every whitespace character (newline included) → one ASCII space. Whitespace is **not collapsed**: collapsing changes length. A mapping that would turn one character into several (`ﬁ` → `fi`, `ß` → `ss`) is skipped and the character stays.
+- Emoji codes like `[哈哈]`: keep in `text`, replace with spaces in `text_norm`. A code is `[` + 1 to 8 CJK characters or ASCII letters and digits, not all digits, + `]`, matched after folding. Seen in the mirror spike: 13 emoji codes (`[心]`, `[笑哭]`, `[haha]`, …) and Baidu's link placeholders `[网页链接]`, `[网页链接1]`, which are not her words either. Not matched: `[18]`, `[2007]`. Cost: a real bracketed word (a Sina repost title's `[转载]`, if the blog has one: **unverified**, only 2 posts were saved) is blanked from search too.
 - Dates: parse relative times ("3天前", "刚刚", "12-25" without a year) against `fetched_at` in Asia/Shanghai; store UTC; set `date_precision`.
 - Aliases: each pack defines entities and aliases; queries expand an alias to all its forms.
 
@@ -280,7 +280,9 @@ Rules that keep search and display consistent:
 
 - **One `normalize()` for documents and queries.** A query typed in traditional characters must hit simplified text. Test the two paths together.
 - **Length-preserving.** `len(text_norm) == len(text)`, character for character, so a match offset in `text_norm` is also the highlight offset in `text`. That means character-level t2s only (no OpenCC phrase conversion, which can change length), width folding, and lower-case, and emoji codes like `[哈哈]` are **replaced with spaces, not deleted**. If a conversion ever breaks this, keep an offset map instead; never highlight with a shifted offset.
-- **Never lower-case a regex.** `\D` would become `\d`. Run regex with Postgres `~*` (case-insensitive) and only apply OpenCC t2s to the pattern.
+- **Offsets count code points.** Python `str` and Postgres `length()` on UTF-8 count code points; JavaScript strings count UTF-16 units, and an emoji outside the BMP (61 of them in the mirror spike, e.g. 🐱) is two units. The API sends code-point offsets; the PWA converts (`Array.from(text)`) before slicing.
+- **`text_norm` is derived.** It is a pure function of `text`, `normalize()` and the pinned OpenCC version, so `load` recomputes it; a change to any of the three means recomputing every row, not migrating stored values.
+- **Never lower-case a regex.** `\D` would become `\d`. Run regex with Postgres `~*` (case-insensitive) and apply only the per-character t2s (`simplify()`) to the pattern.
 - **Detect encoding before parsing.** Old Chinese pages are often GBK/GB2312. Use the HTTP header, then `<meta charset>`, then detection; never assume UTF-8.
 
 ## 7. Search
