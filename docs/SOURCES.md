@@ -28,7 +28,17 @@ Original spike plan: open the page in a headless browser (Playwright), record th
 
 - Mobile: `https://blog.sina.cn/dpool/blog/nana223`. Desktop: `http://blog.sina.com.cn/u/1282376182`.
 - **probed 2026-12-06**: HTTP 200, `charset=utf-8`, title 厉娜的博客, `blogerUid: 1282376182`, `blogerHost: nana223`, "我已经发表 51 篇文章". On the mobile page the post list loads through JavaScript ("加载中").
-- **unverified**: the desktop article list (`blog.sina.com.cn/s/articlelist_1282376182_0_1.html`) renders server-side; post dates and encoding of 2006-era posts.
+Spike 2026-12-06 (`scripts/spike/sina_blog.py`, 5 requests, 3 s apart, no login; raw responses in `data/raw/sina_blog/spike/`, git-ignored):
+
+- **probed**: `robots.txt` disallows only `/admin/`, `/include/`, `/html/`, `/queue/`, `/config/`; `/s/` (lists and posts) is allowed. `http://` redirects (302) to `https://`.
+- **probed**: the desktop article list `https://blog.sina.com.cn/s/articlelist_1282376182_0_{page}.html` renders server-side. 50 entries per page, 2 pages ("共2页"), **51 posts, 51 unique ids**. Each entry has the post id (`blog_<id>.html`), title (HTML entities, e.g. `&nbsp;`) and a minute-precision date in `<span class="atc_tm SG_txtc">`.
+- **probed**: dates run **2007-03-16 20:50 to 2010-03-08 17:28** (as displayed; Asia/Shanghai assumed). Per year: 2007: 25, 2008: 6, 2009: 13, 2010: 7. **There are no 2006 posts.**
+- **probed**: the oldest post (娜娜搬新家, `4c6f81f6010007zq`) says she moved here because she forgot the password of her previous blog. **unverified**: where that earlier blog is; it may hold 2006-era posts. A lead for Phase 4.
+- **probed**: encoding. List pages: header `text/html; charset=UTF-8`, meta `utf-8`. Post pages: header `text/html` **without** charset, meta `utf-8`. All four responses decode as UTF-8, including the 2007 post. Decode by the meta tag, not the header.
+- **probed**: post page `https://blog.sina.com.cn/s/blog_<id>.html`. Time with seconds in `<span class="time SG_txtc">(2007-03-16 20:50:25)</span>`. Body in `<div id="sina_keyword_ad_area2" class="articalContent ...">`.
+- **probed**: images come in two shapes. 2007: lazy-loaded `<img src="...sg_trans.gif" real_src="http://s5.sinaimg.cn/orignal/...">` (the `src` is a placeholder). 2010: no `<img>`, only links with a truncated host, `<a href="http://s8/middle/...">http://s8/middle/...</a>`, so a naive text extraction returns URLs as text. The newest post (《忘》) is images only. The parser must drop both shapes from `text` and keep them as media references.
+- **not checked**: the other 49 posts' bodies; comments (loaded separately, not needed for the demo); the mobile `blog.sina.cn` page.
+- **Verdict: go.** Plain GETs, no token, no login; 2 list pages + 51 posts = 53 requests for the full crawl.
 
 ## Later sources (Phase 4)
 
