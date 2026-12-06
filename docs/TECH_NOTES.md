@@ -161,3 +161,23 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** under `platform=weibo` the mirror's ids (Baidu `feed_id`) and a later direct crawl's (Weibo `mid`) are two id systems, and a collision would make the upsert overwrite another post silently. An enum value cannot be dropped or renamed without rebuilding the type; a check is replaced in one migration. The length check makes a highlight offset bug impossible to store, whatever code writes the row.
 
 **Cost:** a post reached through two sources is two rows until `origin_id` links them; one `source_key` can belong to only one pack entry.
+
+## Load: an upsert that skips unchanged rows (`ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM`), counted with `xmax` (2026-12-06)
+
+**What:** `fanchive load` sends every document as `INSERT ... ON CONFLICT (source_key, external_id) DO UPDATE SET <all columns> WHERE <stored row> IS DISTINCT FROM <new row>` in any column except `id`, `fetched_at` and `raw_path`. `RETURNING (xmax = 0)` gives one row per insert (true) or update (false); a row the `WHERE` skipped returns nothing, so `unchanged = sent - returned`. Parsing happens before the transaction; the four writes (source, aliases, documents, run) share one transaction (DESIGN §4.3).
+
+**Instead of:** a plain upsert (every reload rewrites every row: a new row version each time, `raw_path` churns to the newest run, and the counts say nothing); delete then insert (new ids every load, so anything that points at a document breaks); reading every row first and comparing in Python (one more round trip, and a race with any other writer).
+
+**Why:** a reload of the same run writes nothing, and the integration test checks that through each row's `xmin` (the transaction that last wrote it), not through the counts the code reports about itself. Comparing every column, not only `content_hash`, catches a new title, new media or a new `parser_version`; mutants that compared only the hash, or dropped the `WHERE`, went red. Real load of `lina_blog` into the dev database: 51 inserted, then 51 unchanged on the reload.
+
+**Cost:** `xmax = 0` reads a Postgres system column, a widely used idiom but not a documented contract. `IS DISTINCT FROM` on every column is a full comparison per row, fine at hundreds of rows; at Phase 4 sizes, comparing `content_hash` plus a hash of the other columns would be cheaper. Postgres refuses an `ON CONFLICT DO UPDATE` that touches one row twice, so `load` refuses a run that holds one `external_id` twice before it opens the transaction.
+
+## Integration tests on a real Postgres, schema built by the migrations (2026-12-06)
+
+**What:** `tests/integration/` runs against the database in `TEST_DATABASE_URL` (the compose Postgres, database `fanchive_test`). The session drops the `public` schema and runs `alembic upgrade head`; each test starts from empty tables. Without the variable the tests skip; a database whose name does not end in `_test` is refused before anything is dropped.
+
+**Instead of:** SQLite, or mocking the database.
+
+**Why:** what `load` relies on exists only in Postgres: `ON CONFLICT ... WHERE`, `xmax`/`xmin`, `jsonb`, the `CHECK` constraints. Building the schema through the migrations also tests the migrations, and `alembic.autogenerate.compare_metadata` on the migrated database must return no difference from `tables.py`. The rollback test injects a failure into the last write: a mutant that wrote in autocommit mode (each statement on its own) failed that test and only that one. 29 mutants in all, every one red.
+
+**Cost:** the tests need Docker running locally. CI runs none of them yet: it has no Postgres service, and adding one is a CI config change waiting for Yuhan's OK.

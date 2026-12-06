@@ -13,7 +13,7 @@ Context for Claude Code and Codex working in this repo.
 - Skipped on purpose: `Makefile` (Windows has no `make` by default; the commands below are enough), mypy (ROADMAP Phase 1 CI item, once there is code to type-check).
 - Done (Baidu mirror spike, 2026-12-06): Yuhan decided to send the visitor token back (exception written into `docs/ETHICS.md` first; the mangou.dev developer did the same with curl). `scripts/spike/baidu_mirror.py` (stdlib; `uv run --no-project python scripts/spike/baidu_mirror.py [MAX_PAGES]`) pages all 273 items in 28 requests. **Earliest item 2018-12-07**: the mirror has none of her 2009–2018 Weibo posts. No Weibo `mid` in items. Details: `docs/SOURCES.md`.
 - Decided (Yuhan, 2026-12-06): demo stays as is, both accounts whole (blog 2007–2010, mirror 2018–2026, gap 2010–2018); `weibo_user` is the first Phase 4 source. This widened the DESIGN §1 non-goal and the pack `range` to 2026 (DESIGN "Demo scope"). Phase 0 is complete.
-- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`). `dev` pushed through f9ab263 (step 1) on her OK, 2026-12-06; the step 2 (6c13851), step 3 (f69fdc5) and step 4a commits are **unpushed**. Pushing needs Yuhan's OK each time.
+- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`). `dev` pushed through 2473f47 (step 4a) on her OK, 2026-12-06; the step 4b commit is **unpushed**. Pushing needs Yuhan's OK each time.
 - Done (Phase 1 step 1, 2026-12-06): `models.py` (`SourceConfig`, `MediaRef`, `Document`: DESIGN §4.1 note), `sources/base.py` (`RawItem`, `Source` protocol, registry with discovery; DESIGN §5.1 changed: crawl context goes to `iter_raw`, not the constructor), `normalize/encoding.py`, `normalize/dates.py`, `sources/sina_blog.py` (`parse()`, `parse_list()`). Fixtures: `backend/tests/fixtures/sina_blog/` (made by `scripts/fixtures/trim_sina_blog.py`; expected values hand-written in `expected.json`). New dependencies: pydantic, beautifulsoup4, lxml, tzdata (Windows has no zone database). Why each: `docs/TECH_NOTES.md`.
 - Verified: ruff, ruff format, pytest (28 passed); 22 mutations, each red against its test, run twice with `PYTHONDONTWRITEBYTECODE=1` (one run without it showed a false survivor, likely stale bytecode, **unverified**); trim script re-run gives byte-identical fixtures; no non-ASCII in `backend/` or `scripts/fixtures/` Python source.
 - Known: `scripts/spike/*.py` (committed earlier) contain non-ASCII in two regexes; left as is, they are frozen spike records.
@@ -25,8 +25,11 @@ Context for Claude Code and Codex working in this repo.
 - Not verified (step 3): `Retry-After` in HTTP-date form (ignored by design, fixed wait applies); a real 429/5xx from Sina (none seen); whether `album.sina.com.cn/pic/` image URLs still serve.
 - Done (Phase 1 step 4a, 2026-12-06): DESIGN §4.2/§4.3 written first (unique key `(source_key, external_id)` instead of `(platform, external_id)`; text + CHECK instead of ENUM; length rule as a CHECK; `parent_id`/`thread_id`/`about_period` deferred; `crawl` stays file-only, `load` records the run in `crawl_runs`; `sources` holds only loaded sources). `db/tables.py`, `alembic.ini`, `db/migrations/` with `0001_initial_schema.py` (hand-written). New dependencies: sqlalchemy, alembic, psycopg[binary]. Why: `docs/TECH_NOTES.md`.
 - Verified (step 4a): ruff, ruff format, pytest (117 passed); `alembic upgrade head --sql` renders (offline, no database); drift test migration vs tables.py, 11 of 11 mutants red. **The migration has run on no database.**
-- Waiting for Yuhan: OK on the schema (the SQL from `cd backend && uv run alembic upgrade head --sql`). A schema change is a red line.
-- Next action after her OK (step 4b): create a `fanchive_test` database in the compose Postgres, `upgrade head` there and on the dev database; `fanchive load` (DESIGN §4.3: one transaction, range filter, upsert with `IS DISTINCT FROM`, counts from `xmax = 0`); integration tests in `tests/integration/` (skipped without `TEST_DATABASE_URL`); real load of `lina_blog`. Adding Postgres to CI is a CI config change: ask her first.
+- Yuhan OK'd the schema choices, 2026-12-06. Done (Phase 1 step 4b, 2026-12-06): DESIGN §4.3 first (run choice, checks before the transaction, connection, test database rules). Migration 0001 applied to `fanchive` (dev) and `fanchive_test` (made with `createdb`). `load.py` (`read_run()` with no database, then one transaction), `db/engine.py` (10 s connect timeout), `RawStore.finished_run()`, `RawRun.responses()`, `fanchive load`. `CrawlSetupError` renamed `SourceSetupError` (`open_source()` shared by crawl and load). Integration tests in `tests/integration/`. Why: `docs/TECH_NOTES.md`.
+- Verified (step 4b): ruff, ruff format; pytest 144 passed + 12 skipped without `TEST_DATABASE_URL`, 156 passed with it; 29 mutants red (28 in a scripted run, plus an autocommit `load` that fails only the rollback test); `check_tracked.sh`, `uv sync --locked`, no non-ASCII in Python source. Real load into the dev database: 51 inserted (2007-03-16 to 2010-03-08, 188 media refs; the 8 empty-text posts are photo posts with 3-10 images each), the reload 51 unchanged.
+- Known (step 4b): `localhost` in `DATABASE_URL` hangs on this machine (IPv6 `::1` first, Docker Desktop never answers); measured 5.03 s to fall back with a 5 s timeout, 0.03 s with `127.0.0.1`. `.env.example` now says `127.0.0.1`; Yuhan's own `.env` still says `localhost` (editing `.env` is a red line; I overrode it in the shell). With the new 10 s timeout a `localhost` URL is slow, not stuck.
+- Waiting for Yuhan: (1) change `localhost` to `127.0.0.1` in her `.env` and add `TEST_DATABASE_URL` (see `.env.example`); (2) OK to push the step 4b commit; (3) whether CI gets a Postgres service so `tests/integration/` runs there (CI config: red line).
+- Next action: Phase 1 step 5, the `baidu_mirror` adapter (ROADMAP), same pattern as steps 1 and 3: fixtures from the spike's raw files, `parse()`, then `iter_raw()` with the visitor token (ETHICS.md).
 
 ## Project
 
@@ -55,6 +58,10 @@ bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookie
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
 cd backend && uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # 53 requests, ~2.5 min; resumes an unfinished run, --new-run for a fresh one
 cd backend && uv run alembic upgrade head --sql   # print the schema SQL, no database needed
+cd backend && uv run alembic upgrade head          # apply migrations to $DATABASE_URL
+docker compose exec db createdb -U fanchive fanchive_test   # once: the integration-test database
+cd backend && uv run fanchive load --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # newest finished run into $DATABASE_URL
+cd backend && TEST_DATABASE_URL=... uv run pytest  # also runs tests/integration/ (name must end in _test)
 ```
 
 Planned (Phase 1): `cd web && npm install && npm run dev`.
@@ -67,6 +74,7 @@ Planned (Phase 1): `cd web && npm install && npm run dev`.
 - Adapters implement the `Source` protocol in `sources/base.py`. `parse()` is pure and tested on fixtures in `backend/tests/fixtures/`.
 - Save every raw response to `data/raw/` before parsing.
 - Schema changes need an Alembic migration.
+- Load the shell from `.env` with `set -a && . ./.env && set +a`; nothing in the code reads `.env` itself.
 - Store times in UTC; parse platform times as Asia/Shanghai.
 - Search uses `text_norm`; display uses `text`.
 

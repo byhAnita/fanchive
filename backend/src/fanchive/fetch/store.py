@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -24,6 +26,12 @@ FINISHED = "finished.json"
 RUN_ID_FORMAT = "%Y%m%dT%H%M%SZ"
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
 SEGMENT_RE = re.compile(r"[a-z0-9_]+")  # platform and pack key: safe as folder names
+
+log = logging.getLogger(__name__)
+
+
+class RunNotFound(LookupError):
+    """No run to load: none finished, or the one named is missing or unfinished."""
 
 
 @dataclass(frozen=True)
@@ -113,6 +121,21 @@ class RawRun:
         )
         self._append(entry)
 
+    def responses(self) -> Iterator[RawItem]:
+        """Every saved 200 response, in the order it was fetched."""
+        for entry in self._entries.values():
+            if entry.file is not None and entry.status == 200:
+                yield self._item(entry, (self.path / entry.file).read_bytes())
+
+    def finished_record(self) -> dict[str, Any]:
+        """finished.json: {"finished_at": ..., "counts": {...}}."""
+        return json.loads((self.path / FINISHED).read_text(encoding="utf-8"))
+
+    @property
+    def started_at(self) -> datetime:
+        """The run id is the start time in UTC."""
+        return datetime.strptime(self.id, RUN_ID_FORMAT).replace(tzinfo=UTC)
+
     def finish(self, counts: dict[str, int], finished_at: datetime) -> None:
         record = {"finished_at": finished_at.isoformat(), "counts": counts}
         (self.path / FINISHED).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -144,10 +167,7 @@ class RawStore:
 
     def open_run(self, platform: str, key: str, *, now: datetime, new: bool = False) -> RawRun:
         """The newest unfinished run of this source, or a new one."""
-        for segment in (platform, key):
-            if not SEGMENT_RE.fullmatch(segment):
-                raise ValueError(f"{segment!r} is not a safe folder name")
-        base = self.root / platform / key
+        base = self._source_dir(platform, key)
         if not new and base.is_dir():
             runs = sorted(p for p in base.iterdir() if p.is_dir())
             if runs and not (runs[-1] / FINISHED).exists():
@@ -155,6 +175,35 @@ class RawStore:
         path = base / now.astimezone(UTC).strftime(RUN_ID_FORMAT)
         path.mkdir(parents=True)  # an existing folder is an error: two runs in one second
         return RawRun(self.root, path)
+
+    def finished_run(self, platform: str, key: str, run_id: str | None = None) -> RawRun:
+        """The run named, or else the newest finished run of this source (DESIGN 4.3).
+        Raises RunNotFound when there is none, or when the named run is unfinished."""
+        base = self._source_dir(platform, key)
+        if run_id is not None:
+            try:
+                datetime.strptime(run_id, RUN_ID_FORMAT)  # also keeps `..` out of the path
+            except ValueError:
+                raise RunNotFound(f"{run_id!r} is not a run id like 20261206T091348Z") from None
+            path = base / run_id
+            if not path.is_dir():
+                raise RunNotFound(f"no run {run_id} in {base}")
+            if not (path / FINISHED).exists():
+                raise RunNotFound(f"run {run_id} is unfinished; crawl again to finish it")
+            return RawRun(self.root, path)
+        runs = sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+        finished = [p for p in runs if (p / FINISHED).exists()]
+        if not finished:
+            raise RunNotFound(f"no finished run in {base}")
+        if finished[-1] != runs[-1]:
+            log.info("skipping unfinished run %s", runs[-1].name)
+        return RawRun(self.root, finished[-1])
+
+    def _source_dir(self, platform: str, key: str) -> Path:
+        for segment in (platform, key):
+            if not SEGMENT_RE.fullmatch(segment):
+                raise ValueError(f"{segment!r} is not a safe folder name")
+        return self.root / platform / key
 
 
 def _check_name(name: str) -> None:

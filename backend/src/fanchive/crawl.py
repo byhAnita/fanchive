@@ -15,12 +15,22 @@ from fanchive.sources.base import Source, source_class
 log = logging.getLogger(__name__)
 
 
-class CrawlSetupError(ValueError):
-    """The source cannot be crawled as configured; nothing was fetched."""
+class SourceSetupError(ValueError):
+    """The source cannot be crawled or loaded as configured; nothing was done."""
 
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def open_source(pack: Pack, key: str) -> Source:
+    """The adapter for pack source `key`, if it is enabled and has one."""
+    cfg = pack.source(key)
+    if not cfg.enabled:
+        raise SourceSetupError(f"source {key!r} is disabled in pack {pack.pack!r}")
+    if isinstance(cfg, UnimplementedSourceConfig):
+        raise SourceSetupError(f"source {key!r}: no adapter for type {cfg.type!r} yet")
+    return source_class(cfg.type)(cfg)
 
 
 def crawl(
@@ -35,14 +45,8 @@ def crawl(
     """Run (or resume) a crawl of pack source `key` to the end and mark it finished.
     FetchError, NotFound on a page the adapter cannot skip, and ParseError
     propagate and leave the run unfinished, ready to resume."""
-    cfg = pack.source(key)
-    if not cfg.enabled:
-        raise CrawlSetupError(f"source {key!r} is disabled in pack {pack.pack!r}")
-    if isinstance(cfg, UnimplementedSourceConfig):
-        raise CrawlSetupError(f"source {key!r}: no adapter for type {cfg.type!r} yet")
-    source: Source = source_class(cfg.type)(cfg)
-
-    run = store.open_run(source.platform, cfg.key, now=now(), new=new_run)
+    source = open_source(pack, key)
+    run = store.open_run(source.platform, key, now=now(), new=new_run)
     if len(run):
         log.info("resuming run %s: %d requests already on disk", run.path, len(run))
     else:

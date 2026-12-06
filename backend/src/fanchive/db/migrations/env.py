@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine
 
+from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
 from fanchive.db.tables import Base
 
 config = context.config
@@ -31,10 +30,11 @@ def run_offline() -> None:
 
 
 def run_online() -> None:
-    url = config.attributes.get("database_url") or os.environ.get("DATABASE_URL")
-    if not url:
-        raise SystemExit("DATABASE_URL is not set (see .env.example)")
-    engine = create_engine(url)
+    try:
+        url = config.attributes.get("database_url") or database_url()
+    except NoDatabaseUrl as exc:
+        raise SystemExit(str(exc)) from None
+    engine = make_engine(url)
     with engine.connect() as connection:
         context.configure(
             connection=connection,

@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from fanchive.crawl import CrawlSetupError, crawl
+from fanchive.crawl import SourceSetupError, crawl
 from fanchive.fetch.http import FetchError, NotFound
 from fanchive.fetch.store import RawStore
 from fanchive.packs import load_pack
@@ -137,7 +137,7 @@ def test_missing_list_page_stops_the_crawl(pack, store, make_fetcher):
 )
 def test_sources_that_cannot_be_crawled_fetch_nothing(pack, store, make_fetcher, key, message):
     site_log = Recorder()
-    with pytest.raises(CrawlSetupError, match=message):
+    with pytest.raises(SourceSetupError, match=message):
         crawl(pack, key, store, make_fetcher(site_log), now=lambda: T0)
     assert site_log.urls == []
     assert not store.root.exists()

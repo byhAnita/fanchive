@@ -1,14 +1,18 @@
-"""Shared test helpers: a fake clock, fetchers on a fake transport, no real network."""
+"""Shared test helpers: a fake clock, fetchers on a fake transport, no real network,
+and crawl runs built from fixtures."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 
-from fanchive.fetch.http import Fetcher
+from fanchive.fetch.http import Fetcher, Response
 from fanchive.fetch.limiter import RateLimiter
+from fanchive.fetch.store import RawRun, RawStore
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -50,3 +54,66 @@ def _no_real_network(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError(f"test tried the real network: {request.method} {request.url}")
 
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+
+
+# --- Crawl runs of the Sina blog built from the trimmed fixtures (load tests) ---
+
+BLOG_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "sina_blog"
+BLOG_POSTS = ("4c6f81f6010007zq", "4c6f81f60100hbps")  # 2007 and 2010
+BLOG_LIST_URL = "https://blog.sina.com.cn/s/articlelist_1282376182_0_1.html"
+
+
+def blog_post_url(post_id: str) -> str:
+    return f"https://blog.sina.com.cn/s/blog_{post_id}.html"
+
+
+def blog_post_body(post_id: str) -> bytes:
+    return (BLOG_FIXTURES / f"post_{post_id}.html").read_bytes()
+
+
+class BlogRuns:
+    """Makes run folders under one data/raw/, as `fanchive crawl` would leave them."""
+
+    posts = BLOG_POSTS
+    post_url = staticmethod(blog_post_url)
+    post_body = staticmethod(blog_post_body)
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.store = RawStore(data_dir)
+
+    def make(
+        self,
+        started: datetime,
+        posts: dict[str, bytes] | None = None,
+        *,
+        finished: bool = True,
+    ) -> RawRun:
+        """A run with list page 1 and the given post bodies (default: both fixtures)."""
+        if posts is None:
+            posts = {post_id: blog_post_body(post_id) for post_id in BLOG_POSTS}
+        run = self.store.open_run("sina_blog", "lina_blog", now=started, new=True)
+        listing = (BLOG_FIXTURES / "list_1.html").read_bytes()
+        run.save(
+            Response(BLOG_LIST_URL, BLOG_LIST_URL, 200, listing, "text/html; charset=UTF-8"),
+            kind="list",
+            name="list_1.html",
+            fetched_at=started,
+        )
+        for post_id, body in posts.items():
+            url = blog_post_url(post_id)
+            run.save(
+                Response(url, url, 200, body, "text/html"),
+                kind="post",
+                name=f"post_{post_id}.html",
+                fetched_at=started + timedelta(minutes=1),
+            )
+        if finished:
+            counts = {"fetched": 1 + len(posts), "replayed": 0, "not_found": 0}
+            run.finish({**counts, "items": 1 + len(posts)}, started + timedelta(minutes=5))
+        return run
+
+
+@pytest.fixture
+def blog_runs(tmp_path: Path) -> BlogRuns:
+    return BlogRuns(tmp_path / "data")

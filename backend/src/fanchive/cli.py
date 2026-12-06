@@ -1,7 +1,7 @@
 """Command-line entry point: `fanchive <command>`.
 
-crawl is here (DESIGN 5.5); parse, load, snapshot and serve follow in Phase 1
-(docs/ROADMAP.md).
+crawl (DESIGN 5.5) and load (DESIGN 4.3) are here; snapshot and serve follow in
+Phase 1 (docs/ROADMAP.md).
 """
 
 from __future__ import annotations
@@ -14,15 +14,19 @@ from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
-from fanchive.crawl import CrawlSetupError, crawl
+from sqlalchemy.exc import SQLAlchemyError
+
+from fanchive.crawl import SourceSetupError, crawl
+from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
 from fanchive.fetch.http import Fetcher, FetchError, NotFound
 from fanchive.fetch.limiter import MIN_DELAY_FLOOR_S, RateLimiter
-from fanchive.fetch.store import RawStore
-from fanchive.packs import load_pack
+from fanchive.fetch.store import RawStore, RunNotFound
+from fanchive.load import LoadError, load
+from fanchive.packs import PackError, load_pack
 from fanchive.sources.base import ParseError
 
-EXIT_STOPPED = 1  # the crawl started and stopped; rerun to resume
-EXIT_USAGE = 2  # nothing was fetched
+EXIT_STOPPED = 1  # crawl: started and stopped, rerun to resume; load: the database refused
+EXIT_USAGE = 2  # nothing was fetched or written
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_crawl.add_argument(
         "--new-run", action="store_true", help="start a new run instead of resuming"
     )
+
+    p_load = commands.add_parser("load", help="write one finished crawl run into Postgres")
+    p_load.add_argument("--pack", type=Path, required=True, help="path to packs/<idol>.yaml")
+    p_load.add_argument("--source", required=True, help="the source's key in the pack")
+    p_load.add_argument("--run", help="run id, e.g. 20261206T091348Z; default: newest finished")
+    p_load.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
     return parser
 
 
@@ -45,13 +55,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "crawl":
         return _crawl(parser, args)
+    if args.command == "load":
+        return _load(parser, args)
     return 0
 
 
-def _crawl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+def _data_dir(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Path:
     data_dir = args.data_dir or (Path(os.environ["DATA_DIR"]) if "DATA_DIR" in os.environ else None)
     if data_dir is None:
-        parser.error("crawl: pass --data-dir or set DATA_DIR")
+        parser.error(f"{args.command}: pass --data-dir or set DATA_DIR")
+    return data_dir
+
+
+def _crawl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    data_dir = _data_dir(parser, args)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # our own line per request is enough
     try:
@@ -66,7 +83,7 @@ def _crawl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     fetcher = Fetcher(limiter)
     try:
         crawl(pack, args.source, RawStore(data_dir), fetcher, new_run=args.new_run)
-    except CrawlSetupError as exc:
+    except SourceSetupError as exc:
         print(f"fanchive crawl: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except (FetchError, NotFound, ParseError) as exc:
@@ -75,4 +92,33 @@ def _crawl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return EXIT_STOPPED
     finally:
         fetcher.close()
+    return 0
+
+
+def _load(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    data_dir = _data_dir(parser, args)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    try:
+        engine = make_engine(database_url())
+        pack = load_pack(args.pack)
+        counts = load(engine, pack, args.source, RawStore(data_dir), run_id=args.run)
+    except (
+        NoDatabaseUrl,
+        PackError,
+        KeyError,  # no such source key in the pack
+        OSError,
+        SourceSetupError,
+        RunNotFound,
+        ParseError,
+        LoadError,
+    ) as exc:
+        print(f"fanchive load: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except SQLAlchemyError as exc:
+        print(f"fanchive load: the database refused, nothing was written: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    print(
+        f"inserted {counts.inserted}, updated {counts.updated}, "
+        f"unchanged {counts.unchanged}, out of range {counts.out_of_range}"
+    )
     return 0

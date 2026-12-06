@@ -10,7 +10,7 @@ import pytest
 
 from fanchive.fetch.context import CrawlContext
 from fanchive.fetch.http import NotFound, Response
-from fanchive.fetch.store import RawRun, RawStore
+from fanchive.fetch.store import RawRun, RawStore, RunNotFound
 
 T0 = datetime(2026, 12, 6, 10, 0, 0, tzinfo=UTC)
 URL = "https://blog.example/s/blog_1.html"
@@ -124,3 +124,67 @@ def test_context_fetches_each_url_once_across_a_resume(store, run, make_fetcher)
         resumed.get(gone, kind="post", name="gone.html")
     assert resumed.counts == {"fetched": 0, "replayed": 1, "not_found": 1}
     assert seen == [URL, gone]
+
+
+# --- Finding a run to load (DESIGN 4.3) ---
+
+
+def finished_run_at(store, started):
+    run = store.open_run("sina_blog", "lina_blog", now=started, new=True)
+    run.finish({"items": 0}, started + timedelta(minutes=1))
+    return run
+
+
+def test_newest_finished_run_is_chosen_over_a_newer_unfinished_one(store):
+    finished_run_at(store, T0)
+    newest_finished = finished_run_at(store, T0 + timedelta(days=1))
+    store.open_run("sina_blog", "lina_blog", now=T0 + timedelta(days=2), new=True)
+    assert store.finished_run("sina_blog", "lina_blog").path == newest_finished.path
+
+
+def test_named_run_is_used_even_if_older(store):
+    older = finished_run_at(store, T0)
+    finished_run_at(store, T0 + timedelta(days=1))
+    assert store.finished_run("sina_blog", "lina_blog", older.id).path == older.path
+
+
+@pytest.mark.parametrize(
+    "run_id, message",
+    [
+        ("20261206T100000Z", "unfinished"),  # the run made below
+        ("20261207T100000Z", "no run"),
+        ("../../x", "not a run id"),
+        ("20261206T100000Z/..", "not a run id"),
+    ],
+)
+def test_a_named_run_that_cannot_be_loaded_is_refused(store, run_id, message):
+    store.open_run("sina_blog", "lina_blog", now=T0)
+    with pytest.raises(RunNotFound, match=message):
+        store.finished_run("sina_blog", "lina_blog", run_id)
+
+
+def test_no_finished_run_is_refused(store):
+    with pytest.raises(RunNotFound, match="no finished run"):
+        store.finished_run("sina_blog", "lina_blog")  # no folder at all
+    store.open_run("sina_blog", "lina_blog", now=T0)
+    with pytest.raises(RunNotFound, match="no finished run"):
+        store.finished_run("sina_blog", "lina_blog")  # only an unfinished one
+
+
+def test_responses_are_the_saved_200s_in_fetch_order(run):
+    run.save(response(URL + "?b", b"b"), kind="post", name="b.html", fetched_at=T0)
+    run.save_not_found(NotFound(URL + "?gone", 404), kind="post", fetched_at=T0)
+    no_content = Response(URL + "?empty", URL + "?empty", 204, b"", None)
+    run.save(no_content, kind="post", name="empty.html", fetched_at=T0)
+    run.save(response(URL + "?a", b"a"), kind="post", name="a.html", fetched_at=T0)
+    reopened = RawRun(run.raw_root, run.path)
+    assert [item.body for item in reopened.responses()] == [b"b", b"a"]
+
+
+def test_run_start_and_finish_records_read_back(run):
+    run.finish({"items": 3}, T0 + timedelta(minutes=2))
+    assert run.started_at == T0
+    assert run.finished_record() == {
+        "finished_at": (T0 + timedelta(minutes=2)).isoformat(),
+        "counts": {"items": 3},
+    }
