@@ -17,7 +17,7 @@ Goal: prove that 厉娜's Weibo mirror and Sina blog can be collected, with date
 - [ ] Spike scripts (throwaway, in `scripts/spike/`):
   - [ ] Baidu mirror: find the feed XHR, page through all ~273 items, record the **earliest date** and whether items carry the original Weibo id, full text of long posts, reposted content
   - [x] Sina blog: list all ~51 posts, fetch one, record dates and encoding (51 posts, 2007-03 to 2010-03, UTF-8; see SOURCES.md)
-  - [ ] Ask the mangou.dev owner how far back the Baidu mirror goes, and what they found missing
+  - [x] Ask the mangou.dev owner how far back the Baidu mirror goes, and what they found missing (2026-12-06: they replayed the page token with curl; date range not answered)
 - [ ] Write findings into [SOURCES.md](SOURCES.md)
 - [ ] Go / no-go per source. If the mirror has no 2009–2015 items, decide before Phase 1 whether a direct Weibo adapter moves up
 
