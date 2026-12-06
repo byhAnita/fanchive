@@ -4,16 +4,16 @@ Context for Claude Code and Codex working in this repo.
 
 ## Pick up here — 2026-12-06
 
-- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive (public); `main` and `dev` pushed.
-- Done (docs only): design review; demo scope = two of 厉娜's own accounts (`role=idol`: Baidu Weibo mirror, Sina blog); new `idol` role tier above `official`; roadmap reordered (agent before more sources); global branch model; normalization and regex traps in DESIGN §6; probe results in `docs/SOURCES.md`; API on a small HK/JP/SG VPS, PWA on pages.dev / github.io / vercel.app.
+- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
+- Done (docs only): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE` (holder `byhAnita`); data-flow diagrams in `docs/DATAFLOW.md` (they surfaced two search rules, now in DESIGN §7: highlight position from the engine that matched, API sends segments not offsets); README in en (`README.md`) and zh (`README.zh-CN.md`), linked to each other at the top.
+- Decided 2026-12-06: VPS choice is discussed at the start of Phase 2, not before. UI layout sketch is postponed until the search API works end to end (ROADMAP Phase 1).
 - Verified: one GET to each demo source (SOURCES.md); `packs/lina.yaml` parses. No code exists.
-- Not verified: Baidu mirror date range, list endpoint, completeness of long posts.
-- Waiting for Yuhan: VPS provider (Phase 2); UI sketch + data-flow diagram before code. MIT `LICENSE` added (holder `byhAnita`).
+- Not verified: the Mermaid diagrams render (no local renderer; check on GitHub after push); Baidu mirror date range, list endpoint, completeness of long posts.
 - Next action: Phase 0 skeleton (`backend/` uv project, `docker-compose.yml`, CI), then the Baidu mirror spike in `scripts/spike/`.
 
 ## Project
 
-Fanchive: crawl a small curated set of sources about an idol's early years into Postgres, then serve zh/en search through a FastAPI API and a PWA. First demo: 厉娜, about 320 documents from her own accounts (Weibo via a Baidu mirror, plus the Sina blog). Full design: `docs/DESIGN.md`. Plan: `docs/ROADMAP.md`. Sources: `docs/SOURCES.md`. Rules: `docs/ETHICS.md`.
+Fanchive: crawl a small curated set of sources about an idol's early years into Postgres, then serve zh/en search through a FastAPI API and a PWA. First demo: 厉娜, about 320 documents from her own accounts (Weibo via a Baidu mirror, plus the Sina blog). Full design: `docs/DESIGN.md`. Data flow: `docs/DATAFLOW.md`. Plan: `docs/ROADMAP.md`. Sources: `docs/SOURCES.md`. Rules: `docs/ETHICS.md`.
 
 ## Layout
 

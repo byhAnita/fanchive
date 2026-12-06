@@ -42,6 +42,8 @@ FastAPI  /api/...   (read-only, rate-limited, cached)
 PWA (React + Vite, zh/en)   →   BYOK agent calls (later)
 ```
 
+Stage-by-stage diagrams, the search and agent request flows, and trust boundaries: [DATAFLOW.md](DATAFLOW.md).
+
 Key principles:
 
 1. **Raw first.** Save every response to `data/raw/` before parsing. Parsers will break when sites change; with raw files we re-parse instead of re-crawling.
@@ -55,7 +57,8 @@ Code, docs, configuration and data are kept strictly apart. **Data never goes in
 
 ```
 fanchive/
-├── README.md                 bilingual project intro
+├── README.md                 project intro (en), links to README.zh-CN.md
+├── README.zh-CN.md           project intro (zh)
 ├── CONTRIBUTING.md           branches, commits, PRs
 ├── CLAUDE.md                 context for Claude Code
 ├── LICENSE                   MIT
@@ -67,6 +70,7 @@ fanchive/
 │
 ├── docs/                     all long-form docs live here
 │   ├── DESIGN.md             this file
+│   ├── DATAFLOW.md           data-flow diagrams, trust boundaries
 │   ├── ROADMAP.md            phases and milestones
 │   ├── ETHICS.md             crawling and publishing rules
 │   ├── SOURCES.md            per-platform notes (endpoints, limits, quirks)
@@ -273,6 +277,7 @@ Expected size: about 320 documents for the demo; tens of thousands once Tieba fe
 - **Indexes**: B-tree on `published_at`, `platform`, `source_key`, `role`. Add **pg_bigm** if keyword search gets slow. Chinese names are often 2 characters, which pg_trgm handles poorly. pg_bigm is not in the stock Postgres image, so it needs a custom Docker image and an ADR.
 - **Regex safety**: max pattern length, `statement_timeout` (e.g. 2 s) for regex queries, a result limit and pagination.
 - **Ranking (MVP)**: role weight + featured boost + recency inside the filtered range. Later: hybrid with vectors.
+- **Highlighting**: the engine that matched gives the position (`strpos`, or `regexp_instr` for regex), and the API sends the snippet as plain/highlighted segments, never offsets. Why: [DATAFLOW.md §3](DATAFLOW.md#3-search-request).
 - **Result**: id, title, snippet with highlights, date, platform, source name, role label, featured flag, link to original and archive.
 
 Later (Phase 3): pgvector + bge-m3 embeddings (zh/en), hybrid ranking with reciprocal rank fusion.
@@ -331,6 +336,6 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 ## 13. Open questions
 
 - **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4.
-- Which VPS provider and region (API hosting itself is decided: §11). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.

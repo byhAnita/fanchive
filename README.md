@@ -1,89 +1,53 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Fanchive
 
-**[中文](#中文) | [English](#english)**
+Search an idol's early public posts, gathered from several sources, from your phone. Fans call digging up this early content *考古* ("archaeology"); platform search is weak for it.
 
----
+> **Status: pre-alpha.** Design docs only; no code yet. Phase 0 (setup and source spike) starts December 2026. See the [roadmap](docs/ROADMAP.md).
 
-## English
+## What it will do
 
-**Fanchive** is an open-source archive and search tool for fans who dig up an idol's or actor's early public content (fans call this *考古*, "archaeology").
+- Collect text from a small, named set of public sources, listed in a YAML **source pack** per idol.
+- Search by keywords (AND / OR / NOT) or regex, and filter by year, source, and who posted it: the idol herself, official accounts, fan clubs, media or fans.
+- Match traditional and simplified Chinese against each other, and expand an idol's aliases (real name, nicknames, English name).
+- Serve a zh / en web app (PWA) that works on a phone.
+- Later: semantic search, and a fact-check agent that answers only from the archive with checked citations, using your own LLM API key.
 
-Platform search on Weibo, Tieba and media sites is weak for old content. Fanchive crawls a small, curated set of sources into a local database, then lets anyone search it from a phone:
+## First demo
 
-- **Keyword search** with AND / OR, e.g. reports mentioning idol A *and* idol B
-- **Regular-expression search**
-- **Filter by year range** (e.g. 2006–2010)
-- **Filter by platform and source** (specific Weibo accounts, Tieba bars, media sites)
-- **Filter by source credibility**: the idol herself, official (studio, company), fan club, media, fan; featured (精华) posts only
-- **Alias expansion**: one search covers an idol's real name, nicknames and English name
-- **zh / en interface**, installable as a PWA
+厉娜 (Li Na, *Super Girl* 2006). About 320 documents, all from her own accounts:
 
-Planned: semantic (hybrid) search and a **bring-your-own-key fact-check agent** that checks a statement against the archive and answers with verified citations.
+- her Weibo posts, as mirrored on her Baidu homepage (~273 items);
+- her Sina blog (~51 posts).
 
-### How it works
+The counts come from a single check on 2026-12-06 ([SOURCES.md](docs/SOURCES.md)).
 
-```
-packs/<idol>.yaml        which accounts, bars, sites, aliases, years
-   ↓
-crawler adapters         weibo · tieba · sina_blog · news · wayback · (reddit…)
-   ↓
-data/raw/                original JSON/HTML, kept for re-parsing
-   ↓
-normalize → Postgres     one documents table, credibility tiers
-   ↓  snapshot
-FastAPI search API       public, read-only, rate-limited
-   ↓
-PWA (zh/en)              + BYOK fact-check agent (later)
-```
+## How it works
 
-Two kinds of users:
+Crawl on a local machine, keep every raw response, parse and normalize into Postgres, then copy a snapshot to a small server that serves read-only search to the PWA. Diagrams: [DATAFLOW.md](docs/DATAFLOW.md).
 
-1. **Fans of an idol that already has a deployed archive**: just open the PWA and search.
-2. **Fans of another idol**: clone the repo, write a source pack (YAML), run the crawler locally, and deploy your own instance.
+Fans of another idol can write their own source pack, run the crawler locally and deploy their own instance.
 
-### Status
+Planned stack: Python 3.12, FastAPI, Postgres, React + Vite + TypeScript, Docker Compose, GitHub Actions.
 
-Early development. First demo: 厉娜 (2006 Super Girl), years 2005–2015.
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+## Docs
 
-### Docs
+| Doc | Contents |
+|---|---|
+| [DESIGN.md](docs/DESIGN.md) | architecture, data model, search, agent |
+| [DATAFLOW.md](docs/DATAFLOW.md) | how data moves, trust boundaries |
+| [ROADMAP.md](docs/ROADMAP.md) | phases and milestones |
+| [SOURCES.md](docs/SOURCES.md) | per-source notes and probe results |
+| [ETHICS.md](docs/ETHICS.md) | crawling and publishing rules |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | branches, commits, checks |
 
-- [docs/DESIGN.md](docs/DESIGN.md): architecture, data model, sources, search, agent
-- [docs/ROADMAP.md](docs/ROADMAP.md): phases and milestones
-- [docs/ETHICS.md](docs/ETHICS.md): crawling and publishing rules
-- [CONTRIBUTING.md](CONTRIBUTING.md): git branches, commits, pull requests
+## Ethics
 
-### License
+Fanchive crawls only named public accounts, slowly, without bypassing logins or captchas. It stores links to images and video, not the files. This repository holds code and configuration only, never crawled content. A takedown contact will be on the app's About page once it is deployed. Details: [ETHICS.md](docs/ETHICS.md).
 
-Code: MIT. Crawled content is **not** part of this repository and belongs to its original authors. See [docs/ETHICS.md](docs/ETHICS.md).
+Fanchive is a fan project. It is not affiliated with 厉娜, her management, Weibo, Baidu or Sina.
 
----
+## License
 
-## 中文
-
-**Fanchive** 是一个开源的偶像/演员早期公开内容“考古”检索工具。
-
-微博、贴吧和媒体网站自带的搜索很难找到早年的内容。Fanchive 先把一小批精选来源抓取到本地数据库，然后任何人都可以用手机搜索：
-
-- **多关键词搜索**（AND / OR），例如同时提到 A 和 B 的报道
-- **正则表达式搜索**
-- **按年份范围筛选**（如 2006–2010）
-- **按平台和来源筛选**（指定微博账号、贴吧、媒体网站）
-- **按来源可信度筛选**：本人、官方（工作室、公司）、官方粉丝团、媒体、粉丝；只看精华帖
-- **别名扩展**：一次搜索覆盖本名、昵称、英文名
-- **中英文界面**，可作为 PWA 安装到手机
-
-计划中：语义（混合）搜索，以及**自带 API Key 的事实核查智能体**：输入一句说法，对照档案给出带有已验证引用的结论。
-
-### 使用方式
-
-1. **已有档案的偶像的粉丝**：直接打开 PWA 搜索。
-2. **其他偶像的粉丝**：克隆仓库，编写来源配置（YAML），本地运行爬虫，部署自己的实例。
-
-### 状态
-
-早期开发中。首个演示：厉娜（2006 超级女声），年份范围 2005–2015。
-
-### 许可
-
-代码采用 MIT 许可。抓取的内容**不**属于本仓库，版权归原作者所有。详见 [docs/ETHICS.md](docs/ETHICS.md)。
+Code: [MIT](LICENSE). Crawled content is not part of this repository and belongs to its original authors.

@@ -8,7 +8,9 @@ Order, decided 2026-12-06: a thin demo on **two of the idol's own accounts** fir
 
 Goal: prove that 厉娜's Weibo mirror and Sina blog can be collected, with dates going back to the early years.
 
-- [ ] `git init`, branches `main` and `dev` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); GitHub repo later
+- [x] `git init`, branches `main` and `dev` (see [CONTRIBUTING.md](../CONTRIBUTING.md)); public GitHub repo, MIT license
+- [x] Data-flow diagrams before any code: [DATAFLOW.md](DATAFLOW.md)
+- [x] README in en and zh
 - [ ] Repo skeleton per [DESIGN.md §3](DESIGN.md#3-repository-layout)
 - [ ] `docker-compose.yml` with Postgres; `uv` project for `backend/`
 - [ ] CI: ruff + pytest on every push
@@ -30,12 +32,14 @@ Goal: search the 厉娜 demo corpus (~320 documents, all from her own accounts) 
 - [ ] DB schema + Alembic migrations; `fanchive load`
 - [ ] Search: keywords AND/OR/NOT, regex (`~*`) with timeout, year/source filters, highlighted snippets
 - [ ] FastAPI endpoints per DESIGN §8, OpenAPI docs
+- [ ] UI layout sketch, once the search API works end to end (postponed from Phase 0, decided 2026-12-06)
 - [ ] PWA: Search, Document, Sources, About; zh/en; filters in URL
 - [ ] CI: lint, types, unit + integration tests, web build
 - [ ] Tag `v0.1.0`
 
 ## Phase 2: Demo deployment
 
+- [ ] Choose the VPS provider and region (discussion deferred to here)
 - [ ] PWA on Cloudflare Pages / GitHub Pages / Vercel (reachable from mainland China, sometimes slow)
 - [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
 - [ ] Snapshot export/import, backup
