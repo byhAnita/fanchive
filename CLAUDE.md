@@ -7,10 +7,10 @@ Context for Claude Code and Codex working in this repo.
 - Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
 - Done (Phase 0 skeleton, 2026-12-06): `backend/` uv package (src layout, console script `fanchive`, ruff + pytest), `docker-compose.yml` (Postgres 16, localhost only), `.github/workflows/ci.yml` (tracked-files guard, `uv sync --locked`, ruff, pytest), `scripts/check_tracked.sh`. Why each choice: `docs/TECH_NOTES.md`.
-- Verified: `uv run ruff check`, `ruff format --check`, `pytest` (1 passed) in `backend/`; the packaging test fails when the entry point is broken; `check_tracked.sh` fails on a tracked `data/` file, `.env`, `backend/.env.local` and `cookies-*.txt`, passes on `.env.example` (scratch clone); `docker compose config` passes with `.env.example` and fails loudly without values.
-- Not verified: `docker compose up` (Docker Desktop was not running); the CI run itself (runs on the next push); Baidu mirror date range, list endpoint, completeness of long posts.
+- Verified: `uv run ruff check`, `ruff format --check`, `pytest` (1 passed) in `backend/`; the packaging test fails when the entry point is broken; `check_tracked.sh` fails on a tracked `data/` file, `.env`, `backend/.env.local` and `cookies-*.txt`, passes on `.env.example` (scratch clone); `docker compose config` passes with `.env.example` and fails loudly without values; `docker compose up -d --wait db` reaches healthy, `select version()` returns PostgreSQL 16.16, port bound to 127.0.0.1 only.
+- Not verified: Baidu mirror date range, list endpoint, completeness of long posts.
 - Skipped on purpose: `Makefile` (Windows has no `make` by default; the commands below are enough), mypy (ROADMAP Phase 1 CI item, once there is code to type-check).
-- Next action: start Docker Desktop, `cp .env.example .env`, `docker compose up -d --wait db`; then the Baidu mirror spike in `scripts/spike/`.
+- Next action: check the first CI run on GitHub (Actions tab, workflow `CI`, branch `dev`); then the Baidu mirror spike in `scripts/spike/`.
 
 ## Project
 
