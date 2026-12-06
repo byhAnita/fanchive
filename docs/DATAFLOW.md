@@ -62,17 +62,17 @@ flowchart TD
   F --> G["dates: Asia/Shanghai to UTC<br/>set date_precision"]
   G --> H["normalize text to text_norm<br/>same length"]
   H --> I["content_hash = sha256 of text_norm"]
-  I --> J["upsert on platform + external_id"]
+  I --> J["upsert on source_key + external_id<br/>skip unchanged rows"]
   J --> K[("documents")]
 ```
 
 | Stage | Input | Output | Side effects | How it is tested |
 |---|---|---|---|---|
 | Load pack | `packs/*.yaml` | `SourceConfig` list | none | unit test on the real `packs/` files |
-| `iter_raw` | `SourceConfig`, checkpoint | `RawItem` | network; writes `data/raw/`; updates `crawl_runs` | never in CI; spike scripts by hand |
+| `iter_raw` | `SourceConfig`, the run's manifest | `RawItem` | network; writes `data/raw/` | fake transport and fake clock in tests; real crawls by hand |
 | `parse` | `RawItem` | `list[Document]` | none (pure) | fixtures in `backend/tests/fixtures/` |
 | `normalize` | `text` | `text_norm` | none (pure) | `len(text_norm) == len(text)` on every fixture |
-| `load` | `Document` | row | DB write | integration test against a Postgres service container |
+| `load` | `Document` | row | DB write, one transaction; records the run in `crawl_runs` | integration test against Postgres |
 
 One raw item can become **more than one document**. A mirrored Weibo post that reposts someone else's post yields the idol's own text (`role=idol`) and the reposted text (`role=unknown`, fan privacy rules, linked by `parent_id`). See DESIGN §5.3.
 

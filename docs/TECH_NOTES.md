@@ -141,3 +141,23 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** a typo in a pack (`blog_hots`) or an unquoted id that YAML reads as a number fails at load time with the file and the entry named, instead of crawling with a default. On its first run the loader found four disabled sources in `packs/lina.yaml` without a `name`; they now have one. `safe_load` only builds plain data; `yaml.load` with the full loader can construct arbitrary Python objects from tags (tested with a `!!python/object/apply` tag).
 
 **Cost:** two dependencies (`pyyaml`, `httpx`); a source type without an adapter is checked only loosely until its adapter exists.
+
+## Schema: hand-written migration, reviewed as SQL, checked against the ORM without a database (2026-12-06)
+
+**What:** the schema lives in two places: SQLAlchemy tables in `db/tables.py` (what the code uses) and Alembic migrations in `db/migrations/versions/` (what a database gets, step by step). `alembic upgrade head --sql` prints the migrations as SQL with no database. `tests/unit/test_schema.py` renders both as `CREATE TABLE` / `CREATE INDEX` statements and requires the same set.
+
+**Instead of:** autogenerating the migration from the tables and trusting it, or checking agreement only on a live database.
+
+**Why:** reading the printed SQL caught doubled constraint names (`ck_sources_ck_sources_role`; fixed with `op.f()`), which the Python hid. The drift test runs in CI today, with no Postgres: 11 of 11 mutants went red (nullable column, dropped index, dropped foreign key, timestamp without zone, unique key on `platform`, a role added to `models.Role` with no migration, among others). Alembic's own `compare_metadata` needs a database and ignores what a `CHECK` contains.
+
+**Cost:** two copies of the schema, held together by that test; the test sees only what the offline SQL prints, so a data step inside a future migration needs a test on a real database (step 4b).
+
+## Schema choices: `(source_key, external_id)`, `CHECK` instead of `ENUM`, the length rule in the table (2026-12-06)
+
+**What:** documents are unique on `(source_key, external_id)`; `role` and `date_precision` are `text` with named `CHECK` constraints; `CHECK (char_length(text_norm) = char_length(text))` (DESIGN §4.3).
+
+**Instead of:** `(platform, external_id)` as first planned; Postgres `ENUM` types; trusting `normalize()` alone for the length rule.
+
+**Why:** under `platform=weibo` the mirror's ids (Baidu `feed_id`) and a later direct crawl's (Weibo `mid`) are two id systems, and a collision would make the upsert overwrite another post silently. An enum value cannot be dropped or renamed without rebuilding the type; a check is replaced in one migration. The length check makes a highlight offset bug impossible to store, whatever code writes the row.
+
+**Cost:** a post reached through two sources is two rows until `origin_id` links them; one `source_key` can belong to only one pack entry.

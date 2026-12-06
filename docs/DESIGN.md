@@ -159,13 +159,13 @@ One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply,
 | `id` | uuid | internal |
 | `platform` | text | `weibo`, `tieba`, `sina_blog`, `news`, `wayback`, `reddit`… |
 | `source_key` | text | e.g. `weibo:<uid>`, `tieba:厉娜`, `news:ent.sina.com.cn` |
-| `external_id` | text | platform's own id; unique with `platform` |
+| `external_id` | text | the id the crawled site gives the item; unique with `source_key` (4.3) |
 | `url` | text | original URL |
 | `archive_url` | text? | Wayback snapshot, if any |
 | `via` | text? | mirror the content was collected through, e.g. `baidu_mirror`; null when fetched from the platform itself |
 | `origin_id` | text? | the original platform's id when a mirror exposes it (e.g. Weibo `mid`), so a later direct crawl can deduplicate |
-| `parent_id` | uuid? | reply → thread, repost → original |
-| `thread_id` | uuid? | top of the thread |
+| `parent_id` | uuid? | reply → thread, repost → original (column added when first needed, 4.3) |
+| `thread_id` | uuid? | top of the thread (likewise) |
 | `author_name` | text? | shown only for public roles (see 5.3) |
 | `author_hash` | text? | salted hash for ordinary users |
 | `role` | enum | `idol`, `official`, `fanclub`, `media`, `fan`, `unknown` (from source) |
@@ -178,7 +178,7 @@ One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply,
 | `lang` | text | `zh`, `en`… |
 | `published_at` | timestamptz | stored in UTC |
 | `date_precision` | enum | `exact`, `day`, `month`, `year`, `unknown` |
-| `about_period` | daterange? | the period the text is *about* (later; for retrospectives) |
+| `about_period` | daterange? | the period the text is *about* (later; for retrospectives; column added then) |
 | `entities` | text[] | canonical idol ids mentioned, e.g. `{lina, xufei}` |
 | `media` | jsonb | list of `MediaRef`; reserved for images/video |
 | `raw_path` | text | pointer into `data/raw/` |
@@ -198,9 +198,25 @@ The pydantic `Document` in `models.py` is what `parse()` returns, so it holds on
 
 ### 4.2 Other tables
 
-- `sources`: one row per configured source (pack, platform, key, role, display name).
-- `crawl_runs`: start/end, source, counts, errors, checkpoint cursor.
-- `aliases`: `entity_id`, `alias`, `lang`. Loaded from packs.
+Decided 2026-12-06 (Phase 1 step 4).
+
+- `sources`: one row per source that has been loaded. Primary key `source_key` (e.g. `sina_blog:1282376182`); `pack`, `key` (unique together), `type`, `platform`, `role`, `name` (jsonb, `{zh, en}`). Only an adapter knows a source's `platform` and `source_key`, so a pack entry whose type has no adapter yet (Tieba, Wayback) has no row. `documents.source_key` references it. Known limit: one `source_key` belongs to one pack entry, so two packs cannot share a source yet.
+- `crawl_runs`: one row per run folder that `load` read. Primary key (`source_key`, `run_id`); `raw_dir` (relative to `data/raw/`), `started_at`, `finished_at`, `crawl_counts` (from `finished.json`), `loaded_at`, `load_counts` (inserted, updated, unchanged, out of range). `crawl` itself stays file-only and works without Postgres: the run folder's manifest is the crawl record and the checkpoint (5.5); this table records which run is in the database. It stays on the developer machine (not in snapshots, DATAFLOW §5).
+- `aliases`: primary key (`pack`, `entity_id`, `lang`, `alias`). `load` replaces a pack's rows with the pack's current `entities`.
+
+### 4.3 Schema rules and `fanchive load`
+
+- **Migrations.** Alembic, files in `backend/src/fanchive/db/migrations/`, written by hand and reviewed as SQL (`alembic upgrade head --sql`) before the first apply. The SQLAlchemy models in `db/tables.py` must match the migrations; an integration test compares them on a migrated database.
+- **Unique key `(source_key, external_id)`**, not `(platform, external_id)`: the mirror's ids are Baidu `feed_id`s and a later direct crawl's are Weibo `mid`s, both under `platform=weibo`. Two id systems in one unique key could collide and the upsert would overwrite a different post without an error. A post seen through two sources is two rows, linked later through `origin_id`.
+- **Closed value sets** (`role`, `date_precision`) are `text` with a named `CHECK` constraint, not Postgres `ENUM` types: a check is replaced in one migration, while an enum value cannot be removed or renamed easily.
+- **Columns only when used.** `parent_id`, `thread_id` and `about_period` (4.1) arrive with the migration of the step that first fills them (threads or reposts), so no column sits empty and unexplained.
+- **Ids.** `documents.id` is a uuid made by Postgres (`gen_random_uuid()`, built in since 13).
+- **`CHECK (char_length(text_norm) = char_length(text))`**: the length rule of §6, enforced on every stored row (Postgres counts code points, like Python).
+- **Indexes now:** the unique key, and B-tree on `published_at`, `platform`, `role` (§7; `source_key` is the unique key's first column).
+- **`fanchive load --pack PATH --source KEY [--run RUN_ID] [--data-dir DIR]`** reads the newest finished run of that source (or the one named; an unfinished run is refused), parses every saved 200 response with the adapter's `parse()`, and writes in **one transaction**: the source's `sources` row, the pack's `aliases`, the documents, the `crawl_runs` row. A failure leaves the database as it was.
+- **Range.** A document whose `published_at` date (Asia/Shanghai) is outside the pack's `range` is not loaded; it is counted as out of range.
+- **Upsert.** `text_norm = normalize(text)`, `content_hash = sha256(text_norm)`. `INSERT ... ON CONFLICT (source_key, external_id) DO UPDATE ... WHERE` the stored row differs from the new one in any column except `fetched_at` and `raw_path`. So a reload of the same run writes nothing, and a row that is written changes as a whole. The comparison covers more than `content_hash`: a new title, new media, new engagement counts or a new `parser_version` is a change too. An unchanged row keeps the `raw_path` and `fetched_at` of the run that first had this content. Counts come from `RETURNING (xmax = 0)`: true for an inserted row, false for an updated one; rows the `WHERE` skipped return nothing.
+- **Nothing is deleted.** A post missing from a newer run (deleted on the site) stays in the database.
 
 ## 5. Sources and credibility
 
