@@ -1,0 +1,80 @@
+# Source pack: 厉娜 (Li Na, 2006 Super Girl)
+# Config only. Never put crawled content here.
+# TODO markers are values to confirm during the Phase 0 spike.
+
+pack: lina
+version: 1
+display_name:
+  zh: 厉娜
+  en: Li Na
+
+range:
+  from: 2005-01-01
+  to: 2015-12-31
+
+entities:
+  - id: lina
+    primary: 厉娜
+    aliases:
+      zh: [厉娜, 小雪, 娜娜]        # TODO: confirm common nicknames
+      en: [Li Na, Lina]
+  - id: xufei
+    primary: 许飞
+    aliases:
+      zh: [许飞, 飞飞]
+      en: [Xu Fei]
+
+# Credibility: role is who posted; featured/curation are quality signals.
+role_weights:
+  idol: 1.0                          # the idol's own accounts
+  official: 0.9                      # studio, company
+  fanclub: 0.8
+  media: 0.7
+  fan: 0.4
+featured_boost: 0.2
+
+sources:
+  # --- Demo sources (Phase 1) ---
+  - type: baidu_mirror
+    key: lina_weibo_baidu
+    uk: eO3agWmkU93jUJMheEtsCw        # Baidu homepage id; mirrors her Weibo
+    mirrors: weibo
+    role: idol
+    name: { zh: 厉娜（微博，百度镜像）, en: Li Na (Weibo via Baidu) }
+
+  - type: sina_blog
+    key: lina_blog
+    blog_host: nana223
+    uid: "1282376182"
+    role: idol
+    name: { zh: 厉娜的博客, en: Li Na's blog }
+
+  # --- Later sources (Phase 4), disabled ---
+  - type: weibo_user
+    key: lina_official
+    uid: "TODO"
+    role: idol
+    enabled: false                   # only if the Baidu mirror has gaps
+
+  - type: tieba_bar
+    key: tieba_lina
+    bar: 厉娜
+    role: fan
+    only_featured: true
+    include_replies: true
+    enabled: false
+
+  - type: wayback
+    key: wayback_ent
+    role: media
+    url_prefixes:                    # TODO: pick sites and paths in a later spike
+      - "ent.sina.com.cn/*"
+    match_any: [厉娜]
+    enabled: false
+
+  - type: mangou_import
+    key: mangou_feixue
+    role: fan                        # per-item role from their categories
+    curated_by: mangou
+    only_entities: [lina]
+    enabled: false                   # only with the owner's permission

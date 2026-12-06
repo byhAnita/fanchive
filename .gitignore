@@ -1,0 +1,31 @@
+# Local data: never commit
+data/
+*.dump
+*.sql.gz
+
+# Secrets
+.env
+.env.*
+!.env.example
+cookies*.txt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+web/dist/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store

@@ -1,0 +1,336 @@
+# Fanchive: Design
+
+Status: draft v0.2 (2026-12-06). This is the working design; update it when a decision changes.
+
+**Demo scope (decided 2026-12-06).** The first demo uses two sources only, both 厉娜's own accounts (`role=idol`): her Weibo posts as mirrored on her Baidu homepage (~273 items), and her Sina blog (~51 posts). That makes about 320 documents. Tieba, Wayback, mangou.dev and a direct Weibo adapter come after the fact-check agent (ROADMAP Phase 4). Counts come from a single probe on 2026-12-06; see [SOURCES.md](SOURCES.md).
+
+## 1. Goals and non-goals
+
+**Goals**
+
+- Search an idol's early public text content across a *small, curated* set of sources.
+- Search modes: keywords (AND / OR), regex, year range, platform, source, credibility tier.
+- zh / en PWA that works well on a phone.
+- Anyone can add a new idol by writing a **source pack** (YAML), not code.
+- Leave clean extension points for new platforms (Reddit, Bilibili…) and media (images, video).
+- Later: hybrid semantic search and a bring-your-own-key (BYOK) fact-check agent with verified citations.
+
+**Non-goals (for now)**
+
+- Crawling everything on a platform. We crawl named accounts, bars and sites only.
+- Recent content. The first demo covers 2005–2015; content from 2026 is out of scope.
+- Real-time crawling. Crawling is manual and runs locally.
+- Hosting media files. We store media *references* only.
+
+## 2. Architecture
+
+```
+packs/<idol>.yaml
+   ↓
+fanchive crawl   (source adapters)
+   ↓
+data/raw/<platform>/...        raw responses, never edited
+   ↓
+fanchive parse   (raw → Document)
+   ↓
+fanchive normalize + load  →  Postgres
+   ↓
+fanchive snapshot export / import   (local DB → server DB)
+   ↓
+FastAPI  /api/...   (read-only, rate-limited, cached)
+   ↓
+PWA (React + Vite, zh/en)   →   BYOK agent calls (later)
+```
+
+Key principles:
+
+1. **Raw first.** Save every response to `data/raw/` before parsing. Parsers will break when sites change; with raw files we re-parse instead of re-crawling.
+2. **Idempotent and incremental.** Every document has a stable key `(platform, external_id)` and a content hash. Re-running a crawl updates rows instead of duplicating them. Crawls save checkpoints so they can resume.
+3. **One database.** Postgres for everything (text, metadata, later vectors with pgvector). No separate search engine or vector DB unless measurements show we need one.
+4. **Local crawl, remote serve.** Crawling happens on a developer machine with that person's own login. The server only receives a snapshot and serves read-only search.
+
+## 3. Repository layout
+
+Code, docs, configuration and data are kept strictly apart. **Data never goes into git.**
+
+```
+fanchive/
+├── README.md                 bilingual project intro
+├── CONTRIBUTING.md           branches, commits, PRs
+├── CLAUDE.md                 context for Claude Code
+├── LICENSE                   MIT
+├── .gitignore
+├── .env.example              copy to .env; never commit .env
+├── docker-compose.yml        db + api (+ web) for local dev
+├── docker-compose.prod.yml   server deployment
+├── Makefile                  short aliases: make dev, make test, make lint
+│
+├── docs/                     all long-form docs live here
+│   ├── DESIGN.md             this file
+│   ├── ROADMAP.md            phases and milestones
+│   ├── ETHICS.md             crawling and publishing rules
+│   ├── SOURCES.md            per-platform notes (endpoints, limits, quirks)
+│   ├── PACKS.md              how to write a source pack
+│   ├── API.md                endpoint reference (generated from OpenAPI later)
+│   └── adr/                  architecture decision records
+│       └── 0001-postgres-only.md
+│
+├── packs/                    source packs, one per idol (config, no data)
+│   ├── _template.yaml
+│   └── lina.yaml
+│
+├── backend/                  Python: crawler, pipeline, API, agent
+│   ├── pyproject.toml        managed with uv
+│   ├── alembic.ini
+│   ├── Dockerfile
+│   ├── src/fanchive/
+│   │   ├── __init__.py
+│   │   ├── cli.py            `fanchive crawl | parse | load | snapshot | serve`
+│   │   ├── config.py         settings from env (pydantic-settings)
+│   │   ├── models.py         Document, Source, MediaRef (pydantic)
+│   │   ├── packs.py          load + validate source packs
+│   │   ├── sources/          one module per platform (adapters)
+│   │   │   ├── base.py       Source protocol, RawItem, registry
+│   │   │   ├── baidu_mirror.py  Weibo posts mirrored on a Baidu homepage
+│   │   │   ├── weibo.py
+│   │   │   ├── tieba.py
+│   │   │   ├── sina_blog.py
+│   │   │   ├── news.py       generic article extractor + per-site rules
+│   │   │   ├── wayback.py    Internet Archive CDX + snapshot fetch
+│   │   │   ├── mangou.py     import from the mangou.dev archive (with permission)
+│   │   │   └── reddit.py     stub, for later
+│   │   ├── fetch/            HTTP client, rate limiter, retries, raw store
+│   │   ├── normalize/        OpenCC, width, emoji codes, dates, aliases
+│   │   ├── db/               SQLAlchemy models, session, migrations/
+│   │   ├── search/           query parser, keyword, regex, ranking
+│   │   ├── api/              FastAPI app, routers, schemas, rate limit
+│   │   └── agent/            retrieval, verify, citation checker (later)
+│   └── tests/
+│       ├── fixtures/         saved raw responses for parser tests
+│       ├── unit/
+│       └── integration/      needs a test Postgres (docker)
+│
+├── web/                      PWA frontend
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── Dockerfile
+│   ├── public/               manifest, icons
+│   └── src/
+│       ├── i18n/             zh.json, en.json
+│       ├── api/              typed client for /api
+│       ├── pages/            Search, Document, About, Agent (later)
+│       └── components/
+│
+├── scripts/                  one-off ops scripts (deploy, backup)
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml            lint + test + build on every PR
+│   │   └── release.yml       build + push images on tags from main
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── ISSUE_TEMPLATE/
+│
+└── data/                     git-ignored, local only
+    ├── raw/                  raw responses by platform/source/date
+    ├── snapshots/            exported DB snapshots
+    └── cookies/              login cookies, never shared
+```
+
+Rules:
+
+- `docs/` holds long-form docs. Short README files inside folders are fine but should link to `docs/`.
+- `packs/` holds configuration only. A pack never contains crawled content.
+- `backend/tests/fixtures/` may contain **small, trimmed** raw samples for tests. Strip ordinary users' names from them.
+- `data/` and `.env` are git-ignored. CI checks that nothing under `data/` is tracked.
+
+## 4. Data model
+
+### 4.1 Document
+
+One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply, a blog post, an article.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | internal |
+| `platform` | text | `weibo`, `tieba`, `sina_blog`, `news`, `wayback`, `reddit`… |
+| `source_key` | text | e.g. `weibo:<uid>`, `tieba:厉娜`, `news:ent.sina.com.cn` |
+| `external_id` | text | platform's own id; unique with `platform` |
+| `url` | text | original URL |
+| `archive_url` | text? | Wayback snapshot, if any |
+| `via` | text? | mirror the content was collected through, e.g. `baidu_mirror`; null when fetched from the platform itself |
+| `origin_id` | text? | the original platform's id when a mirror exposes it (e.g. Weibo `mid`), so a later direct crawl can deduplicate |
+| `parent_id` | uuid? | reply → thread, repost → original |
+| `thread_id` | uuid? | top of the thread |
+| `author_name` | text? | shown only for public roles (see 5.3) |
+| `author_hash` | text? | salted hash for ordinary users |
+| `role` | enum | `idol`, `official`, `fanclub`, `media`, `fan`, `unknown` (from source) |
+| `is_featured` | bool | Tieba 精华, curated archive pick |
+| `curated_by` | text? | e.g. `mangou` |
+| `engagement` | jsonb | likes, replies, reposts at fetch time |
+| `title` | text? | |
+| `text` | text | cleaned original text |
+| `text_norm` | text | simplified Chinese, half-width, lower-case; used for search |
+| `lang` | text | `zh`, `en`… |
+| `published_at` | timestamptz | stored in UTC |
+| `date_precision` | enum | `exact`, `day`, `month`, `year`, `unknown` |
+| `about_period` | daterange? | the period the text is *about* (later; for retrospectives) |
+| `entities` | text[] | canonical idol ids mentioned, e.g. `{lina, xufei}` |
+| `media` | jsonb | list of `MediaRef`; reserved for images/video |
+| `raw_path` | text | pointer into `data/raw/` |
+| `content_hash` | text | sha256 of `text_norm` |
+| `fetched_at` | timestamptz | |
+| `parser_version` | text | so we know what to re-parse |
+
+`MediaRef`: `{ "type": "image"|"video"|"audio", "url": "...", "archive_url": null, "local_path": null, "caption": null }`.
+
+### 4.2 Other tables
+
+- `sources`: one row per configured source (pack, platform, key, role, display name).
+- `crawl_runs`: start/end, source, counts, errors, checkpoint cursor.
+- `aliases`: `entity_id`, `alias`, `lang`. Loaded from packs.
+
+## 5. Sources and credibility
+
+### 5.1 Source adapter interface
+
+```python
+class Source(Protocol):
+    platform: ClassVar[str]
+
+    def __init__(self, cfg: SourceConfig, ctx: CrawlContext) -> None: ...
+
+    def iter_raw(self, since: date | None, until: date | None) -> Iterator[RawItem]:
+        """Fetch and yield raw responses. Must save each one via ctx.raw_store
+        and respect ctx.rate_limiter. Resumable from ctx.checkpoint."""
+
+    def parse(self, raw: RawItem) -> list[Document]:
+        """Pure function: raw → documents. No network. Unit-tested on fixtures."""
+```
+
+Adapters register themselves under a `type` name used in packs (`baidu_mirror`, `weibo_user`, `tieba_bar`, `sina_blog`, `news_site`, `wayback`, `mangou_import`, `reddit_sub`). A new platform is a new module plus fixtures and tests; nothing else changes.
+
+### 5.2 Credibility: two separate ideas
+
+1. **Who posted it** (`role`, set per source in the pack):
+   `idol` (the idol's own accounts; UI label 本人 / "Idol (official)") → `official` (studio, company) → `fanclub` (official fan club) → `media` → `fan`. A first-person post is the strongest evidence of what the idol said, though not of what happened.
+2. **Quality signals** (per document): `is_featured` (Tieba 精华, curated archive), `curated_by`, `engagement`.
+
+Where it is used:
+
+- **Filter**: "idol only", "idol + official", "featured only".
+- **Ranking**: boost by role and featured flag (weights in config).
+- **Agent**: weigh evidence and say so, e.g. "only fan posts say this; neither the idol nor an official source confirms it".
+
+Cautions, also shown to users:
+
+- Credible does not mean true. Official posts can be PR; a fan's on-site report from 2006 may be the only record of an event. Show the tier as a **label**; never hide lower tiers by default.
+- Split media into **reporting from the time** and **retrospective pieces** (e.g. the wave of 2026 考古 articles about 2006). The year filter handles most of this; `about_period` handles the rest later.
+
+### 5.3 Privacy defaults (public deployment)
+
+- `author_name` is shown for `idol`, `official`, `fanclub` and `media` roles only. Ordinary fans are shown as a stable pseudonym derived from `author_hash`.
+- Public results show a snippet plus a link to the original or archived page. Full text is shown for idol, official and featured content.
+- A takedown contact is listed on the About page.
+- A salted hash of a username is **pseudonymised**, not anonymous: under GDPR it is still personal data. Keep `AUTHOR_HASH_SALT` stable (changing it changes every pseudonym) and secret.
+- The demo has `idol` sources only, so these rules first matter in Phase 4. Do not collect comments in the demo. Text a mirrored post *reposts* from another user is that user's content: store it with `role=unknown` and apply the fan rules to it.
+
+See [ETHICS.md](ETHICS.md).
+
+### 5.4 Platform notes (summary; details go in SOURCES.md)
+
+- **Baidu homepage mirror** (demo source): Baidu publishes 厉娜's Weibo posts on her Baidu homepage. The mangou.dev developer used it as their Weibo source. No login is needed, and the page is a single-page app that loads its feed through an XHR call. Open questions for the spike: how far back it goes, whether long posts are complete, and whether it exposes the Weibo `mid`. Store these items as `platform=weibo`, `via=baidu_mirror`.
+- **Sina blog** (demo source): `nana223`, uid `1282376182`, ~51 posts.
+- **Tieba**: in 2019 posts from before 2017 were hidden and later mostly restored, bar by bar. Verify what still exists. Start with the featured (精华) section only.
+- **Weibo**: needs your own logged-in cookie; strict rate limits; some accounts deleted or hid old posts. Weibo starts in late 2009, so 2005–2009 content lives elsewhere.
+- **Sina blog**: the main personal channel for 2006-era celebrities.
+- **News sites**: many old article URLs are dead. Use the Wayback Machine CDX API to find snapshots.
+- **mangou.dev 飞雪档案馆**: a curated archive of Weibo, featured Tieba posts and the Sina blog. Use only with the owner's permission, with credit, and import only the 厉娜 part for the demo.
+- **MediaCrawler** (NanmiCoder) supports Weibo and Tieba but uses a non-commercial learning license. Do not copy its code into this MIT repo. Reading it for ideas is fine.
+
+## 6. Normalization
+
+- Traditional → Simplified with OpenCC for `text_norm` (keep the original in `text`).
+- Full-width → half-width, lower-case Latin, collapse whitespace.
+- Weibo emoji codes like `[哈哈]`: keep in `text`, strip from `text_norm`.
+- Dates: parse relative times ("3天前", "刚刚", "12-25" without a year) against `fetched_at` in Asia/Shanghai; store UTC; set `date_precision`.
+- Aliases: each pack defines entities and aliases; queries expand an alias to all its forms.
+
+Rules that keep search and display consistent:
+
+- **One `normalize()` for documents and queries.** A query typed in traditional characters must hit simplified text. Test the two paths together.
+- **Length-preserving.** `len(text_norm) == len(text)`, character for character, so a match offset in `text_norm` is also the highlight offset in `text`. That means character-level t2s only (no OpenCC phrase conversion, which can change length), width folding, and lower-case, and emoji codes like `[哈哈]` are **replaced with spaces, not deleted**. If a conversion ever breaks this, keep an offset map instead; never highlight with a shifted offset.
+- **Never lower-case a regex.** `\D` would become `\d`. Run regex with Postgres `~*` (case-insensitive) and only apply OpenCC t2s to the pattern.
+- **Detect encoding before parsing.** Old Chinese pages are often GBK/GB2312. Use the HTTP header, then `<meta charset>`, then detection; never assume UTF-8.
+
+## 7. Search
+
+Expected size: about 320 documents for the demo; tens of thousands once Tieba featured threads arrive (Phase 4); up to a few hundred thousand with the full bar. All of that is small for Postgres. A sequential scan is fine for the demo; measure before adding any index for text.
+
+- **Query syntax (UI builds it; API accepts structured params)**
+  - `all=厉娜,许飞` (AND), `any=小雪,厉娜` (OR), `not=...`
+  - `regex=...` (Postgres `~*`, POSIX syntax; documented in the UI; see §6 for why it is never lower-cased)
+  - `from=2006&to=2010`, `platform=tieba`, `source=tieba:厉娜`, `role=idol,official,media`, `featured=true`, `lang=zh`
+- **Execution**: apply cheap filters first (dates, platform, role), then substring/regex on `text_norm`.
+- **Indexes**: B-tree on `published_at`, `platform`, `source_key`, `role`. Add **pg_bigm** if keyword search gets slow. Chinese names are often 2 characters, which pg_trgm handles poorly. pg_bigm is not in the stock Postgres image, so it needs a custom Docker image and an ADR.
+- **Regex safety**: max pattern length, `statement_timeout` (e.g. 2 s) for regex queries, a result limit and pagination.
+- **Ranking (MVP)**: role weight + featured boost + recency inside the filtered range. Later: hybrid with vectors.
+- **Result**: id, title, snippet with highlights, date, platform, source name, role label, featured flag, link to original and archive.
+
+Later (Phase 3): pgvector + bge-m3 embeddings (zh/en), hybrid ranking with reciprocal rank fusion.
+
+## 8. API (MVP)
+
+```
+GET  /api/health
+GET  /api/search          params as in §7, page, page_size
+GET  /api/documents/{id}  full document (subject to privacy rules) + thread context
+GET  /api/sources         configured sources with role, counts, date coverage
+GET  /api/entities        idols and their aliases
+POST /api/agent/verify    later; BYOK
+```
+
+Read-only, CORS limited to the PWA origin, rate-limited per IP, cache headers on search results.
+
+## 9. Frontend (PWA)
+
+- React + Vite + TypeScript. Reuse the i18n approach from rv-simulator (zh/en JSON files).
+- Pages: **Search** (query box, filter sheet: years, platforms, sources, role, featured, regex toggle), **Document** (full text, thread context, original/archive links, role label), **Sources** (coverage per source and year), **About** (credits, ethics, takedown contact).
+- Shareable URLs: all search state lives in the query string.
+- Installable, offline shell; search needs network.
+
+## 10. Fact-check agent (Phase 3)
+
+Flow for "verify a statement":
+
+1. Extract entities, time range and key terms from the statement (small LLM call or rules).
+2. Retrieve with filters: hybrid search, top-k, prefer higher tiers.
+3. Ask the LLM for a verdict: `supported` / `contradicted` / `not_enough_evidence`, with **exact quoted spans** and document ids.
+4. **Citation check on the server**: every quote must appear verbatim in the cited document. Compare `normalize(quote)` against `text_norm`, since a model often rewrites traditional characters as simplified. Drop any quote that fails and lower the confidence. This blocks made-up citations cheaply.
+5. Return the verdict, citations with role labels, and a note when evidence comes only from fan posts.
+
+BYOK: the user's key is sent per request in a header, used once, never stored or logged. Works with any OpenAI-compatible provider (DeepSeek, Qwen, …), reusing the client pattern from rv-simulator.
+
+Guardrails: answer only from the archive; decline to judge private disputes between people; say "not in the archive" rather than guessing.
+
+Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting verdict accuracy and citation precision per model. This is the part to write up.
+
+## 11. Deployment
+
+- **Local dev**: `docker compose up` → Postgres + API (+ web dev server).
+- **PWA (decided 2026-12-06)**: static hosting on Cloudflare Pages, GitHub Pages or Vercel. Per the maintainer's own checks from mainland China, `*.pages.dev`, `*.github.io` and `*.vercel.app` are reachable there, though sometimes slow. Read the base path from Vite's `import.meta.env.BASE_URL`, never from the hostname: GitHub Pages serves under `/fanchive/`, the other two at `/`.
+- **API (decided 2026-12-06)**: a small VPS in Hong Kong, Japan or Singapore runs `docker-compose.prod.yml` (Postgres, API, Caddy for HTTPS). The PWA calls it cross-origin, so `API_CORS_ORIGINS` lists the PWA origin. Check reachability from mainland China before paying for a year.
+- **Data flow**: `fanchive snapshot export` (pg_dump of content tables) → copy to server → `fanchive snapshot import`. Keep the last N snapshots for rollback.
+- **Backups**: nightly pg_dump on the server.
+
+## 12. Quality and CI
+
+- Python: ruff (lint + format), mypy, pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
+- Web: eslint, tsc, vitest, build.
+- Integration tests run against Postgres in a CI service container.
+- CI runs on every push. Nothing merges into `dev` or `main` red. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## 13. Open questions
+
+- **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4.
+- Which VPS provider and region (API hosting itself is decided: §11). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
+- Domain.
