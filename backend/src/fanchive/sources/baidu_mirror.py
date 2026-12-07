@@ -7,26 +7,37 @@ one document per item (DESIGN 5.4). Item facts are in docs/SOURCES.md:
 - `imgSrc` is a list of image objects, the empty string, or a cover URL;
 - a video post's `imgSrc` holds covers, so only the video is stored.
 
-iter_raw() is not written yet: how to build the list call waits on a decision
-(DESIGN 5.4), and the pack entry stays disabled until it is.
+iter_raw() (DESIGN 5.4, "Crawling"): the home page, whose visitor token is sent
+back as the Hmery-Time cookie and the Tenger-Mhor parameter (ETHICS.md), then
+list pages until hasMore is 0. The list call's parameters are the ones a
+browser's page gives, copied into the pack: Baidu leaves them out of the page
+it sends our own user agent.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Self
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+from pydantic import Field, model_validator
 
 from fanchive.models import Document, MediaRef, SourceConfig
-from fanchive.sources.base import ParseError, RawItem, register
+from fanchive.sources.base import ParseError, RawItem, Refused, register
 
 if TYPE_CHECKING:
     from fanchive.fetch.context import CrawlContext
 
+WEBPAGE = "https://mbd.baidu.com/webpage"
 CALLBACK = "callback"
+TOKEN_COOKIE = "Hmery-Time"
+TOKEN_PARAM = "Tenger-Mhor"
+RUNTIME_RE = re.compile(r"window\.runtime\s*=\s*")
 JSONP_RE = re.compile(r"\s*" + CALLBACK + r"\((.*)\)\s*;?\s*", re.S)
 VIDEO_ITEM_TYPES = frozenset({"video", "mainSmallVideo"})
 ITEM_TYPES = VIDEO_ITEM_TYPES | {"dynamic"}
@@ -35,6 +46,19 @@ ITEM_TYPES = VIDEO_ITEM_TYPES | {"dynamic"}
 class BaiduMirrorConfig(SourceConfig):
     uk: str  # the Baidu homepage id
     mirrors: Literal["weibo"]
+    # Copied once from the page a phone browser gets (DESIGN 5.4, SOURCES.md):
+    browser_tab_url: str  # runtime.user.tabs[id=main].url
+    browser_page_version: str = Field(pattern=r"^[0-9]+$")  # the page's data-version
+
+    @model_validator(mode="after")
+    def _tab_url_is_this_account(self) -> Self:
+        parts = urlsplit(self.browser_tab_url)
+        query = dict(parse_qsl(parts.query))
+        if f"{parts.scheme}://{parts.netloc}{parts.path}" != WEBPAGE:
+            raise ValueError(f"browser_tab_url must start with {WEBPAGE}?")
+        if query.get("uk") != self.uk or query.get("tab") != "main":
+            raise ValueError("browser_tab_url must be the main tab of this uk")
+        return self
 
 
 @dataclass(frozen=True)
@@ -61,9 +85,12 @@ def parse_list(raw: RawItem) -> ListPage:
     errno = envelope.get("errno")
     data = envelope.get("data")
     if errno != "0" or not isinstance(data, dict) or not isinstance(data.get("list"), list):
-        foe = (data or {}).get("foe") if isinstance(data, dict) else None
-        hint = " (the server asks for a bot check: foe)" if foe else ""
-        raise ParseError(f"{raw.url}: no list in the response, errno {errno!r}{hint}")
+        if isinstance(data, dict) and data.get("foe"):
+            raise Refused(
+                f"{raw.url}: refused, no list in the response (foe: the server may ask"
+                " for a bot check, or the run's token has expired)"
+            )
+        raise ParseError(f"{raw.url}: no list in the response, errno {errno!r}")
     query = data.get("query") or {}
     cursor = {k: str(v) for k, v in query.items() if v is not None}
     return ListPage(items=data["list"], has_more=bool(data.get("hasMore")), cursor=cursor)
@@ -84,7 +111,50 @@ class BaiduMirrorSource:
         return f"baidu_mirror:{self.cfg.uk}"
 
     def iter_raw(self, ctx: CrawlContext) -> Iterator[RawItem]:
-        raise NotImplementedError("baidu_mirror crawling waits for a decision (DESIGN 5.4)")
+        """The home page, then every list page in feed order (newest first).
+        The token is read from the run's own home page, which a resumed run
+        replays from disk: so it sends the same URLs and replays them too."""
+        home_url = self._home_url()
+        home = ctx.get(home_url, kind="home", name="home.html")
+        yield home
+        token = visitor_token(home)
+        headers = {"Referer": home_url, "Cookie": f"{TOKEN_COOKIE}={token}"}
+        query = self._list_query(token)
+        requested: set[str] = set()
+        cursor: dict[str, str] = {}
+        for n in itertools.count(1):
+            url = f"{WEBPAGE}?{urlencode({**query, **cursor})}"
+            if url in requested:  # ctx.get() would replay it from disk, forever
+                raise ParseError(f"{url}: the cursor leads back to a page already requested")
+            requested.add(url)
+            page = ctx.get(url, kind="list", name=f"list_{n}.txt", headers=headers)
+            yield page
+            listing = parse_list(page)
+            if not listing.has_more:
+                return
+            cursor = listing.cursor
+
+    def _home_url(self) -> str:
+        context = json.dumps({"uk": self.cfg.uk})
+        return f"{WEBPAGE}?{urlencode({'action': 'home', 'type': 'newhome', 'context': context})}"
+
+    def _list_query(self, token: str) -> dict[str, str]:
+        """The browser tab's query, switched to JSONP, with the token (DESIGN 5.4)."""
+        query = dict(parse_qsl(urlsplit(self.cfg.browser_tab_url).query))
+        query.update(
+            {
+                "format": "jsonp",
+                "otherext": f"h5_{self.cfg.browser_page_version}",
+                TOKEN_PARAM: token,
+                "sid": "",
+                "timeout": "5000",
+                "ext": json.dumps(
+                    {"uk": self.cfg.uk, "lastcontent_nid": ""}, separators=(",", ":")
+                ),
+                "callback": CALLBACK,
+            }
+        )
+        return query
 
     def parse(self, raw: RawItem) -> list[Document]:
         if raw.kind == "home":
@@ -124,6 +194,21 @@ class BaiduMirrorSource:
             fetched_at=raw.fetched_at,
             parser_version=self.parser_version,
         )
+
+
+def visitor_token(home: RawItem) -> str:
+    """The token the home page hands every visitor: runtime.staticMap.timestamp,
+    the same value as its Hmery-Time cookie (SOURCES.md)."""
+    text = home.body.decode("utf-8", errors="replace")
+    m = RUNTIME_RE.search(text)
+    try:
+        runtime, _ = json.JSONDecoder().raw_decode(text, m.end()) if m else (None, 0)
+        token = str(runtime["staticMap"]["timestamp"])
+    except (json.JSONDecodeError, KeyError, TypeError):
+        token = ""
+    if not token.isdigit():
+        raise ParseError(f"{home.url}: no visitor token (runtime.staticMap.timestamp) in the page")
+    return token
 
 
 def _display_name(data: dict[str, Any]) -> str | None:

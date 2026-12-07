@@ -8,6 +8,7 @@ Responses from the Baidu homepage mirror of 厉娜's public Weibo (`uk=eO3agWmkU
 | `list_last.txt` | page 28, the last: 3 items, `hasMore` 0, a cursor all the same | byte for byte |
 | `list_refused.txt` | a list call the server refused: `foe.is_need_foe`, `list: null`, no `errno` | byte for byte |
 | `not_jsonp.html` | Baidu's HTML "lost" page, returned with HTTP 200 to a call without the visitor cookie | byte for byte |
+| `home.html` | the home page our own user agent got on 2026-12-07 (3.9 KB: the token, `foe`, no tabs) | byte for byte, except the token (`1000000001`) and `foe_id`, which are fake |
 
 Items in `list_items.txt`:
 

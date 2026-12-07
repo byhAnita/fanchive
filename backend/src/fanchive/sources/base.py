@@ -59,6 +59,11 @@ class ParseError(ValueError):
     """A page lacks something the parser needs; the message names the URL."""
 
 
+class Refused(ParseError):
+    """The server answered but refused the request (a bot check, an expired token).
+    The refusal is saved in the run, so resuming replays it: only a new run can go on."""
+
+
 _REGISTRY: dict[str, type[Source]] = {}
 
 

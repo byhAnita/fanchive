@@ -183,3 +183,13 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **CI (2026-12-07):** the workflow starts a `postgres:16` service container (the compose image) with a throwaway password and runs the same suite against it. It also sets `REQUIRE_TEST_DATABASE=1`: without it, a URL lost from the workflow would make all 12 database tests skip and the run stay green. Rehearsed locally with the same image and env: 158 passed; with the flag and no URL, the 12 error.
 
 **Cost:** the tests need Docker running locally, and each CI run waits for Postgres to start (a few seconds; the health check gates it).
+
+## A client with no cookie jar: per-request state comes from the run folder (2026-12-07)
+
+**What:** the fetcher's `httpx.Client` gets a cookie jar whose policy refuses every cookie, so it neither stores a `Set-Cookie` nor sends one. An adapter that needs a cookie sends it as a header on that request (`ctx.get(..., headers=)`), built from the run's saved responses: the Baidu mirror reads the visitor token from its saved home page and sends `Cookie: Hmery-Time=<token>` with every list call (DESIGN §5.4, §5.5).
+
+**Instead of:** httpx's default jar, which keeps the cookie the home page sets and sends it back on its own. That is how the spike worked, in one process.
+
+**Why:** resume replays saved responses from disk, and a replayed response sets no cookie. With a jar, a fresh run would send the cookie and a resumed run would not, so the bug would show only on resume, days later. A test of a fresh run would pass, because the jar would quietly fill in what the adapter forgot. Without a jar, the two runs send identical requests, and a fresh-run test catches a missing cookie. Tested: a second request after a `Set-Cookie` carries no `Cookie`; a mirror crawl stopped after its first list page resumes in a new process, sends only the missing page, and sends it with the saved token as cookie and parameter.
+
+**Cost:** each adapter that needs a cookie must say so explicitly; a source whose cookies change on every response (a session) would need its own handling in the adapter.

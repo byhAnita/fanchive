@@ -23,7 +23,7 @@ from fanchive.fetch.limiter import MIN_DELAY_FLOOR_S, RateLimiter
 from fanchive.fetch.store import RawStore, RunNotFound
 from fanchive.load import LoadError, load
 from fanchive.packs import PackError, load_pack
-from fanchive.sources.base import ParseError
+from fanchive.sources.base import ParseError, Refused
 
 EXIT_STOPPED = 1  # crawl: started and stopped, rerun to resume; load: the database refused
 EXIT_USAGE = 2  # nothing was fetched or written
@@ -86,6 +86,14 @@ def _crawl(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     except SourceSetupError as exc:
         print(f"fanchive crawl: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    except Refused as exc:  # saved in the run, so a resume would replay it
+        print(f"fanchive crawl stopped: {exc}", file=sys.stderr)
+        print(
+            "Resuming would replay this refusal. Start a new run: the same command with"
+            " --new-run. If a new run is refused too, stop (docs/ETHICS.md).",
+            file=sys.stderr,
+        )
+        return EXIT_STOPPED
     except (FetchError, NotFound, ParseError) as exc:
         print(f"fanchive crawl stopped: {exc}", file=sys.stderr)
         print("Run the same command again to resume.", file=sys.stderr)

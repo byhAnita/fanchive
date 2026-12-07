@@ -2,15 +2,18 @@
 
 Policy (DESIGN 5.5): retry connection errors, timeouts, 429 and 5xx gateway
 errors with fixed waits; raise NotFound for 404/410; stop on anything else.
+The client keeps no cookies and always sends our own user agent.
 Tests pass an httpx.MockTransport, so no test touches the network.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from http.cookiejar import Cookie, CookieJar, DefaultCookiePolicy
 from importlib.metadata import version
+from urllib.request import Request
 
 import httpx
 
@@ -22,6 +25,17 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 NOT_FOUND_STATUS = frozenset({404, 410})
 BACKOFF_S = (10.0, 30.0, 90.0)  # waits before attempts 2, 3 and 4
 MAX_RETRY_AFTER_S = 300.0
+
+
+class _NoCookies(DefaultCookiePolicy):
+    """Store no cookie and send none: an adapter sends what its source needs
+    from the run's saved responses, so a resumed run sends what a fresh one did."""
+
+    def set_ok(self, cookie: Cookie, request: Request) -> bool:
+        return False
+
+    def return_ok(self, cookie: Cookie, request: Request) -> bool:
+        return False
 
 
 class FetchError(RuntimeError):
@@ -59,6 +73,7 @@ class Fetcher:
         self._client = httpx.Client(
             transport=transport,
             headers={"User-Agent": USER_AGENT},
+            cookies=CookieJar(policy=_NoCookies()),
             timeout=TIMEOUT_S,
             follow_redirects=True,
         )
@@ -66,8 +81,11 @@ class Fetcher:
     def close(self) -> None:
         self._client.close()
 
-    def get(self, url: str) -> Response:
-        """GET with retries. Returns a 2xx response, or raises NotFound / FetchError."""
+    def get(self, url: str, *, headers: Mapping[str, str] | None = None) -> Response:
+        """GET with retries. Returns a 2xx response, or raises NotFound / FetchError.
+        `headers` are added to this request; the user agent cannot be replaced."""
+        if headers and any(name.lower() == "user-agent" for name in headers):
+            raise ValueError("an adapter may not replace the User-Agent (DESIGN 5.5)")
         problem = ""
         wait = 0.0
         for attempt, backoff in enumerate((0.0, *BACKOFF_S), start=1):
@@ -76,7 +94,7 @@ class Fetcher:
             self.limiter.wait()
             wait = 0.0
             try:
-                r = self._client.get(url)
+                r = self._client.get(url, headers=headers)
             except httpx.TransportError as exc:  # connection errors and timeouts
                 problem = f"{type(exc).__name__}: {exc}"
                 continue

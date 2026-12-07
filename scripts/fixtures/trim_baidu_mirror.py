@@ -9,6 +9,9 @@ is committed:
   the original; the items themselves are unchanged.
 - list_last.txt, list_refused.txt, not_jsonp.html: copied byte for byte (the
   last page, hasMore 0; a refused call, foe; Baidu's HTML "lost" page).
+- home.html: the home page our own user agent got on 2026-12-07, with the
+  visitor token and the foe_id replaced by fake values (FAKE below): the token
+  expires anyway, and a test should not depend on a real one.
 
     uv run --no-project python scripts/fixtures/trim_baidu_mirror.py
 """
@@ -25,6 +28,11 @@ SRC = ROOT / "data" / "raw" / "baidu_mirror" / "spike"
 DST = ROOT / "backend" / "tests" / "fixtures" / "baidu_mirror"
 JSONP_RE = re.compile(r"\s*callback\((.*)\)\s*;?\s*", re.S)
 PAGES = 28
+HOME = "probe_fanchive_ua_home.html"
+FAKE = {  # real value -> fake value, each must occur exactly once in HOME
+    b'"timestamp":1543256441': b'"timestamp":1000000001',
+    b'"foe_id":"10482228559219067848"': b'"foe_id":"10000000000000000001"',
+}
 
 # feed_id -> the case it covers (README.md in the fixture folder says the same)
 ITEMS = {
@@ -69,6 +77,12 @@ def main() -> None:
         ("p_main_1.txt", "not_jsonp.html"),
     ]:
         shutil.copyfile(SRC / src, DST / dst)
+    home = (SRC / HOME).read_bytes()
+    for real, fake in FAKE.items():
+        if home.count(real) != 1:
+            raise SystemExit(f"{HOME}: {real!r} occurs {home.count(real)} times, not once")
+        home = home.replace(real, fake)
+    (DST / "home.html").write_bytes(home)
     for path in sorted(DST.iterdir()):
         print(f"{path.name}: {path.stat().st_size} B")
 

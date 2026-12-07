@@ -117,6 +117,21 @@ def test_crawl_that_stops_exits_1_and_says_how_to_resume(tmp_path, monkeypatch, 
     assert "stopped" in err and "again to resume" in err
 
 
+def test_a_refused_crawl_exits_1_and_says_to_start_a_new_run(tmp_path, monkeypatch, clock, capsys):
+    mirror = FIXTURES.parent / "baidu_mirror"
+
+    def refusing_mirror(request):
+        home = "action=home" in str(request.url)
+        name = "home.html" if home else "list_refused.txt"
+        return httpx.Response(200, content=(mirror / name).read_bytes())
+
+    fake_fetcher(monkeypatch, clock, refusing_mirror)
+    assert main(crawl_args(tmp_path, "lina_weibo_baidu")) == 1
+    err = capsys.readouterr().err
+    assert "refused" in err and "--new-run" in err
+    assert "again to resume" not in err
+
+
 def test_new_run_flag_starts_a_second_run(tmp_path, monkeypatch, clock):
     def down(request):
         raise httpx.ConnectError("network down")

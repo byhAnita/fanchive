@@ -43,7 +43,10 @@ sources:
     mirrors: weibo
     role: idol
     name: { zh: 厉娜（微博，百度镜像）, en: Li Na (Weibo via Baidu) }
-    enabled: false                   # until its iter_raw() exists (DESIGN 5.4); parse() works
+    # Copied from the page a phone browser got on 2026-12-06: Baidu leaves them out of
+    # the page it sends our own user agent (DESIGN 5.4; how to refresh: SOURCES.md).
+    browser_tab_url: 'https://mbd.baidu.com/webpage?tab=main&uk=eO3agWmkU93jUJMheEtsCw&user_type=star&params=%7B%22avatar%22%3A%22https%3A%5C%2F%5C%2Favatar.bdstatic.com%5C%2Fit%5C%2Fu%3D3511217094%2C719275394%26fm%3D3012%26app%3D3012%26autime%3D1795085332%26size%3Db200%2C200%22%2C%22display_name%22%3A%22%5Cu6b4c%5Cu624b%5Cu5389%5Cu5a1c%22%2C%22islogin%22%3A%220%22%2C%22isself%22%3A0%2C%22v_type%22%3A1%2C%22wendaType%22%3A0%2C%22is_attention%22%3A%220%22%2C%22third_id%22%3A%2211084%22%7D&num=10&type=newhome&action=dynamic&format=html&homepage_source=na&firsttab=main'
+    browser_page_version: "20261028145235"
 
   - type: sina_blog
     key: lina_blog

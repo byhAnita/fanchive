@@ -14,8 +14,13 @@ import pytest
 import yaml
 
 from fanchive.normalize.dates import SHANGHAI
-from fanchive.sources.baidu_mirror import BaiduMirrorConfig, BaiduMirrorSource, parse_list
-from fanchive.sources.base import ParseError, RawItem
+from fanchive.sources.baidu_mirror import (
+    BaiduMirrorConfig,
+    BaiduMirrorSource,
+    parse_list,
+    visitor_token,
+)
+from fanchive.sources.base import ParseError, RawItem, Refused
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "backend" / "tests" / "fixtures" / "baidu_mirror"
@@ -46,17 +51,14 @@ def edited(name: str, old: str, new: str) -> bytes:
     return text.replace(old, new, 1).encode("utf-8")
 
 
+def pack_entry() -> dict:
+    pack = yaml.safe_load((ROOT / "packs" / "lina.yaml").read_text("utf-8"))
+    return next(e for e in pack["sources"] if e["type"] == "baidu_mirror")
+
+
 @pytest.fixture
 def adapter() -> BaiduMirrorSource:
-    cfg = BaiduMirrorConfig(
-        type="baidu_mirror",
-        key="lina_weibo_baidu",
-        role="idol",
-        name={"en": "Li Na (Weibo via Baidu)"},
-        uk=UK,
-        mirrors="weibo",
-    )
-    return BaiduMirrorSource(cfg)
+    return BaiduMirrorSource(BaiduMirrorConfig.model_validate(pack_entry()))
 
 
 def test_one_document_per_item_in_feed_order(adapter):
@@ -133,6 +135,16 @@ def test_a_response_without_a_list_stops_the_crawl(adapter, body, match):
         adapter.parse(raw("list_last.txt", body=body))
 
 
+def test_a_refused_call_is_a_refusal_and_other_failures_are_not(adapter):
+    # Refused makes the CLI say "start a new run" instead of "resume" (DESIGN 5.4).
+    with pytest.raises(Refused):
+        adapter.parse(raw("list_refused.txt"))
+    body = edited("list_last.txt", '"errno":"0"', '"errno":"1"')
+    with pytest.raises(ParseError) as caught:
+        adapter.parse(raw("list_last.txt", body=body))
+    assert not isinstance(caught.value, Refused)
+
+
 def test_an_unknown_item_type_is_refused(adapter):
     body = edited("list_last.txt", '"itemType":"dynamic"', '"itemType":"ad"')
     with pytest.raises(ParseError, match="unknown itemType 'ad'"):
@@ -162,9 +174,44 @@ def test_home_page_gives_no_documents_and_unknown_kind_is_refused(adapter):
 
 
 def test_config_reads_the_real_pack_entry():
-    pack = yaml.safe_load((ROOT / "packs" / "lina.yaml").read_text("utf-8"))
-    entry = next(e for e in pack["sources"] if e["type"] == "baidu_mirror")
+    entry = pack_entry()
     cfg = BaiduMirrorConfig.model_validate(entry)
-    assert (cfg.uk, cfg.mirrors) == (UK, "weibo")
+    assert (cfg.uk, cfg.mirrors, cfg.browser_page_version) == (UK, "weibo", "20261028145235")
     with pytest.raises(ValueError, match="weibo"):
         BaiduMirrorConfig.model_validate({**entry, "mirrors": "tieba"})
+
+
+@pytest.mark.parametrize(
+    "key, old, new, match",
+    [
+        ("browser_tab_url", f"uk={UK}", "uk=someoneElse", "main tab of this uk"),
+        ("browser_tab_url", "tab=main", "tab=video", "main tab of this uk"),
+        ("browser_tab_url", "https://mbd.baidu.com/", "https://example.com/", "must start with"),
+        ("browser_page_version", "20261028145235", "h5_2026", "pattern"),
+    ],
+    ids=["other-uk", "other-tab", "other-host", "version-not-digits"],
+)
+def test_config_refuses_copied_values_that_do_not_fit(key, old, new, match):
+    entry = pack_entry()
+    assert old in entry[key]
+    with pytest.raises(ValueError, match=match):
+        BaiduMirrorConfig.model_validate({**entry, key: entry[key].replace(old, new)})
+
+
+def test_the_visitor_token_is_read_from_the_home_page():
+    assert visitor_token(raw("home.html", kind="home")) == "1000000001"  # the fixture's fake
+
+
+@pytest.mark.parametrize(
+    "name, old, new",
+    [
+        ("not_jsonp.html", None, None),
+        ("home.html", '"timestamp":1000000001', '"timestamp":null'),
+        ("home.html", '"staticMap"', '"staticMapGone"'),
+    ],
+    ids=["no-runtime", "token-null", "no-staticMap"],
+)
+def test_a_home_page_without_a_token_stops_the_crawl(name, old, new):
+    body = None if old is None else edited(name, old, new)
+    with pytest.raises(ParseError, match="no visitor token"):
+        visitor_token(raw(name, kind="home", body=body))

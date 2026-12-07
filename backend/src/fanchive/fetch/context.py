@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
 from fanchive.fetch.http import Fetcher, NotFound
@@ -26,10 +26,14 @@ class CrawlContext:
         self._now = now
         self.counts = {"fetched": 0, "replayed": 0, "not_found": 0}
 
-    def get(self, url: str, *, kind: str, name: str) -> RawItem:
+    def get(
+        self, url: str, *, kind: str, name: str, headers: Mapping[str, str] | None = None
+    ) -> RawItem:
         """The response for url: from this run's folder if already fetched,
-        else fetched (rate-limited, retried) and saved first. Raises NotFound
-        for 404/410, also when replaying one; FetchError means stop."""
+        else fetched (rate-limited, retried, with `headers` added) and saved
+        first. Raises NotFound for 404/410, also when replaying one; FetchError
+        means stop. A replay is looked up by url alone, so anything that changes
+        the response belongs in the url, not only in a header."""
         try:
             stored = self.run.lookup(url)
         except NotFound:
@@ -39,7 +43,7 @@ class CrawlContext:
             self.counts["replayed"] += 1
             return stored
         try:
-            response = self.fetcher.get(url)
+            response = self.fetcher.get(url, headers=headers)
         except NotFound as exc:
             self.run.save_not_found(exc, kind=kind, fetched_at=self._now())
             self.counts["not_found"] += 1

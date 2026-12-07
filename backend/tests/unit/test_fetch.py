@@ -133,6 +133,34 @@ def test_requests_say_who_we_are(make_fetcher):
     assert ua.startswith("fanchive/") and "github.com/byhAnita/fanchive" in ua
 
 
+def test_headers_are_added_to_their_own_request_only(make_fetcher):
+    handler, seen = scripted(200, 200)
+    fetcher = make_fetcher(handler)
+    fetcher.get(URL, headers={"Referer": "https://blog.example/"})
+    fetcher.get(URL)
+    assert seen[0].headers["Referer"] == "https://blog.example/"
+    assert "Referer" not in seen[1].headers
+    assert seen[0].headers["User-Agent"].startswith("fanchive/")
+
+
+@pytest.mark.parametrize("name", ["User-Agent", "user-agent"])
+def test_an_adapter_cannot_replace_the_user_agent(make_fetcher, name):
+    handler, seen = scripted(200)
+    with pytest.raises(ValueError, match="User-Agent"):
+        make_fetcher(handler).get(URL, headers={name: "Mozilla/5.0"})
+    assert seen == []
+
+
+def test_no_cookie_is_kept_from_a_response(make_fetcher):
+    # A resumed run replays earlier responses from disk, where no Set-Cookie applies;
+    # a jar would make a fresh run send what a resumed one cannot (DESIGN 5.5).
+    handler, seen = scripted(200, 200, headers={"Set-Cookie": "visitor=1; Path=/"})
+    fetcher = make_fetcher(handler)
+    fetcher.get(URL)
+    fetcher.get(URL)
+    assert "Cookie" not in seen[1].headers
+
+
 def test_the_real_network_is_blocked_in_tests():
     # conftest's guard: a client without a fake transport must not get out.
     with httpx.Client() as client, pytest.raises(AssertionError, match="real network"):
