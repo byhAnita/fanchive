@@ -235,3 +235,44 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** the column must be right for rows that already exist, and only `normalize()` can compute it. Importing app code into a migration is normally avoided (0001 freezes its value lists for that reason), but `title_norm` is derived data that every `load` rewrites from the current code, so a later `normalize()` change is picked up anyway. Checked on the dev database: 51 titled rows filled, and the following reload of both sources reported 0 updated, so the migration wrote exactly what `load` writes. The CHECK's first half is there because a CHECK passes when its expression is NULL: `char_length(title_norm) = char_length(title)` alone accepts a title with no `title_norm`. A mutant with that shorter CHECK went red on the "title without norm" test.
 
 **Cost:** this migration depends on today's `normalize()` and OpenCC; offline `--sql` output has no fill step (a fresh database has no rows to fill).
+
+## The search model is the API's query string, unknown parameters refused (2026-12-07)
+
+**What:** `/api/search` takes `query: Annotated[SearchQuery, Query()]`, FastAPI's query-parameter model. The model the CLI already validates (DESIGN 7.1) defines the parameters: aliases are the names (`all`, `from`), lists are repeated parameters, and `extra="forbid"` turns an unknown parameter into a 422. A regex Postgres refuses (`BadQuery`) is turned into a 422 of the same shape (`loc ["query", "regex"]`, `type bad_regex`) by an exception handler.
+
+**Instead of:** one `Query()` argument per parameter in the endpoint, a second copy of the names, limits and messages that could drift from the CLI's.
+
+**Why:** one model, one set of rules. Forbidding extras matters more for a search than elsewhere: a typo like `?al=厉娜` would be ignored and the query would list every document. The same 422 shape for every query error lets the PWA show each one next to its field. Probed on FastAPI 0.165.2 before planning; mutants that changed the `bad_regex` type or `loc` went red.
+
+**Cost:** the API's parameter names are tied to the model's aliases; renaming one is a breaking API change.
+
+## Response models as an allowlist, checked from the OpenAPI schema (2026-12-07)
+
+**What:** every endpoint declares its response model (`DocumentOut`, `SourceOut`, `SearchPage`), so only named fields leave the server. `api/schemas.py` holds `NEVER_SENT` (`text_norm`, `raw_path`, `author_hash`, ...). A unit test walks the generated OpenAPI schema, every response of every path through every `$ref`, and fails if a property has one of those names; another checks each name in `NEVER_SENT` is a real column of `documents`. The privacy rules of DESIGN 5.3 run in `public_document()`, where a row becomes a response.
+
+**Instead of:** returning rows or `model_dump()` of the stored document; a test per endpoint listing its forbidden fields.
+
+**Why:** a new column must never be published by accident, and a guard that has to be edited for each new endpoint will be forgotten for one. Derived from the schema, it covers endpoints that do not exist yet. Mutants that added `raw_path` to `DocumentOut`, `fetched_at` to `SourceOut` and `text_norm` to the nested `SearchResult` all went red, and so did a misspelt name in `NEVER_SENT`.
+
+**Cost:** the guard checks field *names*. An internal value copied into an allowed field (say, `text_norm` returned as `text`) passes it; the document test compares exact values for that reason.
+
+## Synchronous endpoints, default `no-store`, opt-in caching (2026-12-07)
+
+**What:** the endpoints are plain `def`, so FastAPI runs them in its thread pool. A middleware sets `Cache-Control: no-store` on any response that has no `Cache-Control`; the search, document and sources endpoints add `public, max-age=60` through a dependency. Error responses come from exception handlers and never carry that header, so they are `no-store`.
+
+**Instead of:** `async def` with an async driver; setting a cache header per response by hand; caching by URL prefix in the middleware.
+
+**Why:** `search()` and the engine are synchronous; an async engine would be a second path for the same queries, with nothing measured that asks for it, and the 2 s statement timeout bounds how long a thread is held. For caching, the safe default is "not cached", and an endpoint opts in where it is declared. A 60 s public cache is safe because the data changes only on `load` or snapshot import. Mutants removing the opt-in from each of the three endpoints, or the middleware, went red.
+
+**Cost:** the thread pool has a size limit (AnyIO's default, 40); under load requests wait for a thread. A load shows up to 60 s late in browsers and caches.
+
+## A database that is down, faked at the driver (2026-12-07)
+
+**What:** the 503 tests build `create_engine("postgresql+psycopg://", creator=connect)` where `connect()` raises `psycopg.OperationalError`.
+
+**Instead of:** an engine pointed at `127.0.0.1:1`, a closed port.
+
+**Why:** measured: each closed-port test took 10.0 s on Windows (it retries a refused connection until the 10 s connect timeout), 0.01 s with the fake. SQLAlchemy wraps the error from `creator` exactly as it wraps a real refusal, so the handler under test sees the same `OperationalError`.
+
+**Cost:** it does not test the real connect timeout; `test_db_engine.py` covers that setting.
+

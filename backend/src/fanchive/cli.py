@@ -1,7 +1,7 @@
 """Command-line entry point: `fanchive <command>`.
 
-crawl (DESIGN 5.5), load (DESIGN 4.3) and search (DESIGN 7.4) are here; snapshot
-and serve follow in Phase 1 (docs/ROADMAP.md).
+crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4) and serve (DESIGN 8.3)
+are here; snapshot follows in Phase 2 (docs/ROADMAP.md).
 """
 
 from __future__ import annotations
@@ -14,9 +14,12 @@ from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
+import uvicorn
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from fanchive.api.app import create_app
+from fanchive.api.settings import SettingsError, read_settings
 from fanchive.crawl import SourceSetupError, crawl
 from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
 from fanchive.fetch.http import Fetcher, FetchError, NotFound
@@ -64,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--sort", default="newest", help="newest or oldest")
     p_search.add_argument("--page", type=int, default=1)
     p_search.add_argument("--page-size", type=int, default=20)
+
+    p_serve = commands.add_parser("serve", help="run the API on $DATABASE_URL (uvicorn)")
+    p_serve.add_argument("--host", default="127.0.0.1", help="default: 127.0.0.1 (this machine)")
+    p_serve.add_argument("--port", type=int, default=8000)
     return parser
 
 
@@ -76,6 +83,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _load(parser, args)
     if args.command == "search":
         return _search(args)
+    if args.command == "serve":
+        return _serve(args)
     return 0
 
 
@@ -176,6 +185,17 @@ def _search(args: argparse.Namespace) -> int:
         sys.stdout.reconfigure(errors="backslashreplace")
     for line in _render(page):
         print(line)
+    return 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    try:
+        settings = read_settings()
+        engine = make_engine(database_url())  # connects on the first request, not here
+    except (NoDatabaseUrl, SettingsError) as exc:
+        print(f"fanchive serve: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    uvicorn.run(create_app(engine, settings), host=args.host, port=args.port)
     return 0
 
 

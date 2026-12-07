@@ -43,7 +43,11 @@ Context for Claude Code and Codex working in this repo.
 - Seen on real data (step 6a): 3 of 4 posts with 小雪 are about the solar term, which supports no alias expansion.
 - Pushed through fe8bf90 (step 6a) on Yuhan's OK, 2026-12-07; CI run 47864935464 green (read from the public GitHub API with curl; `gh` is not installed).
 - Decided (step 6b, Yuhan's OK 2026-12-07): DESIGN §8 as 8.1-8.4: `/api/entities` deferred; §5.3 privacy rules in `/api/documents` now; per-IP rate limiting in Phase 2; new dependencies `fastapi`, `uvicorn`; `.env.example` `SEARCH_REGEX_TIMEOUT_MS` renamed `SEARCH_TIMEOUT_MS`. Probe: FastAPI 0.165.2 takes `SearchQuery` as the query model (aliases, repeated lists, unknown parameter 422); its `TestClient` warns that `httpx` is deprecated in favour of `httpx2`.
-- Next action: build 6b per DESIGN §8.
+- Pushed c594971 (6b design) on Yuhan's OK, 2026-12-07; she OK'd the four open points.
+- Done (Phase 1 step 6b, 2026-12-07): `api/` (`settings.py` env reader, `schemas.py` response models + `NEVER_SENT`, `catalog.py` documents/sources/health SQL and the §5.3 privacy rules, `routes.py` sync endpoints, `app.py` `create_app(engine, settings)` with the 422/503 handlers, CORS, `no-store` default), `fanchive serve`. `.env.example`: `SEARCH_TIMEOUT_MS` (Yuhan's `.env` still has `SEARCH_REGEX_TIMEOUT_MS`, now unused, so the default 2000 applies; renaming it is hers to do). New dependencies `fastapi`, `uvicorn`; **dev dependency `httpx2` added without her prior OK** (Starlette's TestClient deprecates `httpx`; flagged to her). What the build changed in the plan is marked *(build)* in DESIGN §8. Why each: `docs/TECH_NOTES.md`.
+- Verified (step 6b): ruff, ruff format; pytest 305 passed with `TEST_DATABASE_URL`, 245 passed + 60 skipped without; 44 of 46 mutants red after one test was added (survivors: `count()` vs `count(id)`, equivalent; `ORDER BY year`, unobservable while Postgres sorts to group); no non-ASCII in Python source; no CRLF; `check_tracked.sh`; `uv sync --locked`. Real server: `fanchive serve --port 8765` on the dev database answered health 200 `no-store`, search 200 `public, max-age=60` (5 hits for 忘), `/api/docs` 200. Sources on real data: mirror 274 = per-year sum.
+- Known (step 6b): stopping `uv run fanchive serve` from a script left the Python child listening (Windows; killed by PID). Ctrl+C in a terminal is the normal way.
+- Next action: Yuhan's OK to push the 6b commit; then the UI layout sketch (ROADMAP: after the search API works), shown to her before the PWA.
 
 ## Project
 
@@ -79,6 +83,7 @@ docker compose exec db createdb -U fanchive fanchive_test   # once: the integrat
 cd backend && uv run fanchive load --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # newest finished run into $DATABASE_URL
 cd backend && TEST_DATABASE_URL=... uv run pytest  # also runs tests/integration/ (name must end in _test)
 cd backend && uv run fanchive search --all 厉娜 --from 2008 --to 2009   # search $DATABASE_URL; also --any --not --regex --source --page
+cd backend && uv run fanchive serve    # API on 127.0.0.1:8000 from $DATABASE_URL; docs at /api/docs; reads API_CORS_ORIGINS, SEARCH_TIMEOUT_MS
 ```
 
 Planned (Phase 1): `cd web && npm install && npm run dev`.

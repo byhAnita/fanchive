@@ -1,0 +1,65 @@
+"""The endpoints (DESIGN 8). Synchronous on purpose: search() and the engine are,
+and FastAPI runs a `def` endpoint in its worker thread pool (DESIGN 8.3)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import Engine
+
+from fanchive.api.catalog import get_document, list_sources, ping
+from fanchive.api.schemas import DocumentOut, Health, SourceOut
+from fanchive.api.settings import ApiSettings
+from fanchive.search.query import SearchQuery
+from fanchive.search.service import SearchPage, search
+
+CACHE_PUBLIC = "public, max-age=60"  # data changes only when a load or import runs
+
+router = APIRouter(prefix="/api")
+
+
+def _engine(request: Request) -> Engine:
+    return request.app.state.engine
+
+
+def _settings(request: Request) -> ApiSettings:
+    return request.app.state.settings
+
+
+def _cacheable(response: Response) -> None:
+    """Marks a successful response as cacheable; errors get `no-store` in app.py."""
+    response.headers["Cache-Control"] = CACHE_PUBLIC
+
+
+EngineDep = Annotated[Engine, Depends(_engine)]
+Cacheable = Depends(_cacheable)
+
+
+@router.get("/search", dependencies=[Cacheable])
+def search_documents(
+    query: Annotated[SearchQuery, Query()],
+    engine: EngineDep,
+    settings: Annotated[ApiSettings, Depends(_settings)],
+) -> SearchPage:
+    return search(engine, query, timeout_ms=settings.search_timeout_ms)
+
+
+@router.get("/documents/{doc_id}", dependencies=[Cacheable])
+def read_document(doc_id: uuid.UUID, engine: EngineDep) -> DocumentOut:
+    document = get_document(engine, doc_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="no document with this id")
+    return document
+
+
+@router.get("/sources", dependencies=[Cacheable])
+def read_sources(engine: EngineDep) -> list[SourceOut]:
+    return list_sources(engine)
+
+
+@router.get("/health", responses={503: {"description": "the database does not answer"}})
+def health(engine: EngineDep) -> Health:
+    ping(engine)  # no connection: OperationalError, 503 through the handler in app.py
+    return Health(status="ok")

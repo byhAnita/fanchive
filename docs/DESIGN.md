@@ -400,20 +400,21 @@ POST /api/agent/verify    later (Phase 3); BYOK
 
 Read-only, CORS limited to the PWA origin, cache headers on results; rate-limited per IP from Phase 2 (8.3).
 
-Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities` deferred, privacy rules (§5.3) in the document endpoint now, rate limiting in Phase 2, the new dependencies `fastapi` and `uvicorn`, and the `.env.example` rename to `SEARCH_TIMEOUT_MS`.
+Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities` deferred, privacy rules (§5.3) in the document endpoint now, rate limiting in Phase 2, the new dependencies `fastapi` and `uvicorn`, and the `.env.example` rename to `SEARCH_TIMEOUT_MS`. **Built 2026-12-07**; what the build changed is marked *(build)*.
 
 ### 8.1 Requests and errors
 
 - **The query string is `SearchQuery` itself**: `Annotated[SearchQuery, Query()]` (FastAPI query-parameter models; probed on FastAPI 0.165.2, 2026-12-07). Lists are repeated parameters (`all=厉娜&all=北京`), names are the aliases (`all`, `any`, `not`, `from`, `to`), limits and messages are the ones the CLI already uses. One model, so the rules are written once.
 - **An unknown parameter is refused (422)**, through `extra="forbid"` (probed): a typo such as `?al=厉娜` would otherwise be ignored and list every document, the same widening §7.1 refuses for empty terms.
 - **Error shape.** Every refused query is 422 in FastAPI's shape, `{"detail": [{"loc": ["query", "regex"], "msg": "...", "type": "..."}]}`. A `BadQuery` from Postgres gets the same shape (`loc` `["query", "regex"]`, `type` `bad_regex`, Postgres's message), so the PWA shows every query error one way, next to its field. `SearchTimeout` is 503 with `{"detail": "..."}`. An unknown document id is 404; a malformed one is 422.
+- *(build)* **A database that does not answer is 503** on every endpoint, `{"detail": "the database does not answer"}`, through one handler for SQLAlchemy's `OperationalError`; the driver's message goes to the log, not to the client. Health uses the same handler instead of its own `try`.
 
 ### 8.2 Responses
 
 - **Explicit response models only** (DATAFLOW §5): a new column is never sent until a model names it.
 - **Search**: `SearchPage` (§7.4) as it is. Source names are not joined into each result: the PWA loads `/api/sources` once (the filter sheet needs it anyway) and maps `source_key` to a name.
 - **Document**: `id`, `title`, `text`, `published_at`, `date_precision`, `platform`, `source_key`, `role`, `lang`, `url`, `archive_url`, `via`, `is_featured`, `author_name`, `media`. Never sent: `text_norm`, `title_norm`, `author_hash`, `raw_path`, `content_hash`, `parser_version`, `fetched_at`, `engagement` (no screen uses it yet).
-- **Privacy (§5.3) in the document endpoint**, from the start, because the API is the boundary that applies it: `author_name` only for `idol`, `official`, `fanclub` and `media`; full `text` only for `idol` and `official` or a featured document, otherwise `text` is null and `text_withheld` is true (the search snippet and the original link remain). Every demo row is `idol`, so tests insert made-up `fan` and `media` rows in `fanchive_test`.
+- **Privacy (§5.3) in the document endpoint**, from the start, because the API is the boundary that applies it: `author_name` only for `idol`, `official`, `fanclub` and `media`; full `text` only for `idol` and `official` or a featured document, otherwise `text` is null and `text_withheld` is true (the search snippet and the original link remain). Every demo row is `idol`, so tests insert made-up `fan` and `media` rows in `fanchive_test`. *(build)* The fan pseudonym of §5.3 is not sent yet: until the first fan source (Phase 4) a fan's `author_name` is just null.
 - **Sources**: `source_key`, `name` (`{zh, en}`), `platform`, `role`, `documents`, `first`, `last` (dates), `years` (`[{year, documents}]`, Asia/Shanghai calendar years, as the search filter counts them). Only sources that have been loaded (4.2).
 - **Health**: `{"status": "ok"}` after a `select 1`; 503 when the database does not answer.
 - **Guard test, derived, not listed**: walk the generated OpenAPI schema and fail if any response model has a field from the "never sent" list. A new endpoint is checked without editing the test.
@@ -422,17 +423,17 @@ Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities`
 
 - **Synchronous endpoints** (`def`, not `async def`). `search()` and the engine are synchronous; FastAPI runs `def` endpoints in a worker thread pool, and the 2 s statement timeout bounds each request. An async driver would mean a second engine and a second path for the same queries; measure before.
 - **`create_app(engine)`** builds the app; tests pass the test engine and call it through FastAPI's `TestClient`. **`fanchive serve [--host 127.0.0.1] [--port 8000]`** makes the engine from `DATABASE_URL` and runs uvicorn.
-- **Settings from the environment**, read in one function: `DATABASE_URL`, `API_CORS_ORIGINS` (comma-separated; unset means no cross-origin access; `*` is refused), `SEARCH_TIMEOUT_MS` (default 2000; renamed in `.env.example` from `SEARCH_REGEX_TIMEOUT_MS`, since the timeout covers every search). No pydantic-settings for three variables.
+- **Settings from the environment**, read in one function (`api/settings.py`; *(build)* `DATABASE_URL` keeps going through `database_url()` like every other command): `API_CORS_ORIGINS` (comma-separated; unset means no cross-origin access; `*` is refused; *(build)* so is an origin with a path or a trailing slash, because a browser's `Origin` header never has one and CORS would fail with no error on the server), `SEARCH_TIMEOUT_MS` (default 2000; renamed in `.env.example` from `SEARCH_REGEX_TIMEOUT_MS`, since the timeout covers every search). No pydantic-settings for three variables.
 - **CORS**: GET only, from the listed origins.
 - **Cache headers**: `Cache-Control: public, max-age=60` on successful search, document and sources responses (the data changes only when a load or snapshot import runs); `no-store` on errors and on health.
 - **OpenAPI** at `/api/openapi.json`, docs at `/api/docs`, so a reverse proxy can route `/api/*` alone.
 - **Rate limiting per IP waits for Phase 2** (ROADMAP): behind Caddy, the client's address comes from `X-Forwarded-For`, which only exists once there is a proxy; a limiter written now would count the proxy as one client or trust a header anyone can send.
-- **New dependencies**: `fastapi`, `uvicorn`.
+- **New dependencies**: `fastapi`, `uvicorn`. *(build)* Dev only: `httpx2`, because Starlette's `TestClient` warns that `httpx` is deprecated and switches to `httpx2` when it is installed (not in the list Yuhan OK'd; flagged to her 2026-12-07).
 - **Files**: `api/app.py` (`create_app`, CORS, error handlers, cache headers), `api/settings.py`, `api/schemas.py` (response models), `api/catalog.py` (SQL for documents and sources), `api/routes.py`; `serve` in `cli.py`.
 
 ### 8.4 Tests
 
-- Integration (`fanchive_test`, through `TestClient`): search with repeated and aliased parameters gives what `search()` gives; an unknown parameter, an empty term and a bad regex are 422 in one shape; a timeout is 503; a document returns exactly the whitelisted fields, 404 for an unknown id, 422 for a malformed one; the privacy branches on `fan`, `media` and featured rows; source counts and a year boundary at Shanghai midnight; health 200, and 503 with an engine pointed at a closed port; the CORS header for a listed origin and none for another; the cache headers.
+- Integration (`fanchive_test`, through `TestClient`): search with repeated and aliased parameters gives what `search()` gives; an unknown parameter, an empty term and a bad regex are 422 in one shape; a timeout is 503; a document returns exactly the whitelisted fields, 404 for an unknown id, 422 for a malformed one; the privacy branches on `fan`, `media` and featured rows; source counts and a year boundary at Shanghai midnight; health 200, and 503 *(build: unit test)* with an engine whose connections fail with psycopg's `OperationalError` (a real closed port takes the full 10 s connect timeout on Windows, which retries a refused connection); the CORS header for a listed origin and none for another; the cache headers.
 - Unit: settings parsing (CORS list, `*` refused, timeout); the OpenAPI guard.
 
 ## 9. Frontend (PWA)
