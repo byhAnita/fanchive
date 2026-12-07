@@ -41,8 +41,9 @@ Context for Claude Code and Codex working in this repo.
 - Done (Phase 1 step 6a, 2026-12-07): migration 0002 `title_norm` (add, fill stored rows with `normalize()`, then the CHECK; DESIGN 4.3), `load` writes it; `search/` (`query.py` SearchQuery, `sql.py`, `snippet.py`, `service.py` `search(engine, query)`), `fanchive search` (hits as `[[...]]`). `tests/unit/test_schema.py` now replays `ALTER TABLE ... ADD` into the CREATE statements. Why each: `docs/TECH_NOTES.md`.
 - Verified (step 6a): ruff, ruff format; pytest 261 passed with `TEST_DATABASE_URL`, 222 passed + 39 skipped without; 47 of 47 mutants red (two first survivors: a regex pre-check that was dead code, removed after probing that Postgres 16 compiles a pattern while planning; a missing `segments()` edge test, added); no non-ASCII in Python source; no CRLF. Dev database: 0002 applied, 51 of 51 titles filled, reload of both sources 0 updated; `fanchive search --all 忘` finds the photo post 《忘》 by its title.
 - Seen on real data (step 6a): 3 of 4 posts with 小雪 are about the solar term, which supports no alias expansion.
-- Waiting for Yuhan: OK to push the step 6a commits.
-- Next action: plan step 6b (FastAPI, DESIGN §8) in DESIGN first and show Yuhan. CI needs no change: its postgres:16 has `regexp_instr` (15+).
+- Pushed through fe8bf90 (step 6a) on Yuhan's OK, 2026-12-07; CI run 47864935464 green (read from the public GitHub API with curl; `gh` is not installed).
+- Decided (step 6b, Yuhan's OK 2026-12-07): DESIGN §8 as 8.1-8.4: `/api/entities` deferred; §5.3 privacy rules in `/api/documents` now; per-IP rate limiting in Phase 2; new dependencies `fastapi`, `uvicorn`; `.env.example` `SEARCH_REGEX_TIMEOUT_MS` renamed `SEARCH_TIMEOUT_MS`. Probe: FastAPI 0.165.2 takes `SearchQuery` as the query model (aliases, repeated lists, unknown parameter 422); its `TestClient` warns that `httpx` is deprecated in favour of `httpx2`.
+- Next action: build 6b per DESIGN §8.
 
 ## Project
 
