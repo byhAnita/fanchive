@@ -193,3 +193,45 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** resume replays saved responses from disk, and a replayed response sets no cookie. With a jar, a fresh run would send the cookie and a resumed run would not, so the bug would show only on resume, days later. A test of a fresh run would pass, because the jar would quietly fill in what the adapter forgot. Without a jar, the two runs send identical requests, and a fresh-run test catches a missing cookie. Tested: a second request after a `Set-Cookie` carries no `Cookie`; a mirror crawl stopped after its first list page resumes in a new process, sends only the missing page, and sends it with the saved token as cookie and parameter.
 
 **Cost:** each adapter that needs a cookie must say so explicitly; a source whose cookies change on every response (a session) would need its own handling in the adapter.
+
+## Keyword search with `strpos`, not `LIKE` (2026-12-07)
+
+**What:** a search term matches when `strpos(text_norm, :term) > 0` (or the same on `coalesce(title_norm, '')`), with the term as a bound parameter (DESIGN §7.2).
+
+**Instead of:** `text_norm LIKE '%' || :term || '%'`, the usual way to write "contains".
+
+**Why:** in `LIKE`, `%` and `_` are wildcards and the backslash escapes, so a term like `100%` or `a_b` would have to be escaped first, and a missed escape silently widens the search. `strpos` takes the term literally, so there is nothing to escape and nothing to forget. A mutant that swapped `strpos` for `LIKE` went red on the `100%` and `a_b` tests. Both run as a sequential scan; at ~325 rows either is instant.
+
+**Cost:** neither uses an index. If keyword search gets slow on the Phase 4 corpus, the fix is a bigram index (pg_bigm, which needs an ADR), and then `LIKE` comes back with escaping, because that is what the index serves.
+
+## A statement timeout per search, and the total in the same statement (2026-12-07)
+
+**What:** `search()` runs in its own transaction and first calls `set_config('statement_timeout', '2000', true)`. The `true` makes it `SET LOCAL`: it ends with the transaction and never leaks to the next user of the pooled connection. A cancelled statement (SQLSTATE 57014) becomes `SearchTimeout`; an invalid pattern (2201B) becomes `BadQuery` with Postgres's own message. The page query also carries `count(*) OVER ()`, so one statement returns the rows and the total.
+
+**Instead of:** a timeout only for regex queries, or one set on the role or database; a separate `count(*)` query for every page.
+
+**Why:** one rule for every query is simpler than deciding which queries are risky. `set_config` takes bound parameters, `SET LOCAL` does not. Tested by holding an `ACCESS EXCLUSIVE` lock from another connection: the search is cancelled after 200 ms instead of waiting. **Trap:** on a page past the end, no row comes back, so the window count disappears with the rows and the total would read 0. In that case one plain `count(*)` with the same conditions runs; a mutant without it went red.
+
+**Measured, so code was removed:** I first added a separate `regexp_like('', pattern)` check, assuming Postgres compiles a pattern only when a row reaches it. The mutant that removed the check survived. A probe showed why: Postgres 16 refuses a bad pattern even on an empty table, literal or prepared, because it compiles the pattern while planning. The check was dead code; it is gone, and a test pins the behaviour (a bad pattern with filters that leave no rows is still a `BadQuery`).
+
+**Cost:** a regex search that legitimately needs more than 2 s on a larger corpus is refused; then the limit or an index has to change, measured first.
+
+## Highlights: keyword positions in Python, regex positions from Postgres, sent as segments (2026-12-07)
+
+**What:** for keywords, `str.find` on the row's `text_norm` finds every occurrence (overlapping ones too). For a regex, Postgres's `regexp_instr(..., 'i')` gives the first match's start and end. Spans are merged, cut to an 80-code-point window and sent as `[{text, hit}]` segments of the original `text` (DESIGN §7.3, DATAFLOW §3).
+
+**Instead of:** re-running the regex in Python to find positions; sending offsets to the PWA.
+
+**Why:** Python's `re` and Postgres's regex engine are different dialects and can disagree on what matches, so the engine that matched also says where. A literal substring has one answer in both, so Python may find keyword positions. Offsets in code points would break in JavaScript, which counts UTF-16 units (an emoji like 🐱 is two); segments carry no offsets. Test: an emoji outside the BMP before a regex hit still highlights exactly `2008`.
+
+**Cost:** only the first regex match is highlighted. A window counted in code points can cut a multi-code-point emoji (a flag) in two; none is in the demo.
+
+## `title_norm` filled inside its own migration: add, fill, then constrain (2026-12-07)
+
+**What:** migration 0002 adds `documents.title_norm` as a nullable column, fills it for stored rows by calling `normalize()` in Python, and only then adds the CHECK: `(title IS NULL) = (title_norm IS NULL) AND (title IS NULL OR char_length(title_norm) = char_length(title))`.
+
+**Instead of:** a SQL-only migration (Postgres cannot run OpenCC, so it cannot compute the value); adding the CHECK `NOT VALID` and waiting for the next `load` to fill the rows; emptying the table and reloading.
+
+**Why:** the column must be right for rows that already exist, and only `normalize()` can compute it. Importing app code into a migration is normally avoided (0001 freezes its value lists for that reason), but `title_norm` is derived data that every `load` rewrites from the current code, so a later `normalize()` change is picked up anyway. Checked on the dev database: 51 titled rows filled, and the following reload of both sources reported 0 updated, so the migration wrote exactly what `load` writes. The CHECK's first half is there because a CHECK passes when its expression is NULL: `char_length(title_norm) = char_length(title)` alone accepts a title with no `title_norm`. A mutant with that shorter CHECK went red on the "title without norm" test.
+
+**Cost:** this migration depends on today's `normalize()` and OpenCC; offline `--sql` output has no fill step (a fresh database has no rows to fill).

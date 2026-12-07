@@ -38,7 +38,11 @@ Context for Claude Code and Codex working in this repo.
 - Verified (step 5b): ruff, ruff format; pytest 194 passed + 12 skipped, 206 with `TEST_DATABASE_URL`; 24 of 24 mutants caught (23 red, the loop-guard one first hung, so its test now drives the loop with a bound and it goes red in 0.6 s); trim script rerun byte-identical; `check_tracked.sh`; `uv sync --locked`; no non-ASCII in Python source; no real token in the fixtures; no CRLF in the working tree (`git ls-files --eol`). Real crawl: 29 requests, 1 min 26 s, none refused, **274 items** (spike's 273 + one posted 2026-12-07), all parse, 2018-12-07 to 2026-12-07; load into the dev database 274 inserted, reload 274 unchanged. Dev database now: 51 blog + 274 mirror = 325 documents.
 - Known (step 5b): the copied `browser_tab_url` / `browser_page_version` will go stale when Baidu changes its page; then list calls are refused and the crawl stops (refresh steps: SOURCES.md). A resumed mirror run whose token expired is refused the same way: `--new-run`. Python `write_text` and the Write tool both wrote CRLF on this machine; check `git ls-files --eol | grep w/crlf` before committing.
 - Decided (step 6a, Yuhan's OK 2026-12-07): DESIGN §7 as 7.1-7.5 (query model, `strpos` not `LIKE`, `SET LOCAL statement_timeout` on every search, date order instead of ranking for now, keyword highlights by `str.find`, regex highlight by `regexp_instr`, 80-code-point snippet as segments, `fanchive search` CLI); DATAFLOW §3 rule 1 narrowed to regex. Titles are searched (migration 0002 adds `title_norm`, her OK); no alias expansion. Step 6b = FastAPI (§8), planned separately.
-- Next action: build migration 0002 and `search/` per DESIGN §7.4 with tests and mutation checks; apply 0002 to the dev and test databases; reload both sources.
+- Done (Phase 1 step 6a, 2026-12-07): migration 0002 `title_norm` (add, fill stored rows with `normalize()`, then the CHECK; DESIGN 4.3), `load` writes it; `search/` (`query.py` SearchQuery, `sql.py`, `snippet.py`, `service.py` `search(engine, query)`), `fanchive search` (hits as `[[...]]`). `tests/unit/test_schema.py` now replays `ALTER TABLE ... ADD` into the CREATE statements. Why each: `docs/TECH_NOTES.md`.
+- Verified (step 6a): ruff, ruff format; pytest 261 passed with `TEST_DATABASE_URL`, 222 passed + 39 skipped without; 47 of 47 mutants red (two first survivors: a regex pre-check that was dead code, removed after probing that Postgres 16 compiles a pattern while planning; a missing `segments()` edge test, added); no non-ASCII in Python source; no CRLF. Dev database: 0002 applied, 51 of 51 titles filled, reload of both sources 0 updated; `fanchive search --all 忘` finds the photo post 《忘》 by its title.
+- Seen on real data (step 6a): 3 of 4 posts with 小雪 are about the solar term, which supports no alias expansion.
+- Waiting for Yuhan: OK to push the step 6a commits.
+- Next action: plan step 6b (FastAPI, DESIGN §8) in DESIGN first and show Yuhan. CI needs no change: its postgres:16 has `regexp_instr` (15+).
 
 ## Project
 
@@ -73,6 +77,7 @@ cd backend && uv run alembic upgrade head          # apply migrations to $DATABA
 docker compose exec db createdb -U fanchive fanchive_test   # once: the integration-test database
 cd backend && uv run fanchive load --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # newest finished run into $DATABASE_URL
 cd backend && TEST_DATABASE_URL=... uv run pytest  # also runs tests/integration/ (name must end in _test)
+cd backend && uv run fanchive search --all 厉娜 --from 2008 --to 2009   # search $DATABASE_URL; also --any --not --regex --source --page
 ```
 
 Planned (Phase 1): `cd web && npm install && npm run dev`.

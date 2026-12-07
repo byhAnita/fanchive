@@ -1,7 +1,7 @@
 """Command-line entry point: `fanchive <command>`.
 
-crawl (DESIGN 5.5) and load (DESIGN 4.3) are here; snapshot and serve follow in
-Phase 1 (docs/ROADMAP.md).
+crawl (DESIGN 5.5), load (DESIGN 4.3) and search (DESIGN 7.4) are here; snapshot
+and serve follow in Phase 1 (docs/ROADMAP.md).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
+from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from fanchive.crawl import SourceSetupError, crawl
@@ -22,7 +23,11 @@ from fanchive.fetch.http import Fetcher, FetchError, NotFound
 from fanchive.fetch.limiter import MIN_DELAY_FLOOR_S, RateLimiter
 from fanchive.fetch.store import RawStore, RunNotFound
 from fanchive.load import LoadError, load
+from fanchive.normalize.dates import SHANGHAI
 from fanchive.packs import PackError, load_pack
+from fanchive.search.query import SearchQuery
+from fanchive.search.service import SearchError, SearchPage, search
+from fanchive.search.snippet import Segment
 from fanchive.sources.base import ParseError, Refused
 
 EXIT_STOPPED = 1  # crawl: started and stopped, rerun to resume; load: the database refused
@@ -47,6 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_load.add_argument("--source", required=True, help="the source's key in the pack")
     p_load.add_argument("--run", help="run id, e.g. 20261206T091348Z; default: newest finished")
     p_load.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
+
+    p_search = commands.add_parser("search", help="search $DATABASE_URL; hits shown as [[...]]")
+    for name, what in (("all", "every one"), ("any", "at least one"), ("not", "none")):
+        p_search.add_argument(f"--{name}", action="append", default=[], help=f"{what} of these")
+    p_search.add_argument("--regex", help="Postgres regex (~*), on folded text")
+    p_search.add_argument("--from", type=int, dest="year_from", help="first year (Shanghai)")
+    p_search.add_argument("--to", type=int, dest="year_to", help="last year (Shanghai)")
+    for name in ("platform", "source", "role", "lang"):
+        p_search.add_argument(f"--{name}", action="append", default=[])
+    p_search.add_argument("--sort", default="newest", help="newest or oldest")
+    p_search.add_argument("--page", type=int, default=1)
+    p_search.add_argument("--page-size", type=int, default=20)
     return parser
 
 
@@ -57,6 +74,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _crawl(parser, args)
     if args.command == "load":
         return _load(parser, args)
+    if args.command == "search":
+        return _search(args)
     return 0
 
 
@@ -130,3 +149,55 @@ def _load(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         f"unchanged {counts.unchanged}, out of range {counts.out_of_range}"
     )
     return 0
+
+
+def _search(args: argparse.Namespace) -> int:
+    params = {
+        key: value
+        for key, value in vars(args).items()
+        if key not in ("command", "year_from", "year_to") and value is not None
+    }
+    params |= {"from": args.year_from, "to": args.year_to}
+    try:
+        query = SearchQuery.model_validate(params)
+        engine = make_engine(database_url())
+        page = search(engine, query)
+    except ValidationError as exc:
+        print(f"fanchive search: {_messages(exc)}", file=sys.stderr)
+        return EXIT_USAGE
+    except (NoDatabaseUrl, SearchError) as exc:
+        print(f"fanchive search: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except SQLAlchemyError as exc:
+        print(f"fanchive search: the database refused: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    # A console in a legacy code page cannot print every emoji: show those escaped, not crash.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    for line in _render(page):
+        print(line)
+    return 0
+
+
+def _messages(exc: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(p) for p in err['loc']) or 'query'}: {err['msg']}" for err in exc.errors()
+    )
+
+
+def _marked(segments: list[Segment]) -> str:
+    text = "".join(f"[[{s.text}]]" if s.hit else s.text for s in segments)
+    return " ".join(text.splitlines())  # one line per result in a terminal
+
+
+def _render(page: SearchPage) -> list[str]:
+    pages = max(1, -(-page.total // page.page_size))
+    lines = [f"{page.total} results, page {page.page} of {pages}"]
+    for r in page.results:
+        day = r.published_at.astimezone(SHANGHAI).date().isoformat()
+        title = f" <{_marked(r.title)}>" if r.title is not None else ""
+        snip = r.snippet
+        body = ("... " if snip.cut_before else "") + _marked(snip.segments)
+        body += " ..." if snip.cut_after else ""
+        lines += [f"{day} {r.platform}{title}", f"    {body}", f"    {r.url}"]
+    return lines

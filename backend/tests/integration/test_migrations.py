@@ -50,6 +50,79 @@ def test_the_database_refuses_a_search_text_of_another_length(db):
             conn.execute(insert_document.bindparams(norm="abc"))
 
 
+INSERT_SOURCE = text(
+    "INSERT INTO sources VALUES ('s:1', 'p', 'k', 'sina_blog', 'sina_blog', 'idol', '{}')"
+)
+
+
+def insert_titled(conn, external_id: str, title: str | None, title_norm: str | None = None):
+    """A document with text 'ab'; title_norm is left out when the column may not exist."""
+    columns = ", title_norm" if title_norm is not None else ""
+    values = ", :title_norm" if title_norm is not None else ""
+    conn.execute(
+        text(
+            "INSERT INTO documents (platform, source_key, external_id, url, role, is_featured,"
+            " engagement, title, text, text_norm, lang, published_at, date_precision, entities,"
+            f" media, raw_path, content_hash, fetched_at, parser_version{columns}) VALUES"
+            " ('sina_blog', 's:1', :id, 'u', 'idol', false, '{}', :title, 'ab', 'ab', 'zh',"
+            f" now(), 'exact', '{{}}', '[]', 'r', 'h', now(), 'v'{values})"
+        ),
+        {"id": external_id, "title": title, "title_norm": title_norm},
+    )
+
+
+def test_0002_fills_title_norm_for_rows_stored_before_it(engine, alembic_cfg):
+    command.downgrade(alembic_cfg, "0001")
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("TRUNCATE documents, crawl_runs, aliases, sources"))
+            conn.execute(INSERT_SOURCE)
+            insert_titled(conn, "titled", "\u53b2\u5a1c ABC")  # traditional, upper case
+            insert_titled(conn, "untitled", None)
+        command.upgrade(alembic_cfg, "head")
+        with engine.connect() as conn:
+            rows = dict(conn.execute(text("SELECT external_id, title_norm FROM documents")).all())
+    finally:
+        command.upgrade(alembic_cfg, "head")
+    assert rows == {"titled": "\u5389\u5a1c abc", "untitled": None}
+
+
+@pytest.mark.parametrize(
+    "title, title_norm, ok",
+    [
+        ("Ab", "ab", True),
+        (None, None, True),
+        ("Ab", None, False),  # a CHECK whose expression is NULL passes: the first half refuses it
+        (None, "ab", False),
+        ("Ab", "abc", False),
+    ],
+    ids=["same-length", "no-title", "title-without-norm", "norm-without-title", "other-length"],
+)
+def test_the_database_keeps_title_norm_with_its_title(db, title, title_norm, ok):
+    with db.begin() as conn:
+        conn.execute(INSERT_SOURCE)
+
+    def insert():
+        with db.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO documents (platform, source_key, external_id, url, role,"
+                    " is_featured, engagement, title, title_norm, text, text_norm, lang,"
+                    " published_at, date_precision, entities, media, raw_path, content_hash,"
+                    " fetched_at, parser_version) VALUES ('sina_blog', 's:1', '1', 'u', 'idol',"
+                    " false, '{}', :title, :norm, 'ab', 'ab', 'zh', now(), 'exact', '{}', '[]',"
+                    " 'r', 'h', now(), 'v')"
+                ),
+                {"title": title, "norm": title_norm},
+            )
+
+    if ok:
+        insert()
+    else:
+        with pytest.raises(IntegrityError, match="ck_documents_title_norm_same_length"):
+            insert()
+
+
 @pytest.mark.parametrize(
     "url, ok",
     [

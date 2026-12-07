@@ -3,11 +3,14 @@
 No database: Alembic renders the migrations as SQL (offline mode), SQLAlchemy
 renders the tables as SQL, and the two must hold the same statements. Lines inside
 a CREATE TABLE are compared as a set, so only the order of constraints may differ.
+A later migration's ALTER TABLE ... ADD is replayed into its table's CREATE
+statement first; any other ALTER fails the test until the replay learns it.
 """
 
 from __future__ import annotations
 
 import io
+import re
 from pathlib import Path
 
 import pytest
@@ -23,9 +26,14 @@ BACKEND = Path(__file__).resolve().parents[2]
 Statement = tuple[str, frozenset[str]]
 
 
+ADD_RE = re.compile(r"ALTER TABLE (\w+) ADD (?:COLUMN )?(.+)")
+
+
 def _statements(sql: str) -> set[Statement]:
-    """Each statement as (first line, set of the other lines), commas and spaces stripped."""
-    out: set[Statement] = set()
+    """Each statement as (first line, set of the other lines), commas and spaces stripped.
+    `ALTER TABLE t ADD [COLUMN] x` becomes the line x of `CREATE TABLE t (`."""
+    tables: dict[str, set[str]] = {}
+    others: set[Statement] = set()
     for chunk in sql.split(";"):
         lines = [
             line.strip().rstrip(",").strip()
@@ -34,8 +42,15 @@ def _statements(sql: str) -> set[Statement]:
         ]
         if not lines or lines[0] in ("BEGIN", "COMMIT") or "alembic_version" in lines[0]:
             continue
-        out.add((lines[0], frozenset(lines[1:])))
-    return out
+        if lines[0].startswith("CREATE TABLE "):
+            tables[lines[0]] = set(lines[1:])
+        elif m := ADD_RE.fullmatch(" ".join(lines)):
+            tables[f"CREATE TABLE {m[1]} ("].add(m[2])  # KeyError: a table no CREATE made
+        elif lines[0].startswith(("ALTER ", "DROP ")):
+            raise AssertionError(f"the replay cannot apply: {lines[0]}")
+        else:
+            others.add((lines[0], frozenset(lines[1:])))
+    return others | {(head, frozenset(body)) for head, body in tables.items()}
 
 
 def _alembic_config(buffer: io.StringIO) -> Config:
@@ -72,6 +87,20 @@ def test_the_comparison_sees_inside_a_table() -> None:
     """Guard for the test above: a statement set that drops one line differs."""
     sql = _tables_sql()
     assert _statements(sql) != _statements(sql.replace("NOT NULL", "", 1))
+
+
+def test_an_added_column_is_replayed_into_its_table() -> None:
+    created = """CREATE TABLE t (
+        a TEXT,
+        b TEXT
+    );"""
+    altered = """CREATE TABLE t (
+        a TEXT
+    );
+    ALTER TABLE t ADD COLUMN b TEXT;"""
+    assert _statements(altered) == _statements(created)
+    with pytest.raises(AssertionError, match="cannot apply"):
+        _statements(altered + " ALTER TABLE t DROP COLUMN b;")
 
 
 @pytest.mark.parametrize(

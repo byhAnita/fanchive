@@ -89,6 +89,7 @@ def document_row(doc: Document) -> dict[str, Any]:
     """The documents row for doc, without id: Postgres makes it."""
     row = doc.model_dump()
     row["text_norm"] = normalize(doc.text)
+    row["title_norm"] = None if doc.title is None else normalize(doc.title)
     row["content_hash"] = hashlib.sha256(row["text_norm"].encode("utf-8")).hexdigest()
     return row
 

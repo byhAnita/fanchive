@@ -100,6 +100,12 @@ class DocumentRow(Base):
         CheckConstraint(one_of("date_precision", DATE_PRECISIONS), name="date_precision"),
         # DESIGN 6: a match offset in text_norm is the highlight offset in text.
         CheckConstraint("char_length(text_norm) = char_length(text)", name="text_norm_same_length"),
+        # The same for titles; the first half refuses a title with no title_norm (DESIGN 4.3).
+        CheckConstraint(
+            "(title IS NULL) = (title_norm IS NULL)"
+            " AND (title IS NULL OR char_length(title_norm) = char_length(title))",
+            name="title_norm_same_length",
+        ),
         Index(None, "published_at"),
         Index(None, "platform"),
         Index(None, "role"),
@@ -122,6 +128,7 @@ class DocumentRow(Base):
     curated_by: Mapped[str | None] = mapped_column(Text)
     engagement: Mapped[dict[str, int]] = mapped_column(JSONB)
     title: Mapped[str | None] = mapped_column(Text)
+    title_norm: Mapped[str | None] = mapped_column(Text)
     text: Mapped[str] = mapped_column(Text)
     text_norm: Mapped[str] = mapped_column(Text)
     lang: Mapped[str] = mapped_column(Text)
