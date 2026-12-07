@@ -32,6 +32,26 @@ Spike 2026-12-06, after Yuhan's decision to send the visitor token back (`script
 - **read from the spike files (2026-12-06, for `normalize()`)**: post text (`title`) keeps Weibo emoji codes as bracketed text, 13 distinct: `[笑哭]` ×8, `[心]` ×6, `[三哈]` ×6, `[并不简单]` ×4, `[挤眼]` ×4, `[二哈]` ×4, `[话筒]`, `[捂脸]`, `[haha]`, `[惊哭]`, `[喵喵]`, `[摊手]`, `[太阳]`, `[害羞]` ×2 each. Links appear as placeholders `[网页链接]`, `[网页链接1]`, `[网页链接2]`, with the URL elsewhere in the item (**unverified** where; check in step 5). 61 emoji outside the BMP (🐱 ×8, 🏝 ×5, …). Baidu's own bundle shows `[...]` as an icon only when the name is in its icon list (`emojiHandle` / `getIconByText`).
 - **Verdict: go for 2018-12 onward, no-go for the early years.** Yuhan decided 2026-12-06: keep the mirror in the demo for 2018-12 onward; the direct Weibo adapter becomes the first source after the demo (DESIGN §13).
 
+Read from the 273 spike items for the parser (2026-12-07, no requests):
+
+- **probed**: every item has a top-level `feed_id` (273 unique), `dynamic_ctime` (Unix seconds) and `itemType`: `dynamic` 252, `video` 12, `mainSmallVideo` 9. `itemData.url` is the item's own page: `.../newspage/data/dtlandingwise?nid=dt_<feed_id>` (231) or `.../videoshare?nid=sv_<id>` (42). No like, comment or repost counts (only a `comment_num_id`). `ugc_forward_resource` is null on all 252 `dynamic` items: no reposts in this account's feed.
+- **probed**: the text of a `dynamic` item is in `itemData.origin_title`. `itemData.title` is a display copy: cut with `...` when `isCut` is 1 (1 item: 148 code points shown, the full post in `origin_title`), and differing in leading or trailing whitespace in 25 others (`
+
+
+` at the end, `
+
+` at the start). `video` and `mainSmallVideo` items have only `title`. Longest text: 149 code points; none ends in `...`. **unverified**: whether a Weibo long post (over 140 characters, "全文") would come through whole; none in this feed is long enough to tell.
+- **probed**: the URLs behind `[网页链接]` placeholders are in `itemData.target[]`, entries with `type: link`, `key` = the placeholder text (`[网页链接]`, `[网页链接1]`, ...), `url`, `title` (e.g. `QQ音乐`). 4 items, 8 links, all to music platforms. The other 82 targets are `ugctopic` (the `#...#` hashtags, already in the text).
+- **probed**: images are `itemData.imgSrc`, a list of objects with `img_origin` (the full image) and `src`; on 20 text-only items it is the empty string `""`, and on the 9 `mainSmallVideo` items a string (the cover). Image hosts `pics0-7.baidu.com/feed/...?token=...`, `b.bdstatic.com`, `f7.baidu.com`, ...; **unverified** whether the `token` in an image URL expires. Videos: `itemType: video` has an `.mp4` in `itemData.src`; `mainSmallVideo` items and `dynamic` items with `layout: video_play` (21) have `itemData.video_src.https`. Their `imgSrc` holds covers (frames of the video), not posted images.
+- **probed**: author: `itemData.displaytype_exinfo` (a JSON string) has `display_name: 歌手厉娜` on the 252 `dynamic` and 9 `mainSmallVideo` items; `video` items lack the field.
+- **probed**: the item at the head of page 1 is not pinned (`is_top` false on all 273).
+
+Probe 2026-12-07 with the fanchive user agent (3 requests, 3.5 s apart; files in `data/raw/baidu_mirror/spike/probe_fanchive_ua_*`):
+
+- **probed**: the home page is 3.9 KB instead of 21 KB. It still sets `Hmery-Time` and holds the same value in `runtime.staticMap.timestamp` (now `1543256441`: **the token changes** over days; it was `3445898827` on 2026-12-06). But `runtime.user` holds only `uk`, with no `tabs`, and `runtime.foe` is `{"is_need_foe": true, "foe_id": ...}`. The phone-browser user agent of the spike got no `foe` and the full profile. What `foe` asks the browser to do: **unverified** (not followed).
+- **probed**: the list call with the fanchive user agent, the new token, the cookie, the Referer and the spike's full parameter set (including the `params` profile blob copied from the spike's tab URL) returns 10 items, `hasMore` 1 and a cursor: the same first items as the spike.
+- **probed**: the same call with only `tab`, `num`, `uk`, `user_type`, `type`, `action`, `format`, `Tenger-Mhor`, `callback` returns 233 bytes: `{"data": {"user": {...}, "foe": {"is_need_foe": true, ...}}}`, no list. Stopped there: finding which parameter the server checks would be trial and error against a bot check.
+
 Original spike plan: open the page in a headless browser (Playwright), record the JSON responses as it scrolls, save them to `data/raw/baidu_mirror/`. If the list call turns out to be a plain GET with a cursor, replay it with httpx and drop the browser.
 
 ## Sina blog 厉娜 (demo)

@@ -43,6 +43,7 @@ sources:
     mirrors: weibo
     role: idol
     name: { zh: 厉娜（微博，百度镜像）, en: Li Na (Weibo via Baidu) }
+    enabled: false                   # until its iter_raw() exists (DESIGN 5.4); parse() works
 
   - type: sina_blog
     key: lina_blog

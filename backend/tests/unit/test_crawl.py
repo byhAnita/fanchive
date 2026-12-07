@@ -133,12 +133,14 @@ def test_missing_list_page_stops_the_crawl(pack, store, make_fetcher):
 
 @pytest.mark.parametrize(
     "key, message",
-    [("lina_weibo_baidu", "no adapter for type 'baidu_mirror'"), ("lina_official", "disabled")],
+    [("tieba_lina", "no adapter for type 'tieba_bar'"), ("lina_official", "disabled")],
 )
-def test_sources_that_cannot_be_crawled_fetch_nothing(pack, store, make_fetcher, key, message):
+def test_sources_that_cannot_be_crawled_fetch_nothing(
+    pack_with_tieba_on, store, make_fetcher, key, message
+):
     site_log = Recorder()
     with pytest.raises(SourceSetupError, match=message):
-        crawl(pack, key, store, make_fetcher(site_log), now=lambda: T0)
+        crawl(pack_with_tieba_on, key, store, make_fetcher(site_log), now=lambda: T0)
     assert site_log.urls == []
     assert not store.root.exists()
 

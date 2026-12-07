@@ -9,12 +9,33 @@ from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
 from fanchive.fetch.http import Fetcher, Response
 from fanchive.fetch.limiter import RateLimiter
 from fanchive.fetch.store import RawRun, RawStore
+from fanchive.packs import Pack, load_pack
 
 Handler = Callable[[httpx.Request], httpx.Response]
+PACK = Path(__file__).resolve().parents[2] / "packs" / "lina.yaml"
+
+
+@pytest.fixture
+def pack_file_with_tieba_on(tmp_path: Path) -> Path:
+    """lina.yaml with tieba_lina enabled: an enabled source whose type has no adapter,
+    which the real pack no longer holds once every demo source has one."""
+    data = yaml.safe_load(PACK.read_text(encoding="utf-8"))
+    tieba = next(s for s in data["sources"] if s["key"] == "tieba_lina")
+    tieba["enabled"] = True
+    path = tmp_path / "packs" / "lina_tieba_on.yaml"
+    path.parent.mkdir()
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def pack_with_tieba_on(pack_file_with_tieba_on: Path) -> Pack:
+    return load_pack(pack_file_with_tieba_on)
 
 
 class FakeClock:

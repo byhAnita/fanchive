@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-06
+## Pick up here — 2026-12-07
 
 - Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -13,7 +13,7 @@ Context for Claude Code and Codex working in this repo.
 - Skipped on purpose: `Makefile` (Windows has no `make` by default; the commands below are enough), mypy (ROADMAP Phase 1 CI item, once there is code to type-check).
 - Done (Baidu mirror spike, 2026-12-06): Yuhan decided to send the visitor token back (exception written into `docs/ETHICS.md` first; the mangou.dev developer did the same with curl). `scripts/spike/baidu_mirror.py` (stdlib; `uv run --no-project python scripts/spike/baidu_mirror.py [MAX_PAGES]`) pages all 273 items in 28 requests. **Earliest item 2018-12-07**: the mirror has none of her 2009–2018 Weibo posts. No Weibo `mid` in items. Details: `docs/SOURCES.md`.
 - Decided (Yuhan, 2026-12-06): demo stays as is, both accounts whole (blog 2007–2010, mirror 2018–2026, gap 2010–2018); `weibo_user` is the first Phase 4 source. This widened the DESIGN §1 non-goal and the pack `range` to 2026 (DESIGN "Demo scope"). Phase 0 is complete.
-- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`). `dev` pushed through 8432512 (step 4b) on her OK, 2026-12-07; the CI-database commit after it is **unpushed**. Pushing needs Yuhan's OK each time.
+- Yuhan OK'd the Phase 1 order of work (`docs/ROADMAP.md`). `dev` pushed through 8432512 (step 4b) on her OK, 2026-12-07; the CI-database commit (b87c490) and the step 5a commit after it are **unpushed**. Pushing needs Yuhan's OK each time.
 - Done (Phase 1 step 1, 2026-12-06): `models.py` (`SourceConfig`, `MediaRef`, `Document`: DESIGN §4.1 note), `sources/base.py` (`RawItem`, `Source` protocol, registry with discovery; DESIGN §5.1 changed: crawl context goes to `iter_raw`, not the constructor), `normalize/encoding.py`, `normalize/dates.py`, `sources/sina_blog.py` (`parse()`, `parse_list()`). Fixtures: `backend/tests/fixtures/sina_blog/` (made by `scripts/fixtures/trim_sina_blog.py`; expected values hand-written in `expected.json`). New dependencies: pydantic, beautifulsoup4, lxml, tzdata (Windows has no zone database). Why each: `docs/TECH_NOTES.md`.
 - Verified: ruff, ruff format, pytest (28 passed); 22 mutations, each red against its test, run twice with `PYTHONDONTWRITEBYTECODE=1` (one run without it showed a false survivor, likely stale bytecode, **unverified**); trim script re-run gives byte-identical fixtures; no non-ASCII in `backend/` or `scripts/fixtures/` Python source.
 - Known: `scripts/spike/*.py` (committed earlier) contain non-ASCII in two regexes; left as is, they are frozen spike records.
@@ -30,8 +30,11 @@ Context for Claude Code and Codex working in this repo.
 - Known (step 4b): `localhost` in `DATABASE_URL` hangs on this machine (IPv6 `::1` first, Docker Desktop never answers); measured 5.03 s to fall back with a 5 s timeout, 0.03 s with `127.0.0.1`. `.env.example` now says `127.0.0.1`; Yuhan's own `.env` still says `localhost` (editing `.env` is a red line; I overrode it in the shell). With the new 10 s timeout a `localhost` URL is slow, not stuck.
 - Done (CI database, 2026-12-07, Yuhan's OK): `.github/workflows/ci.yml` gets a `postgres:16` service container (throwaway password in the workflow, no secret) and runs pytest with `TEST_DATABASE_URL` and `REQUIRE_TEST_DATABASE=1`; that flag turns the integration tests' skip into a failure, so a lost URL cannot leave CI green (DESIGN §4.3, §12).
 - Verified (CI database): fresh `postgres:16` container with the CI env on port 5433: 158 passed; flag set and no URL: 12 errors; the guard's test, 3 of 3 mutants red (one first came out as SKIP, not red: NOTES-ENGINEERING). **Not verified: the workflow on GitHub itself** (needs a push).
-- Waiting for Yuhan: (1) change `localhost` to `127.0.0.1` in her `.env` and add `TEST_DATABASE_URL` (see `.env.example`); (2) OK to push the CI-database commit, then check the first CI run.
-- Next action: Phase 1 step 5, the `baidu_mirror` adapter (ROADMAP), same pattern as steps 1 and 3: fixtures from the spike's raw files, `parse()`, then `iter_raw()` with the visitor token (ETHICS.md).
+- Done (Phase 1 step 5a, 2026-12-07): DESIGN §5.4 parse rules and SOURCES.md item facts first. `sources/baidu_mirror.py`: `parse_list()` (JSONP, `hasMore`, cursor) and `parse()` (one document per item; text from `origin_title`, `title` only for video items; images, or the video alone; refuses non-JSONP, `errno`, a refused call with `foe`, unknown `itemType`, a missing field). Registered; pack entry `lina_weibo_baidu` set `enabled: false` until `iter_raw()` exists. Fixtures by `scripts/fixtures/trim_baidu_mirror.py`, expected values hand-written in `expected.json`. Tests that used the mirror as the "no adapter" example now use a pack copy with `tieba_lina` enabled (`pack_with_tieba_on` in `tests/conftest.py`).
+- Verified (step 5a): ruff, ruff format; pytest 174 passed + 12 skipped, 186 with `TEST_DATABASE_URL`; 26 of 26 parser mutants red plus 3 on the retargeted tests (one, `src` instead of `img_origin`, red only through the missing-field test: the two fields are equal on every posted image in the feed); trim script rerun byte-identical; `check_tracked.sh`; `uv sync --locked`; no non-ASCII in Python source.
+- Found (2026-12-07, 3 live requests, SOURCES.md "Probe 2026-12-07"): with the `fanchive` user agent the mirror's home page is 3.9 KB, has the token but no profile or tab URL, and carries `foe.is_need_foe`; the list call still works with the spike's full parameter set (copied from the browser page) and fails with a minimal one. The token changed since 2026-12-06. Probing stopped there.
+- Waiting for Yuhan: (1) change `localhost` to `127.0.0.1` in her `.env` and add `TEST_DATABASE_URL` (see `.env.example`); (2) OK to push b87c490 (CI database) and the step 5a commit, then check the first CI run; (3) how `iter_raw()` builds the list call: keep the honest user agent and send the parameter set copied from the spike's page as a constant (recommended), or send a browser user agent like the spike (would need an ETHICS.md change), or stop the mirror.
+- Next action: after (3), Phase 1 step 5b, `iter_raw()` (DESIGN §5.4 "Open for `iter_raw()`": per-request headers in `ctx.get()`, the token sent back from the saved home page, stop on a refused call), then re-enable the pack entry, crawl, load.
 
 ## Project
 
@@ -58,6 +61,7 @@ cd backend && uv sync                  # install into backend/.venv
 uv run ruff check && uv run ruff format --check && uv run pytest
 bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
+uv run --no-project python scripts/fixtures/trim_baidu_mirror.py   # rebuild mirror fixtures from data/raw/baidu_mirror/spike/
 cd backend && uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # 53 requests, ~2.5 min; resumes an unfinished run, --new-run for a fresh one
 cd backend && uv run alembic upgrade head --sql   # print the schema SQL, no database needed
 cd backend && uv run alembic upgrade head          # apply migrations to $DATABASE_URL

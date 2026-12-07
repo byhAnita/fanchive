@@ -104,11 +104,13 @@ def test_a_document_of_another_source_stops_the_load(pack, blog_runs, monkeypatc
 
 @pytest.mark.parametrize(
     "key, message",
-    [("lina_weibo_baidu", "no adapter for type 'baidu_mirror'"), ("lina_official", "disabled")],
+    [("tieba_lina", "no adapter for type 'tieba_bar'"), ("lina_official", "disabled")],
 )
-def test_sources_that_cannot_be_crawled_cannot_be_loaded(pack, blog_runs, key, message):
+def test_sources_that_cannot_be_crawled_cannot_be_loaded(
+    pack_with_tieba_on, blog_runs, key, message
+):
     with pytest.raises(SourceSetupError, match=message):
-        read_run(pack, key, blog_runs.store)
+        read_run(pack_with_tieba_on, key, blog_runs.store)
 
 
 def test_a_row_has_every_documents_column_but_id(pack, blog_runs):

@@ -47,11 +47,20 @@ def test_crawl_without_a_data_dir_stops(monkeypatch, capsys):
     assert "--data-dir or set DATA_DIR" in capsys.readouterr().err
 
 
+def test_crawl_of_a_type_without_adapter_exits_2_and_creates_nothing(
+    tmp_path, pack_file_with_tieba_on, capsys
+):
+    data_dir = tmp_path / "data"
+    args = ["crawl", "--pack", str(pack_file_with_tieba_on), "--source", "tieba_lina"]
+    assert main([*args, "--data-dir", str(data_dir)]) == 2
+    assert "no adapter for type 'tieba_bar'" in capsys.readouterr().err
+    assert not data_dir.exists()
+
+
 @pytest.mark.parametrize(
     "source, env_delay, message",
     [
         ("lina_blogg", None, "no source 'lina_blogg'"),
-        ("lina_weibo_baidu", None, "no adapter for type 'baidu_mirror'"),
         ("lina_official", None, "disabled"),
         ("lina_blog", "1", "below the 3.0 s floor"),
     ],
