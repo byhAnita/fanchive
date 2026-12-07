@@ -12,6 +12,22 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-24.04
+    # A throwaway Postgres for tests/integration/ (DESIGN 4.3, 12). The password is
+    # written here on purpose: the container lives only for this job, so it is no secret.
+    services:
+      db:
+        image: postgres:16 # same image as docker-compose.yml
+        env:
+          POSTGRES_USER: fanchive
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: fanchive_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fanchive -d fanchive_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -37,5 +53,8 @@ jobs:
       - name: Format
         run: uv run ruff format --check
 
-      - name: Test
+      - name: Test (unit and integration)
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://fanchive:ci-only@127.0.0.1:5432/fanchive_test
+          REQUIRE_TEST_DATABASE: "1" # a missing URL fails the run instead of skipping 12 tests
         run: uv run pytest

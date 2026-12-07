@@ -64,3 +64,17 @@ def test_only_a_database_named_test_is_used(url_guard, url, ok):
     else:
         with pytest.raises(pytest.fail.Exception, match="refusing"):
             url_guard(url)
+
+
+@pytest.mark.parametrize(
+    "required, outcome", [("1", pytest.fail.Exception), (None, pytest.skip.Exception)]
+)
+def test_a_missing_url_skips_unless_required(url_guard, monkeypatch, required, outcome):
+    if required is None:
+        monkeypatch.delenv("REQUIRE_TEST_DATABASE", raising=False)
+    else:
+        monkeypatch.setenv("REQUIRE_TEST_DATABASE", required)
+    # Catch both: a skip escaping a raises(fail) would be reported as a skip, not a failure.
+    with pytest.raises((pytest.fail.Exception, pytest.skip.Exception)) as caught:
+        url_guard(None)
+    assert caught.type is outcome

@@ -180,4 +180,6 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Why:** what `load` relies on exists only in Postgres: `ON CONFLICT ... WHERE`, `xmax`/`xmin`, `jsonb`, the `CHECK` constraints. Building the schema through the migrations also tests the migrations, and `alembic.autogenerate.compare_metadata` on the migrated database must return no difference from `tables.py`. The rollback test injects a failure into the last write: a mutant that wrote in autocommit mode (each statement on its own) failed that test and only that one. 29 mutants in all, every one red.
 
-**Cost:** the tests need Docker running locally. CI runs none of them yet: it has no Postgres service, and adding one is a CI config change waiting for Yuhan's OK.
+**CI (2026-12-07):** the workflow starts a `postgres:16` service container (the compose image) with a throwaway password and runs the same suite against it. It also sets `REQUIRE_TEST_DATABASE=1`: without it, a URL lost from the workflow would make all 12 database tests skip and the run stay green. Rehearsed locally with the same image and env: 158 passed; with the flag and no URL, the 12 error.
+
+**Cost:** the tests need Docker running locally, and each CI run waits for Postgres to start (a few seconds; the health check gates it).

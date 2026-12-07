@@ -1,4 +1,5 @@
-"""Tests against a real Postgres (DESIGN 4.3). Skipped unless TEST_DATABASE_URL is set.
+"""Tests against a real Postgres (DESIGN 4.3). Skipped unless TEST_DATABASE_URL is set
+(failed instead, when REQUIRE_TEST_DATABASE=1, as in CI).
 
 The session starts by dropping the schema and rebuilding it through the
 migrations, so the URL must name a database whose name ends in `_test`.
@@ -22,6 +23,8 @@ BACKEND = Path(__file__).resolve().parents[2]
 
 def checked_test_url(url: str | None) -> str:
     if not url:
+        if os.environ.get("REQUIRE_TEST_DATABASE") == "1":  # set in CI: a skip there hides a fault
+            pytest.fail("TEST_DATABASE_URL is not set, and REQUIRE_TEST_DATABASE=1")
         pytest.skip("TEST_DATABASE_URL is not set")
     name = make_url(url).database or ""
     if not name.endswith("_test"):
