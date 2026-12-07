@@ -97,7 +97,7 @@ sequenceDiagram
 
 Two rules come out of drawing this:
 
-1. **The engine that matched computes the position.** Keyword hits use `strpos()`; regex hits use `regexp_instr(text_norm, pattern, 1, 1, 0, 'i')` (Postgres 15+). Re-running a POSIX pattern through Python's `re` to find the highlight would disagree with Postgres on some patterns.
+1. **The engine that matched computes the position, where engines can disagree.** Regex hits use `regexp_instr(text_norm, pattern, 1, 1, 0, 'i')` (Postgres 15+): re-running a POSIX pattern through Python's `re` would disagree with Postgres on some patterns. Keyword hits are literal substrings, which `strpos()` and Python's `str.find` find at the same code point, so the API finds every occurrence in the row's `text_norm` itself (DESIGN §7.3).
 2. **The API sends segments, not offsets.** Postgres counts from 1, Python from 0, and JavaScript counts UTF-16 code units, so an emoji or a rare CJK character shifts every offset after it in the browser. The API returns the snippet as `[{"text": "...", "hit": false}, {"text": "厉娜", "hit": true}, ...]` and the PWA only renders.
 
 ## 4. Fact-check agent (Phase 3)

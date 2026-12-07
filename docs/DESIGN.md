@@ -173,6 +173,7 @@ One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply,
 | `curated_by` | text? | e.g. `mangou` |
 | `engagement` | jsonb | likes, replies, reposts at fetch time |
 | `title` | text? | |
+| `title_norm` | text? | `normalize(title)`, null when `title` is; used for search (§7, migration 0002) |
 | `text` | text | cleaned original text |
 | `text_norm` | text | simplified Chinese, half-width, lower-case; used for search |
 | `lang` | text | `zh`, `en`… |
@@ -212,6 +213,8 @@ Decided 2026-12-06 (Phase 1 step 4).
 - **Columns only when used.** `parent_id`, `thread_id` and `about_period` (4.1) arrive with the migration of the step that first fills them (threads or reposts), so no column sits empty and unexplained.
 - **Ids.** `documents.id` is a uuid made by Postgres (`gen_random_uuid()`, built in since 13).
 - **`CHECK (char_length(text_norm) = char_length(text))`**: the length rule of §6, enforced on every stored row (Postgres counts code points, like Python).
+- **The same rule for titles** (migration 0002): `(title IS NULL) = (title_norm IS NULL) AND (title IS NULL OR char_length(title_norm) = char_length(title))`. The first half matters: a CHECK passes when its expression is NULL, so `char_length(title_norm) = char_length(title)` alone would accept a title with no `title_norm`.
+- **0002 fills `title_norm` for rows already stored**, in Python with `normalize()`, before it adds the CHECK. That makes this one migration depend on today's `normalize()`, which 0001 avoids for its value lists; it is acceptable here because `title_norm` is derived (§6) and every `load` writes it again from the current code. On a fresh database there is nothing to fill, so `alembic upgrade head --sql` prints no fill step.
 - **Indexes now:** the unique key, and B-tree on `published_at`, `platform`, `role` (§7; `source_key` is the unique key's first column).
 - **`fanchive load --pack PATH --source KEY [--run RUN_ID] [--data-dir DIR]`** reads the newest finished run of that source (or the one named; an unfinished run is refused), parses every saved 200 response with the adapter's `parse()`, and writes in **one transaction**: the source's `sources` row, the pack's `aliases`, the documents, the `crawl_runs` row. A failure leaves the database as it was. The source must be enabled and have an adapter, as for `crawl`. A newer unfinished run is passed over with a log line, so a crawl in progress never blocks a load of the last good one.
 - **Before the transaction.** Every response is parsed first; a `ParseError`, a document whose `source_key` is not the source's, or two documents with the same `external_id` in one run stop the load before the database is touched. (Postgres refuses one `INSERT ... ON CONFLICT DO UPDATE` that touches a row twice, and a run should never hold one post twice.)
@@ -317,7 +320,7 @@ See [ETHICS.md](ETHICS.md).
 - Per character, in this order: NFKC (full-width → half-width, U+3000 → space, compatibility ideographs → unified ones), t2s, case-fold, every whitespace character (newline included) → one ASCII space. Whitespace is **not collapsed**: collapsing changes length. A mapping that would turn one character into several (`ﬁ` → `fi`, `ß` → `ss`) is skipped and the character stays.
 - Emoji codes like `[哈哈]`: keep in `text`, replace with spaces in `text_norm`. A code is `[` + 1 to 8 CJK characters or ASCII letters and digits, not all digits, + `]`, matched after folding. Seen in the mirror spike: 13 emoji codes (`[心]`, `[笑哭]`, `[haha]`, …) and Baidu's link placeholders `[网页链接]`, `[网页链接1]`, which are not her words either. Not matched: `[18]`, `[2007]`. Cost: a real bracketed word (a Sina repost title's `[转载]`, if the blog has one: **unverified**, only 2 posts were saved) is blanked from search too.
 - Dates: parse relative times ("3天前", "刚刚", "12-25" without a year) against `fetched_at` in Asia/Shanghai; store UTC; set `date_precision`.
-- Aliases: each pack defines entities and aliases; queries expand an alias to all its forms.
+- Aliases: each pack defines entities and aliases (stored in `aliases`, 4.2). Queries do **not** expand them on their own (7.5): a nickname can be an ordinary word too.
 
 Rules that keep search and display consistent:
 
@@ -332,18 +335,57 @@ Rules that keep search and display consistent:
 
 Expected size: about 320 documents for the demo; tens of thousands once Tieba featured threads arrive (Phase 4); up to a few hundred thousand with the full bar. All of that is small for Postgres. A sequential scan is fine for the demo; measure before adding any index for text.
 
-- **Query syntax (UI builds it; API accepts structured params)**
-  - `all=厉娜,许飞` (AND), `any=小雪,厉娜` (OR), `not=...`
-  - `regex=...` (Postgres `~*`, POSIX syntax; documented in the UI; see §6 for why it is never lower-cased)
-  - `from=2006&to=2010`, `platform=tieba`, `source=tieba:厉娜`, `role=idol,official,media`, `featured=true`, `lang=zh`
-- **Execution**: apply cheap filters first (dates, platform, role), then substring/regex on `text_norm`.
-- **Indexes**: B-tree on `published_at`, `platform`, `source_key`, `role`. Add **pg_bigm** if keyword search gets slow. Chinese names are often 2 characters, which pg_trgm handles poorly. pg_bigm is not in the stock Postgres image, so it needs a custom Docker image and an ADR.
-- **Regex safety**: max pattern length, `statement_timeout` (e.g. 2 s) for regex queries, a result limit and pagination.
-- **Ranking (MVP)**: role weight + featured boost + recency inside the filtered range. Later: hybrid with vectors.
-- **Highlighting**: the engine that matched gives the position (`strpos`, or `regexp_instr` for regex), and the API sends the snippet as plain/highlighted segments, never offsets. Why: [DATAFLOW.md §3](DATAFLOW.md#3-search-request).
-- **Result**: id, title, snippet with highlights, date, platform, source name, role label, featured flag, link to original and archive.
+Phase 1 step 6a (Yuhan's OK 2026-12-07, with title search and without alias expansion, 7.5) builds the search core and a `fanchive search` command; the HTTP API (§8) is step 6b.
 
-Later (Phase 3): pgvector + bge-m3 embeddings (zh/en), hybrid ranking with reciprocal rank fusion.
+### 7.1 Query
+
+`SearchQuery` (pydantic, `search/query.py`); the UI builds it, the API takes it as structured params, never a query language to parse.
+
+- `all` (AND), `any` (OR), `not`: lists of terms. At most 10 terms per list, each at most 50 code points.
+- `regex`: one pattern, at most 200 code points (Postgres `~*`, POSIX syntax; documented in the UI).
+- `from`, `to`: calendar years in Asia/Shanghai, inclusive. A post at 2010-01-01 00:30 Shanghai time (2009-12-31 UTC) is in 2010.
+- `platform`, `source` (`source_key`), `role`, `lang`: lists; values inside one list are OR, the lists are AND.
+- `sort`: `newest` (default) or `oldest`. `page` from 1, `page_size` 1 to 50 (default 20).
+- Each term is trimmed and passed through `normalize()` (§6). A term that is only spaces afterwards (`[心]` is an emoji code, so it folds to spaces) is refused with a message, never dropped in silence: dropping it would widen the query.
+- A query with no term and no regex is allowed: it lists by filters, e.g. everything from 2008.
+- `featured` waits for a source that has featured items; no demo row has one.
+
+### 7.2 Execution
+
+- One SQL statement (SQLAlchemy Core), every user value a bound parameter.
+- **Filters first** (dates, platform, source, role, lang), then the match on `title_norm` or `text_norm`.
+- **Keywords: `strpos(text_norm, :term) > 0`**, not `LIKE`: a term is literal, so `%`, `_` and `\` in it mean themselves with nothing to escape. `all` terms AND, `any` terms one OR group, each `not` term AND NOT. A term matches a document when it is in the title or the text; a `not` term excludes it when it is in either.
+- **NULL titles.** Most documents have no title. Keyword tests use `coalesce(title_norm, '')`: without it, `NOT (in text OR in title)` is `NOT (false OR NULL)`, which is NULL, and a `not` term would drop every untitled document. The regex test uses `title_norm` as it is: `coalesce` would let `^$` match the empty title of every untitled row, and a NULL inside a positive OR is harmless.
+- **Regex: `text_norm ~* :pattern`**, the pattern through `simplify()` only (§6). Because it runs on `text_norm`, a newline is a space, full width is half width and emoji codes are spaces; the UI help says so. An invalid pattern (Postgres error 2201B) becomes a `BadQuery` with Postgres's message.
+- **Timeout.** Every search runs in its own transaction with `SET LOCAL statement_timeout = '2s'`, keywords too; a cancelled statement (57014) becomes `SearchTimeout`. One rule for every query is simpler than deciding which ones are risky.
+- **Order**: `published_at` then `id` (newest or oldest first), so pages never overlap. `count(*) OVER ()` gives the total in the same statement. Offset pagination; keyset only if a measurement asks for it.
+- **A page past the end** returns no rows, so the window count is gone with them; then one `count(*)` with the same conditions gives the total, instead of reporting 0 results for a query that has some.
+- **Ranking** (role weight, featured boost, recency) waits for a second role or a featured source: every demo row is `idol` and none is featured, so a ranking would sort by date anyway, and a weight nobody can observe cannot be checked.
+- **What is matched**: `title_norm` and `text_norm` (7.5).
+
+### 7.3 Highlights and snippet
+
+- **Keyword positions**: every occurrence of every `all` and `any` term in `text_norm`, found with Python's `str.find` on the row's `text_norm`. A literal substring search counts the same code points in both places, so it gives what `strpos` gives; the rule that the engine which matched computes the position (DATAFLOW §3) is about regex, where Python's `re` and Postgres's ARE differ.
+- **Regex position**: the first match only, in the title and in the text separately, from Postgres: start `regexp_instr(text_norm, p, 1, 1, 0, 'i')`, end `regexp_instr(text_norm, p, 1, 1, 1, 'i')` (both 1-based, Postgres 15+). A zero-length match (`^`) gives no highlight.
+- **Snippet**: a window of 80 code points of `text`, starting 20 before the first hit (or at 0), cut at the same offsets as `text_norm` (§6 length rule). Hits that overlap or touch are merged; hits outside the window are not shown.
+- **Segments, not offsets** (DATAFLOW §3): `[{"text": "...", "hit": false}, {"text": "厉娜", "hit": true}, ...]`, plus `cut_before` and `cut_after` flags; the PWA draws the ellipsis, so no `…` is added to her text.
+- **Title**: titles are short (the blog's longest is under 30 code points), so the whole title is sent as segments, with no window and no cut flags. `null` for a document without a title.
+- A document with empty `text` (photo posts) has no snippet segments; its title and media carry the result.
+- The window counts code points, so it can cut an emoji made of several code points (a flag, a ZWJ sequence) in two; none is in the demo, and the PWA can widen the cut later.
+
+### 7.4 Result and code
+
+- `search(engine, query) -> SearchPage` (`search/service.py`): `total`, `page`, `page_size`, `results`. A result: `id`, `title` (segments or null), `snippet`, `published_at`, `date_precision`, `platform`, `source_key`, `role`, `url`, `archive_url`. Source names come from `sources.name` in 6b.
+- Files: `search/query.py`, `search/sql.py`, `search/snippet.py` (pure, no database), `search/service.py`.
+- `fanchive search --all 厉娜 --from 2008 [--any ...] [--not ...] [--regex ...] [--source ...] [--page N]` prints one line per result with hits shown as `[[...]]`: search on the real dev database before the API exists.
+- Tests: unit tests for the query rules and the snippet (an emoji outside the BMP before a hit; merging; window edges); integration tests on `fanchive_test` for traditional query → simplified text, a literal `%`, AND/OR/NOT, `\D` left as it is, an invalid pattern, the timeout, the Shanghai year boundary, stable pages, a title-only hit, a `not` term on untitled documents, a page past the end.
+
+### 7.5 Decided (Yuhan, 2026-12-07)
+
+1. **Titles are searched.** Only blog posts have one (51 of 325), and 8 of them are photo posts with empty text: without the title, 《忘》 is found by nothing but a filter. Migration 0002 adds `title_norm` (4.1, 4.3): `normalize(title)`, null exactly when `title` is null, same length as `title`.
+2. **No alias expansion in 6a.** The pack's nicknames are marked unconfirmed, and 小雪 is also a solar term she wrote about ("小雪在小雪唱了首歌"): expanding 厉娜 to 小雪 would return that post for the wrong reason, and every post about the weather. Later: an explicit option, with the aliases from `/api/entities`.
+
+Later (Phase 3): pgvector + bge-m3 embeddings (zh/en), hybrid ranking with reciprocal rank fusion. Add **pg_bigm** if keyword search gets slow: Chinese names are often 2 characters, which pg_trgm handles poorly, and pg_bigm is not in the stock Postgres image, so it needs a custom image and an ADR.
 
 ## 8. API (MVP)
 
