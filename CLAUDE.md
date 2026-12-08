@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-07
+## Pick up here — 2026-12-08
 
 - Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -44,10 +44,12 @@ Context for Claude Code and Codex working in this repo.
 - Pushed through fe8bf90 (step 6a) on Yuhan's OK, 2026-12-07; CI run 47864935464 green (read from the public GitHub API with curl; `gh` is not installed).
 - Decided (step 6b, Yuhan's OK 2026-12-07): DESIGN §8 as 8.1-8.4: `/api/entities` deferred; §5.3 privacy rules in `/api/documents` now; per-IP rate limiting in Phase 2; new dependencies `fastapi`, `uvicorn`; `.env.example` `SEARCH_REGEX_TIMEOUT_MS` renamed `SEARCH_TIMEOUT_MS`. Probe: FastAPI 0.165.2 takes `SearchQuery` as the query model (aliases, repeated lists, unknown parameter 422); its `TestClient` warns that `httpx` is deprecated in favour of `httpx2`.
 - Pushed c594971 (6b design) on Yuhan's OK, 2026-12-07; she OK'd the four open points.
-- Done (Phase 1 step 6b, 2026-12-07): `api/` (`settings.py` env reader, `schemas.py` response models + `NEVER_SENT`, `catalog.py` documents/sources/health SQL and the §5.3 privacy rules, `routes.py` sync endpoints, `app.py` `create_app(engine, settings)` with the 422/503 handlers, CORS, `no-store` default), `fanchive serve`. `.env.example`: `SEARCH_TIMEOUT_MS` (Yuhan's `.env` still has `SEARCH_REGEX_TIMEOUT_MS`, now unused, so the default 2000 applies; renaming it is hers to do). New dependencies `fastapi`, `uvicorn`; **dev dependency `httpx2` added without her prior OK** (Starlette's TestClient deprecates `httpx`; flagged to her). What the build changed in the plan is marked *(build)* in DESIGN §8. Why each: `docs/TECH_NOTES.md`.
+- Done (Phase 1 step 6b, 2026-12-07): `api/` (`settings.py` env reader, `schemas.py` response models + `NEVER_SENT`, `catalog.py` documents/sources/health SQL and the §5.3 privacy rules, `routes.py` sync endpoints, `app.py` `create_app(engine, settings)` with the 422/503 handlers, CORS, `no-store` default), `fanchive serve`. `.env.example`: `SEARCH_TIMEOUT_MS` (Yuhan renamed it in her `.env`, 2026-12-08). New dependencies `fastapi`, `uvicorn`; **dev dependency `httpx2` added without her prior OK** (Starlette's TestClient deprecates `httpx`; flagged to her). What the build changed in the plan is marked *(build)* in DESIGN §8. Why each: `docs/TECH_NOTES.md`.
 - Verified (step 6b): ruff, ruff format; pytest 305 passed with `TEST_DATABASE_URL`, 245 passed + 60 skipped without; 44 of 46 mutants red after one test was added (survivors: `count()` vs `count(id)`, equivalent; `ORDER BY year`, unobservable while Postgres sorts to group); no non-ASCII in Python source; no CRLF; `check_tracked.sh`; `uv sync --locked`. Real server: `fanchive serve --port 8765` on the dev database answered health 200 `no-store`, search 200 `public, max-age=60` (5 hits for 忘), `/api/docs` 200. Sources on real data: mirror 274 = per-year sum.
 - Known (step 6b): stopping `uv run fanchive serve` from a script left the Python child listening (Windows; killed by PID). Ctrl+C in a terminal is the normal way.
-- Next action: Yuhan's OK to push the 6b commit; then the UI layout sketch (ROADMAP: after the search API works), shown to her before the PWA.
+- Pushed 9e1dfe1 (step 6b) on Yuhan's OK, 2026-12-08; CI run 47965516124 green. She has not answered on `httpx2` yet.
+- Done (UI layout sketch v1, 2026-12-08): six phone screens on a private claude.ai design canvas, drawn with real dev-database data; the ten open proposals are written in DESIGN 9.1 (the canvas is not the only copy).
+- Next action: Yuhan's answers on DESIGN 9.1 Q1-Q10 (two are API changes: `media_count` in results, an error type on 503); then the PWA in `web/` (ROADMAP Phase 1), plan first.
 
 ## Project
 

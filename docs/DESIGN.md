@@ -443,6 +443,21 @@ Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities`
 - Shareable URLs: all search state lives in the query string.
 - Installable, offline shell; search needs network.
 
+### 9.1 Layout sketch v1 (2026-12-08, open for discussion)
+
+Six phone screens (390 px wide), drawn with real data from the dev database: search home, results, filter sheet, document, sources, states and errors. Private canvas: https://claude.ai/artifact/F1T53LuNwMdtCd7DNRSL89 (Yuhan's account). Layout: bottom tab bar (Search, Sources, About); UI in zh by default with an EN toggle; her text is never translated; system fonts only. Proposals waiting for Yuhan:
+
+1. The search box splits on spaces into `all` terms; `any`, `not` and `regex` live in the filter sheet.
+2. A per-year strip on the home page shows the 2010-2018 gap; one bar is ~15 px, too small to tap, so the strip opens Sources and the year filter stays in the sheet.
+3. Photo posts have empty text, so a result card can only say "no text": add `media_count` to search results? (API change)
+4. Prev/next pager with the page in the URL, not "load more"; snippet newlines shown as spaces.
+5. A filter appears only when `/api/sources` gives it two or more values (derived): in the demo platform equals source and every row is `idol` and `zh`, so platform, role and language are hidden. An Apply button, no live count.
+6. The two 503s (database down, search too slow) differ only in their `detail` text: add an error type to the 503 body? (API change)
+7. Postgres's regex message is English: show a zh line, plus the raw message small.
+8. No query highlights in the document's full text in v1 (would need `normalize()` in the browser or positions from the API).
+9. Sina image URLs are `http://` and may refuse hotlinking (**unverified**): try inline, fall back to the original page.
+10. `fetched_at` is not shown on the document page: the API never sends it. The About page is plain text and not drawn.
+
 ## 10. Fact-check agent (Phase 3)
 
 Flow for "verify a statement":
