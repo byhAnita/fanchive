@@ -445,7 +445,7 @@ Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities`
 
 ### 9.1 Layout sketch v1 (2026-12-08, open for discussion)
 
-Six phone screens (390 px wide), drawn with real data from the dev database: search home, results, filter sheet, document, sources, states and errors. Private canvas: https://claude.ai/artifact/F1T53LuNwMdtCd7DNRSL89 (Yuhan's account). Layout: bottom tab bar (Search, Sources, About); UI in zh by default with an EN toggle; her text is never translated; system fonts only. Proposals waiting for Yuhan:
+Six phone screens (390 px wide), drawn with real data from the dev database: search home, results, filter sheet, document, sources, states and errors. Private canvas: https://claude.ai/artifact/F1T53LuNwMdtCd7DNRSL89 (Yuhan's account). The canvas viewer does not open on Yuhan's iPhone ("This browser isn't supported"), so the same screens are also a plain page: https://claude.ai/artifact/HmET4cjH7FVmDYwMMP9qzx. Layout: bottom tab bar (Search, Sources, About); UI in zh by default with an EN toggle; her text is never translated; system fonts only. Proposals waiting for Yuhan:
 
 1. The search box splits on spaces into `all` terms; `any`, `not` and `regex` live in the filter sheet.
 2. A per-year strip on the home page shows the 2010-2018 gap; one bar is ~15 px, too small to tap, so the strip opens Sources and the year filter stays in the sheet.
