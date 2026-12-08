@@ -71,8 +71,29 @@ Spike 2026-12-06 (`scripts/spike/sina_blog.py`, 5 requests, 3 s apart, no login;
 - **probed**: post page `https://blog.sina.com.cn/s/blog_<id>.html`. Time with seconds in `<span class="time SG_txtc">(2007-03-16 20:50:25)</span>`. Body in `<div id="sina_keyword_ad_area2" class="articalContent ...">`.
 - **probed**: images come in two shapes. 2007: lazy-loaded `<img src="...sg_trans.gif" real_src="http://s5.sinaimg.cn/orignal/...">` (the `src` is a placeholder). 2010: no `<img>`, only links with a truncated host, `<a href="http://s8/middle/...">http://s8/middle/...</a>`, so a naive text extraction returns URLs as text. The newest post (《忘》) is images only. The parser must drop both shapes from `text` and keep them as media references. **unverified**: that `http://s8/...` means `http://s8.sinaimg.cn/...` (the 2007 images use that host); the parser stores the URL as found. The 2007 post also has an inline emoticon (`blog.sina.com.cn/images/face/004.gif`); it is kept in `media` like any image.
 - **not checked**: comments (loaded separately, not needed for the demo); the mobile `blog.sina.cn` page.
-- **probed 2026-12-06, first real crawl** (`fanchive crawl`, 53 requests 3 s apart, 2 min 37 s; run `data/raw/sina_blog/lina_blog/20261206T091348Z/`): 2 list pages and 51 posts, all HTTP 200, no 404. `parse()` reads all 51 without error; years 2007: 25, 2008: 6, 2009: 13, 2010: 7, the same as the list dates. 8 posts have empty `text` (images only). No bracketed code such as `[转载]` in any title or body, so the emoji-code rule (DESIGN §6) blanks nothing in this blog. Media URLs by host: `album.sina.com.cn/pic/<id>` 80, `blog.sina.com.cn` 23, `blogimg.sinajs.cn` (emoticons) 10, `sN.sinaimg.cn` the rest. **unverified**: whether the `album.sina.com.cn/pic/` URLs still serve images.
+- **probed 2026-12-06, first real crawl** (`fanchive crawl`, 53 requests 3 s apart, 2 min 37 s; run `data/raw/sina_blog/lina_blog/20261206T091348Z/`): 2 list pages and 51 posts, all HTTP 200, no 404. `parse()` reads all 51 without error; years 2007: 25, 2008: 6, 2009: 13, 2010: 7, the same as the list dates. 8 posts have empty `text` (images only). No bracketed code such as `[转载]` in any title or body, so the emoji-code rule (DESIGN §6) blanks nothing in this blog. Media URLs by host: `album.sina.com.cn/pic/<id>` 80, `blog.sina.com.cn` 23, `blogimg.sinajs.cn` (emoticons) 10, `sN.sinaimg.cn` the rest. **unverified**: whether the `album.sina.com.cn/pic/` URLs still serve images (see the image probe below: not to us).
 - **Verdict: go.** Plain GETs, no token, no login; 2 list pages + 51 posts = 53 requests for the full crawl.
+
+## Image probe (2026-12-08)
+
+Question (DESIGN §9.1): can our page show the archived images straight from their hosts (we host no media, DESIGN §1)? `scripts/spike/media_probe.py`, Yuhan's OK, stdlib, our user agent, no cookies, 3 s apart. 6 images × 3 ways = 18 requests, plus 9 redirects that urllib followed to Sina's placeholder (27 in all). Ways: a foreign `Referer` (our GitHub page; what a plain `<img>` on another site sends), no `Referer` (what `referrerpolicy="no-referrer"` sends), `https://` with no `Referer` (what a browser does when it upgrades an `http://` image on an https page). Bodies and `results.json` in `data/raw/media_probe/20261208T051029Z/`.
+
+Media hosts in the dev database: blog 188 (`album.sina.com.cn` 80, `sN.sinaimg.cn` 53, truncated `http://sN/...` 16, `blog.sina.com.cn` 23 and `*.sinajs.cn` 14, the sampled ones emoticons, `my.blog.sina.com.cn` 2); mirror 589 (`pics0-7.baidu.com` 520 images, `b.bdstatic.com` 26 images, `vd3.bdstatic.com` 43 videos).
+
+| Image | Foreign Referer | No Referer | https, no Referer |
+| --- | --- | --- | --- |
+| blog `s5.sinaimg.cn/orignal/` 2007 | placeholder | placeholder | placeholder |
+| blog `s5.sinaimg.cn/bmiddle/` 2007 | placeholder | placeholder | placeholder |
+| blog `album.sina.com.cn/pic/` 2007 | placeholder | placeholder | placeholder |
+| mirror `pics0.baidu.com` 2019 | 403 | timeout (20 s) | **200 JPEG, 47 KB** |
+| mirror `pics5.baidu.com` 2026 | 403 | timeout | TLS handshake timeout |
+| mirror `b.bdstatic.com` 2018 | **200 JPEG, 156 KB** | timeout | TLS handshake timeout |
+
+- **probed**: every Sina blog image answers 200 after a redirect to `image2.sina.com.cn/blog/tmpl/v3/images/default_s_bmiddle.gif`, Sina's grey "image unavailable" tile (7092 bytes, same hash for all 9). No Referer and https do not help. **unverified**: whether the photos still exist and show with Sina's own Referer (on Sina's page); a browser on our site cannot send that, so for our page they are unavailable either way.
+- **probed**: `pics*.baidu.com` refuses a foreign Referer with 403 (nginx-style page, server `JSP3/2.0.14`): hotlink protection. With no Referer over https the 2019 image loaded; the `token=` in its URL, from 2019, still works.
+- **probed**: `b.bdstatic.com` serves with a foreign Referer.
+- **unverified**: the cause of the 5 timeouts (both no-Referer http requests to Baidu, and two https handshakes). They may be network trouble on this machine or a slow path Baidu gives such requests; a browser test from Yuhan's phone would settle what a reader actually sees.
+- The blog's emoticons (`blog.sina.com.cn/images/face/`, `blogimg.sinajs.cn/images/control/face/`) are stored as `media` images; on our page they should not count as photos. Not changed yet.
 
 ## Later sources (Phase 4)
 
