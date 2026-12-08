@@ -16,7 +16,7 @@ import json
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 UA = "fanchive/0.1.0.dev0 (+https://github.com/byhAnita/fanchive)"
@@ -56,7 +56,7 @@ def fetch(url, extra):
 
 
 def main():
-    out = Path("data/raw/media_probe") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = Path("data/raw/media_probe") / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     first = True
@@ -80,7 +80,8 @@ def main():
             }
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
-    (out / "results.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    text = json.dumps(rows, ensure_ascii=False, indent=1)
+    (out / "results.json").write_text(text, encoding="utf-8")
     print("saved", out)
 
 
