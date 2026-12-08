@@ -474,23 +474,27 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
 - **Text size** (11c): sizes in `rem`; `font: -apple-system-body` so iOS Dynamic Type applies (**unverified** on her iPhone); a manual standard / large switch. Theme, text size and language sit in one **display settings** sheet in the header.
 - **Cover**: on top of the home page, not a separate page (one tap fewer before every search): idol colour band, light snowflake pattern, name, a few profile facts, then the search box.
 - **Page structure** (Yuhan's): cover on top, then search posts; **Representative works** at the same level (resources about her work, not only her own posts, e.g. 超级女声 2006, 后会友期 / I Miss You; several columns; not part of search; a rough idea for later, the place is reserved); **Fact-check agent** (BYOK, Phase 3). Toolbar: display settings, help/guide, contact and ethics claims. Claude's choice where Yuhan left it open: help, sources, privacy and takedown, and contact are sections of one **About** page (one header button); Sources stops being a tab. A section that does not exist yet gets no tab (a tab to an empty page is a dead end), so v1, with only Home, has no tab bar.
-- **Profile facts**, given by Yuhan from Baidu Baike (https://baike.baidu.com/item/%E5%8E%89%E5%A8%9C/2003055, crowd-edited, so each fact keeps its source link). The page shows only these; Claude adds no fact from memory.
+- **Profile facts**, given by Yuhan (2026-12-08) from two sources; the page shows only these, each with its source, and Claude adds no fact from memory. **FC** = her official fan club's post, https://weibo.com/8247893918/5373651860063814 (the primary source; where it and Baike differ, FC wins). **BK** = Baidu Baike, https://baike.baidu.com/item/%E5%8E%89%E5%A8%9C/2003055 (crowd-edited; used only for facts FC does not give, with the entry's reference link where it has one).
 
-  | Fact | Value | Source (Baidu Baike reference) |
-  | --- | --- | --- |
-  | 本名 | 厉娜 | entry |
-  | 外文名 | Li Na | entry |
-  | 别名 | 小雪 | entry |
-  | 粉丝名称 | 雪梨 (pear emoji) | entry |
-  | 出生日期 | 1983-02-23 | entry |
-  | 出生地 | 浙江省金华市磐安县 | entry |
-  | 星座 | 双鱼座 | https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKGCmv33Zn3HNIuku7zSW7dzzqIPmGapB4vrTsYx48MpsPRoGUTYoJ1hadcZ2cv4CkJE6-g, https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug |
-  | 血型 | A型 | https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATPOKzPr1Yy_EP9WvuLWAUORzzqIPmGapB57gVZg-5Zky6v5qEUXIv5UtMYNAz7HzAlQ |
-  | 身高 | 166 cm | https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug |
-  | 性别, 民族, 国籍 | 女, 汉族, 中国 | entry |
+  | Fact | Value | Source | Shown on |
+  | --- | --- | --- | --- |
+  | 姓名 | 厉娜 | FC (BK 本名 agrees) | cover |
+  | 英文名 | LiNa | FC (BK 外文名 writes Li Na) | cover |
+  | 小名 | 小雪 | FC (BK lists it as 别名) | cover |
+  | 生日 | 1983-02-23 | FC (BK agrees) | cover |
+  | 星座 | 双鱼座 | FC (BK agrees) | cover |
+  | 爱好 | 唱歌 | FC | cover |
+  | 粉丝名 | 雪梨 (pear emoji) | FC (BK agrees) | cover |
+  | 保护色 | #FF8D25 | FC | the idol theme colour (11b) |
+  | 微博 | @厉娜 | FC | About |
+  | 居住地 | 北京 | FC | About |
+  | 出生地 | 浙江省金华市磐安县 | BK entry | About |
+  | 血型 | A型 | BK, https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATPOKzPr1Yy_EP9WvuLWAUORzzqIPmGapB57gVZg-5Zky6v5qEUXIv5UtMYNAz7HzAlQ | About |
+  | 身高 | 166 cm | BK, https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug | About |
+  | 性别, 民族, 国籍 | 女, 汉族, 中国 | BK entry | About |
 
-  Cover: name, 别名, 出生日期, 出生地, 星座, 粉丝名称. About: all of them. They go into the pack as `theme:` and `profile:` (each fact with its source), which is a pack schema change (`Pack` forbids unknown keys) plus a way for the API to serve them: part of the PWA plan.
-- **Images**: probe 2026-12-08 (`scripts/spike/media_probe.py`, details in SOURCES.md "Image probe"). The Sina blog images do not show: every one of the 3 returns Sina's grey "image unavailable" placeholder, with a foreign Referer, with none, and over https. Baidu `pics*.baidu.com` images (520 of the mirror's 589 media) refuse a foreign Referer (403), which is what a plain `<img>` on our site sends; with no Referer over https one image loaded, the other requests timed out. `b.bdstatic.com` (26) serves with a foreign Referer. So the blog shows the "N photos" fallback, and most mirror photos load only with `referrerpolicy="no-referrer"`. **Open for Yuhan**: the 403 is Baidu's hotlink protection, a deliberate rule, so sending no Referer to get past it needs an ETHICS.md exception like the visitor token, or the mirror photos also stay "N photos" plus the link.
+  BK also cites two references for 星座 (https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKGCmv33Zn3HNIuku7zSW7dzzqIPmGapB4vrTsYx48MpsPRoGUTYoJ1hadcZ2cv4CkJE6-g and the 身高 one); FC is the source shown. Claude's choice: the cover shows only FC facts (the fans' own source), name and English name as the heading and five short facts under it; Baike-only facts go to About. They go into the pack as `theme:` and `profile:` (each fact with its source), which is a pack schema change (`Pack` forbids unknown keys) plus a way for the API to serve them: part of the PWA plan.
+- **Images**: probe 2026-12-08 (`scripts/spike/media_probe.py`, details in SOURCES.md "Image probe"). The Sina blog images do not show: every one of the 3 returns Sina's grey "image unavailable" placeholder, with a foreign Referer, with none, and over https. Baidu `pics*.baidu.com` images (520 of the mirror's 589 media) refuse a foreign Referer (403), which is what a plain `<img>` on our site sends; with no Referer over https one image loaded, the other requests timed out. `b.bdstatic.com` (26) serves with a foreign Referer. So the blog shows the "N photos" fallback, and most mirror photos load only with `referrerpolicy="no-referrer"`. **Decided (Yuhan, 2026-12-08, Claude's recommendation): no `no-referrer`.** The 403 is Baidu's hotlink protection, a deliberate rule, and getting past it would need an ETHICS.md exception; it also worked once in four tries. So in v1 every photo post, blog and mirror, shows "N photos" plus a clear "see the photos in the original post" button, and no `<img>` points at a platform host. The 26 `b.bdstatic.com` images would load without getting past anything, but photos on 26 of 589 media would make the rest look broken: left for later, with the question of our own copies or the Phase 4 Weibo source.
 - **`httpx2`** (Yuhan left it to Claude): kept as a dev dependency. Starlette's `TestClient` deprecates `httpx` for it; it is dev-only and never shipped.
 
 ## 10. Fact-check agent (Phase 3)
