@@ -11,6 +11,7 @@ Status: draft v0.2 (2026-12-06). This is the working design; update it when a de
 **Goals**
 
 - Search an idol's early public text content across a *small, curated* set of sources.
+- Users are fans who want to know the idol's life and experience, especially the early years, and often in time order (Yuhan, 2026-12-08). Browsing by year is as important as searching.
 - Search modes: keywords (AND / OR), regex, year range, platform, source, credibility tier.
 - zh / en PWA that works well on a phone.
 - Anyone can add a new idol by writing a **source pack** (YAML), not code.
@@ -457,6 +458,13 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
 8. No query highlights in the document's full text in v1 (would need `normalize()` in the browser or positions from the API).
 9. Sina image URLs are `http://` and may refuse hotlinking (**unverified**): try inline, fall back to the original page.
 10. `fetched_at` is not shown on the document page: the API never sends it. The About page is plain text and not drawn.
+
+**Yuhan's answers (2026-12-08).** Users are fans who want to follow the idol's life in time order, early years above all; judge every screen by that (§1).
+
+- Decided: 1, 4, 5, 7, 10 as proposed; 6 yes (error type on the 503 body, API change); 8 no highlights in v1.
+- 2 changed: years are tappable. Tapping a year lists all of that year's posts from her own accounts, every platform, in date order. The API already does this (a query with no terms, `from` = `to` = that year; §7.1). Open: how to make a year a big enough target (see the proposals below).
+- 3 and 9 changed: show photos on our page (document page, and on result cards for photo posts), keep the "see the original" button; "N photos" text only as the fallback when images do not load. Open: how images load (§5.4 note below), and what search results carry for media (API change).
+- 11 (Yuhan's additions, open): (a) light/dark theme, following the system, with a manual switch; (b) an idol theme in the pack YAML: colour (厉娜: tangerine #FF8D25, given by Yuhan) and icon (snowflake), plus a cover with profile facts (birthday, birthplace, constellation); (c) text size, following the system, with a manual larger size; (d) zh/en UI, original content never translated (already item 10).
 
 ## 10. Fact-check agent (Phase 3)
 

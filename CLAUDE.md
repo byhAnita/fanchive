@@ -49,11 +49,12 @@ Context for Claude Code and Codex working in this repo.
 - Known (step 6b): stopping `uv run fanchive serve` from a script left the Python child listening (Windows; killed by PID). Ctrl+C in a terminal is the normal way.
 - Pushed 9e1dfe1 (step 6b) on Yuhan's OK, 2026-12-08; CI run 47965516124 green. She has not answered on `httpx2` yet.
 - Done (UI layout sketch v1, 2026-12-08): six phone screens on a private claude.ai design canvas, drawn with real dev-database data; the ten open proposals are written in DESIGN 9.1 (the canvas is not the only copy).
-- Next action: Yuhan's answers on DESIGN 9.1 Q1-Q10 (two are API changes: `media_count` in results, an error type on 503); then the PWA in `web/` (ROADMAP Phase 1), plan first.
+- Yuhan answered DESIGN 9.1 (2026-12-08): see "Yuhan's answers" there. Plain-page copy of the sketch made because the canvas viewer fails on her iPhone.
+- Next action: settle the open points in DESIGN 9.1 (year tap targets, how Sina images load: a referrer question for ETHICS.md and a small probe needing her OK, media in search results, theme/cover/text size), then sketch v2, then the PWA in `web/` (ROADMAP Phase 1), plan first.
 
 ## Project
 
-Fanchive: crawl a small curated set of sources about an idol's early years into Postgres, then serve zh/en search through a FastAPI API and a PWA. First demo: 厉娜, about 320 documents from her own accounts (Weibo via a Baidu mirror, plus the Sina blog). Full design: `docs/DESIGN.md`. Data flow: `docs/DATAFLOW.md`. Plan: `docs/ROADMAP.md`. Sources: `docs/SOURCES.md`. Rules: `docs/ETHICS.md`. Why each technique: `docs/TECH_NOTES.md`.
+Fanchive: crawl a small curated set of sources about an idol's early years into Postgres, then serve zh/en search through a FastAPI API and a PWA. First demo: 厉娜, about 320 documents from her own accounts (Weibo via a Baidu mirror, plus the Sina blog). Users are fans who want to follow the idol's life in time order, early years above all: judge every design choice by that. Full design: `docs/DESIGN.md`. Data flow: `docs/DATAFLOW.md`. Plan: `docs/ROADMAP.md`. Sources: `docs/SOURCES.md`. Rules: `docs/ETHICS.md`. Why each technique: `docs/TECH_NOTES.md`.
 
 ## Layout
 
