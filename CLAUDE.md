@@ -52,7 +52,8 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan answered DESIGN 9.1 (2026-12-08): see "Yuhan's answers" there. Plain-page copy of the sketch made because the canvas viewer fails on her iPhone.
 - Second round (2026-12-08): Yuhan agreed to all of Claude's proposals; decisions, page structure (cover on top of Home, Representative works later, fact-check, header with display settings and About), her profile facts with sources: DESIGN 9.1 "Second round". Image probe on her OK (`scripts/spike/media_probe.py`, 18 requests + 9 redirects): Sina blog images show only Sina's placeholder; Baidu `pics*` images 403 a foreign Referer, one loaded with none (SOURCES.md "Image probe").
 - Yuhan, 2026-12-08: no `no-referrer` for mirror photos (all photo posts show "N photos" plus the link in v1); profile facts now from her official fan club's Weibo post first, Baike second (DESIGN 9.1 table, "Shown on" column); OK'd pushing 47ae50e..this commit.
-- Next action: sketch v2 (plain page + PNGs, built like v1 from the scratch build script; screens: Home with cover and year strip, results from a year tap, document with the photo fallback, About, display settings), then the PWA plan for `web/` (includes the pack `theme:`/`profile:` schema change and the API changes: media counts in search hits, error type on 503, emoticons not counted as photos).
+- Done (sketch v2, 2026-12-08): plain page on claude.ai (https://claude.ai/artifact/JgMVjifg2bBU3ozmJ91mhA, private) and six PNGs; built by a scratch script, not in the repo; proposals P1, P2 and the colour changes in DESIGN 9.1 "Sketch v2". Pushed through 043e50d on her OK; this commit unpushed.
+- Next action: Yuhan answers the sketch v2 proposals; then the PWA plan for `web/` (includes the pack `theme:`/`profile:` schema change and the API changes: media counts in search hits, error type on 503, emoticons not counted as photos, and prev/next ids if P2 is accepted).
 
 ## Project
 
