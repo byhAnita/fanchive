@@ -722,7 +722,7 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 
 ## 12. Quality and CI
 
-- Python: ruff (lint + format), mypy, pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
+- Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
 - Web: eslint, tsc, vitest, build.
 - Integration tests run against Postgres in a CI service container (`postgres:16`, the compose image; database `fanchive_test`; a throwaway password written in the workflow, no secret: the container lives only for the job and listens only on the runner).
 - CI runs on every push. Nothing merges into `dev` or `main` red. See [CONTRIBUTING.md](../CONTRIBUTING.md).

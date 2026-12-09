@@ -6,7 +6,7 @@ The privacy rules of DESIGN 5.3 are applied here, where a row becomes a response
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import (
@@ -14,6 +14,7 @@ from sqlalchemy import (
     Date,
     Engine,
     Integer,
+    RowMapping,
     cast,
     extract,
     func,
@@ -62,7 +63,7 @@ def get_document(engine: Engine, doc_id: uuid.UUID) -> DocumentOut | None:
     return public_document({**row, **neighbours})
 
 
-def _neighbours(conn: Connection, row: Mapping[str, Any]) -> dict[str, uuid.UUID | None]:
+def _neighbours(conn: Connection, row: RowMapping) -> dict[str, uuid.UUID | None]:
     """The documents just before and after this one by (published_at, id), across all
     sources. A row-value comparison, so equal times are ordered by id and the chain
     never skips or repeats a document (DESIGN 9.2 7a)."""
@@ -103,8 +104,8 @@ def list_sources(engine: Engine) -> list[SourceOut]:
     return _sources(rows)
 
 
-def _sources(rows: list[Mapping[str, Any]]) -> list[SourceOut]:
-    by_key: dict[str, list[Mapping[str, Any]]] = {}
+def _sources(rows: Sequence[RowMapping]) -> list[SourceOut]:
+    by_key: dict[str, list[RowMapping]] = {}
     for row in rows:
         by_key.setdefault(row["source_key"], []).append(row)
     out = []

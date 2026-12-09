@@ -74,7 +74,7 @@ cd web && npm ci && npm run build && npm run preview   # 应用在 http://localh
 | 数据库 | PostgreSQL 16、SQLAlchemy 2、Alembic 迁移 |
 | API | FastAPI、uvicorn；OpenAPI 描述，网页应用的类型由它生成 |
 | 网页应用 | React 19、React Router、TypeScript、Vite、vite-plugin-pwa（Workbox）；CSS modules，不用 UI 框架 |
-| 质量 | pytest + Hypothesis、ruff；vitest + Testing Library、ESLint；每个新测试都要在故意改坏的代码上确认会失败 |
+| 质量 | pytest + Hypothesis、ruff、mypy（strict）；vitest + Testing Library、ESLint；每个新测试都要在故意改坏的代码上确认会失败 |
 | 基础设施 | Docker Compose、GitHub Actions（CI 用 Postgres 服务容器跑测试） |
 
 每种技术为什么胜过简单做法：[TECH_NOTES.md](docs/TECH_NOTES.md)。

@@ -10,7 +10,19 @@ and a NULL inside a positive OR does no harm.
 
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, Integer, Select, cast, func, not_, or_, select
+from typing import Any
+
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    Label,
+    Select,
+    cast,
+    func,
+    not_,
+    or_,
+    select,
+)
 from sqlalchemy.dialects.postgresql import JSONPATH
 
 from fanchive.db.tables import DocumentRow
@@ -84,7 +96,7 @@ def conditions(q: SearchQuery) -> list[ColumnElement[bool]]:
     return out
 
 
-def _regex_bounds(column: ColumnElement[str], pattern: str, label: str) -> list:
+def _regex_bounds(column: ColumnElement[str], pattern: str, label: str) -> list[Label[int]]:
     """1-based start of the first match and 1-based position after it; 0 when none,
     NULL when the column is NULL (Postgres 15+)."""
     return [
@@ -93,9 +105,9 @@ def _regex_bounds(column: ColumnElement[str], pattern: str, label: str) -> list:
     ]
 
 
-def page_statement(q: SearchQuery) -> Select:
+def page_statement(q: SearchQuery) -> Select[*tuple[Any, ...]]:
     """One page of results, each row carrying the total in `total`."""
-    columns: list = [*RESULT_COLUMNS, func.count().over().label("total")]
+    columns: list[ColumnElement[Any]] = [*RESULT_COLUMNS, func.count().over().label("total")]
     if q.regex is not None:
         columns += _regex_bounds(DOCS.c.text_norm, q.regex, "rx_text")
         columns += _regex_bounds(DOCS.c.title_norm, q.regex, "rx_title")
@@ -107,6 +119,6 @@ def page_statement(q: SearchQuery) -> Select:
     )
 
 
-def count_statement(q: SearchQuery) -> Select:
+def count_statement(q: SearchQuery) -> Select[int]:
     """The total alone, for a page past the end: it has no rows to carry the count."""
     return select(func.count()).select_from(DOCS).where(*conditions(q))

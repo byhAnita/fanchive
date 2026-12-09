@@ -26,11 +26,13 @@ router = APIRouter(
 
 
 def _engine(request: Request) -> Engine:
-    return request.app.state.engine
+    engine: Engine = request.app.state.engine  # Starlette's state is untyped
+    return engine
 
 
 def _settings(request: Request) -> ApiSettings:
-    return request.app.state.settings
+    settings: ApiSettings = request.app.state.settings
+    return settings
 
 
 def _cacheable(response: Response) -> None:

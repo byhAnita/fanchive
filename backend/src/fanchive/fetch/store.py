@@ -129,7 +129,8 @@ class RawRun:
 
     def finished_record(self) -> dict[str, Any]:
         """finished.json: {"finished_at": ..., "counts": {...}}."""
-        return json.loads((self.path / FINISHED).read_text(encoding="utf-8"))
+        record: dict[str, Any] = json.loads((self.path / FINISHED).read_text(encoding="utf-8"))
+        return record
 
     @property
     def started_at(self) -> datetime:

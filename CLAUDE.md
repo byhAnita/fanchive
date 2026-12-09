@@ -109,7 +109,7 @@ Python 3.12, uv, FastAPI, SQLAlchemy 2, Alembic, Postgres 16, httpx, OpenCC, pyt
 cp .env.example .env                   # once; never commit .env
 docker compose up -d --wait db         # Postgres 16 on 127.0.0.1:5432
 cd backend && uv sync                  # install into backend/.venv
-uv run ruff check && uv run ruff format --check && uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
 uv run --no-project python scripts/fixtures/trim_baidu_mirror.py   # rebuild mirror fixtures from data/raw/baidu_mirror/spike/

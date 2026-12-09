@@ -8,6 +8,7 @@ by hand.
 
 from __future__ import annotations
 
+import builtins
 import importlib
 import pkgutil
 from collections.abc import Iterator
@@ -37,7 +38,8 @@ class Source(Protocol):
     type: ClassVar[str]  # name used in packs, e.g. "baidu_mirror"
     platform: ClassVar[str]  # stored on documents, e.g. "weibo"
     parser_version: ClassVar[str]  # bump when parse() output changes
-    config_model: ClassVar[type[SourceConfig]]  # validates this type's pack entry
+    # builtins.type: inside this class body, plain `type` is the attribute above
+    config_model: ClassVar[builtins.type[SourceConfig]]  # validates the pack entry
 
     def __init__(self, cfg: SourceConfig) -> None: ...
 
@@ -89,6 +91,15 @@ def source_class(type_name: str) -> type[Source]:
     except KeyError:
         known = ", ".join(sorted(_REGISTRY))
         raise KeyError(f"unknown source type {type_name!r}; known: {known}") from None
+
+
+def own_config[C: SourceConfig](model: type[C], cfg: SourceConfig) -> C:
+    """`cfg` as the adapter's own config class. The registry finds an adapter by its
+    `type` string, which no type checker can follow, so the narrowing is checked here:
+    a config validated by another adapter's model fails loudly instead of half-working."""
+    if not isinstance(cfg, model):
+        raise TypeError(f"expected {model.__name__}, got {type(cfg).__name__}")
+    return cfg
 
 
 def registered_types() -> dict[str, str]:

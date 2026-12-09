@@ -44,7 +44,7 @@ Order of work (proposed and OK'd by Yuhan 2026-12-06). One adapter end to end fi
 - [x] FastAPI endpoints per DESIGN §8, OpenAPI docs (2026-12-07; `/api/entities` deferred to alias expansion)
 - [x] UI layout sketch, once the search API works end to end (postponed from Phase 0, decided 2026-12-06; v1 and v2, 2026-12-08)
 - [x] PWA: Search, Document, Sources, About; zh/en; filters in URL (2026-12-09)
-- [x] CI: lint, types, unit + integration tests, web build (2026-12-09; "types" is TypeScript only: mypy for the backend is not set up yet, open)
+- [x] CI: lint, types, unit + integration tests, web build (2026-12-09; mypy strict on the backend package added 2026-12-10)
 - [ ] Tag `v0.1.0`
 
 ## Phase 2: Demo deployment

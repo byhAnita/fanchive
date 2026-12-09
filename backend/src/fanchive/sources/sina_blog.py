@@ -10,18 +10,20 @@ image shapes must leave `text` and go to `media`:
 
 from __future__ import annotations
 
+import builtins
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup, Tag
+from bs4.element import NavigableString
 
 from fanchive.fetch.http import NotFound
 from fanchive.models import Document, MediaRef, SourceConfig
 from fanchive.normalize.dates import shanghai_to_utc
 from fanchive.normalize.encoding import decode_html
-from fanchive.sources.base import ParseError, RawItem, register
+from fanchive.sources.base import ParseError, RawItem, own_config, register
 
 if TYPE_CHECKING:
     from fanchive.fetch.context import CrawlContext
@@ -75,13 +77,13 @@ def parse_list(raw: RawItem) -> ListPage:
 
 @register
 class SinaBlogSource:
-    type = "sina_blog"
-    platform = "sina_blog"
-    parser_version = "sina_blog:2"  # 2: emoticons
-    config_model = SinaBlogConfig
+    type: ClassVar[str] = "sina_blog"
+    platform: ClassVar[str] = "sina_blog"
+    parser_version: ClassVar[str] = "sina_blog:2"  # 2: emoticons
+    config_model: ClassVar[builtins.type[SourceConfig]] = SinaBlogConfig
 
-    def __init__(self, cfg: SinaBlogConfig) -> None:
-        self.cfg = cfg
+    def __init__(self, cfg: SourceConfig) -> None:
+        self.cfg = own_config(SinaBlogConfig, cfg)
 
     @property
     def source_key(self) -> str:

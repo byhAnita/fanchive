@@ -28,7 +28,8 @@ def _nfkc(c: str) -> str:
 def _t2s(c: str) -> str:
     if "\ud800" <= c <= "\udfff":  # a lone surrogate has no UTF-8 form; OpenCC raises
         return c
-    return _T2S.convert(c)
+    converted: str = _T2S.convert(c)  # opencc ships no type hints
+    return converted
 
 
 def _space(c: str) -> str:

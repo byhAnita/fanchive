@@ -16,19 +16,20 @@ it sends our own user agent.
 
 from __future__ import annotations
 
+import builtins
 import itertools
 import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from pydantic import Field, model_validator
 
 from fanchive.models import Document, MediaRef, SourceConfig
-from fanchive.sources.base import ParseError, RawItem, Refused, register
+from fanchive.sources.base import ParseError, RawItem, Refused, own_config, register
 
 if TYPE_CHECKING:
     from fanchive.fetch.context import CrawlContext
@@ -98,13 +99,13 @@ def parse_list(raw: RawItem) -> ListPage:
 
 @register
 class BaiduMirrorSource:
-    type = "baidu_mirror"
-    platform = "weibo"
-    parser_version = "baidu_mirror:1"
-    config_model = BaiduMirrorConfig
+    type: ClassVar[str] = "baidu_mirror"
+    platform: ClassVar[str] = "weibo"
+    parser_version: ClassVar[str] = "baidu_mirror:1"
+    config_model: ClassVar[builtins.type[SourceConfig]] = BaiduMirrorConfig
 
-    def __init__(self, cfg: BaiduMirrorConfig) -> None:
-        self.cfg = cfg
+    def __init__(self, cfg: SourceConfig) -> None:
+        self.cfg = own_config(BaiduMirrorConfig, cfg)
 
     @property
     def source_key(self) -> str:
@@ -201,11 +202,13 @@ def visitor_token(home: RawItem) -> str:
     the same value as its Hmery-Time cookie (SOURCES.md)."""
     text = home.body.decode("utf-8", errors="replace")
     m = RUNTIME_RE.search(text)
-    try:
-        runtime, _ = json.JSONDecoder().raw_decode(text, m.end()) if m else (None, 0)
-        token = str(runtime["staticMap"]["timestamp"])
-    except (json.JSONDecodeError, KeyError, TypeError):
-        token = ""
+    token = ""
+    if m:
+        try:
+            runtime, _ = json.JSONDecoder().raw_decode(text, m.end())
+            token = str(runtime["staticMap"]["timestamp"])
+        except (json.JSONDecodeError, KeyError, TypeError):
+            pass
     if not token.isdigit():
         raise ParseError(f"{home.url}: no visitor token (runtime.staticMap.timestamp) in the page")
     return token

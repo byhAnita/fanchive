@@ -31,5 +31,5 @@ First release: Phase 1 of the [roadmap](docs/ROADMAP.md). Everything runs on one
 
 ### Quality
 
-- CI on every push: tracked-files guard, ruff, pytest with integration tests against Postgres, TypeScript, ESLint, vitest, the web build.
+- CI on every push: tracked-files guard, ruff, mypy (strict), pytest with integration tests against Postgres, TypeScript, ESLint, vitest, the web build.
 - Every new test was checked against a deliberately broken version of the code.

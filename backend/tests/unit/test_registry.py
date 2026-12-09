@@ -3,12 +3,15 @@ from __future__ import annotations
 import pkgutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 import fanchive.sources
+from fanchive.packs import load_pack
 from fanchive.sources.base import registered_types, source_class
 
+PACK = Path(__file__).resolve().parents[3] / "packs" / "lina.yaml"
 CONTRACT_MODULES = {"base"}  # the only module in sources/ that is not an adapter
 
 
@@ -33,3 +36,18 @@ def test_every_adapter_module_registers_a_type():
 def test_unknown_type_names_the_known_ones():
     with pytest.raises(KeyError, match="sina_blog"):
         source_class("no_such_type")
+
+
+def test_an_adapter_takes_only_its_own_config():
+    # The registry finds an adapter by a string, so the type checker cannot see that the
+    # config passed in was validated by that adapter's model; own_config() checks it.
+    configs = {cfg.type: cfg for cfg in load_pack(PACK).sources if cfg.type in registered_types()}
+    assert set(configs) == set(registered_types())  # every adapter has a pack entry to try
+    for adapter_type in configs:
+        cls = source_class(adapter_type)
+        for cfg_type, cfg in configs.items():
+            if cfg_type == adapter_type:
+                assert cls(cfg).source_key  # its own config is accepted
+            else:
+                with pytest.raises(TypeError, match=type(cfg).__name__):
+                    cls(cfg)

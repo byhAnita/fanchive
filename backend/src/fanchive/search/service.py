@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, RowMapping, func, select
 from sqlalchemy.exc import DBAPIError
 
 from fanchive.search.query import SearchQuery
@@ -90,15 +88,16 @@ def _keyword_spans(norm: str, q: SearchQuery) -> list[Span]:
     return [span for term in (*q.all_terms, *q.any_terms) for span in find_all(norm, term)]
 
 
-def _regex_span(row: Mapping[str, Any], label: str) -> list[Span]:
+def _regex_span(row: RowMapping, label: str) -> list[Span]:
     """The first regex match, from Postgres's own positions (1-based, end exclusive)."""
-    start, end = row.get(f"{label}_start"), row.get(f"{label}_end")
-    if not start:  # 0: no match; None: no regex, or a NULL title
+    start: int | None = row.get(f"{label}_start")
+    end: int | None = row.get(f"{label}_end")
+    if not start or not end:  # 0: no match; None: no regex, or a NULL title
         return []
     return [(start - 1, end - 1)]
 
 
-def _result(row: Mapping[str, Any], q: SearchQuery) -> SearchResult:
+def _result(row: RowMapping, q: SearchQuery) -> SearchResult:
     text_spans = _keyword_spans(row["text_norm"], q) + _regex_span(row, "rx_text")
     title = None
     if row["title"] is not None:

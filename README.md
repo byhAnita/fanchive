@@ -74,7 +74,7 @@ The crawler runs on a local machine. It saves every raw response, then parses an
 | Database | PostgreSQL 16, SQLAlchemy 2, Alembic migrations |
 | API | FastAPI, uvicorn; OpenAPI schema, from which the web app's types are generated |
 | Web app | React 19, React Router, TypeScript, Vite, vite-plugin-pwa (Workbox); CSS modules, no UI framework |
-| Quality | pytest + Hypothesis, ruff; vitest + Testing Library, ESLint; every new test is checked against a deliberately broken version of the code |
+| Quality | pytest + Hypothesis, ruff, mypy (strict); vitest + Testing Library, ESLint; every new test is checked against a deliberately broken version of the code |
 | Infrastructure | Docker Compose, GitHub Actions (CI runs the tests against a Postgres service container) |
 
 Why each technique beat the simple option: [TECH_NOTES.md](docs/TECH_NOTES.md).
