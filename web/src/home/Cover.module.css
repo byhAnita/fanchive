@@ -2,13 +2,14 @@
   position: relative;
   overflow: hidden;
   padding: 1.5rem 1rem 1rem;
-  background: var(--idol);
-  color: var(--on-idol);
+  background: linear-gradient(135deg, var(--cover-from), var(--cover-to));
+  color: var(--on-cover);
 }
 
 .flake {
   position: absolute;
-  opacity: 0.22;
+  color: var(--flake);
+  opacity: 0.35;
   pointer-events: none;
 }
 

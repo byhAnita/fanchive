@@ -57,14 +57,9 @@
 }
 
 .source {
-  --src: var(--src-light);
   margin-bottom: 1rem;
   padding-left: 0.75rem;
   border-left: 4px solid var(--src);
-}
-
-:global([data-scheme="dark"]) .source {
-  --src: var(--src-dark);
 }
 
 .source h3 {

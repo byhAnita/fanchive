@@ -42,7 +42,7 @@
 .bar {
   width: 100%;
   border-radius: 3px 3px 0 0;
-  background: var(--idol);
+  background: var(--idol-mark);
 }
 
 .label {

@@ -1,9 +1,9 @@
 /*
-  One variable block per scheme, keyed by data-scheme, which the boot script in
-  index.html sets before the first paint (DESIGN 9.2 7b). --bg and --ink also
-  live in src/theme/palette.ts SCHEMES; palette.test.ts keeps them equal.
-  The idol variables (--idol, --on-idol, --idol-text-light, --idol-text-dark)
-  are set by main.tsx from the pack colour.
+  Type and layout only. Every colour variable (--bg, --ink, --idol-text,
+  --src-<platform>, ...) comes from the <style data-theme> block that
+  src/theme/vitePlugin.ts writes into index.html, one rule per data-scheme
+  (DESIGN 9.2 "7b colour pass"). palette.test.ts checks that every var() read by
+  a CSS file is defined there or here.
 */
 
 :root {
@@ -16,26 +16,6 @@
 
 :root[data-text="large"] {
   --text-scale: 1.2;
-}
-
-:root[data-scheme="light"] {
-  color-scheme: light;
-  --bg: #FFFFFF;
-  --ink: #1A1A1A;
-  --surface: #F2F2F4;
-  --muted: #5A5A60;
-  --line: #DCDCE0;
-  --idol-text: var(--idol-text-light);
-}
-
-:root[data-scheme="dark"] {
-  color-scheme: dark;
-  --bg: #121214;
-  --ink: #ECECEC;
-  --surface: #1F1F23;
-  --muted: #A3A3AB;
-  --line: #34343A;
-  --idol-text: var(--idol-text-dark);
 }
 
 html {

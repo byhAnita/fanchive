@@ -7,7 +7,7 @@ import { useLang, useT } from "../display/DisplayContext";
 import { yearHref } from "../home/strip";
 import { factValue, sourceOf } from "../pack";
 import type { WebPack } from "../pack";
-import { platformVariables } from "../theme/palette";
+import { sourceColor } from "../theme/palette";
 import styles from "./About.module.css";
 
 /** An unknown value shows as an em dash, never as 0 or blank. */
@@ -53,12 +53,17 @@ export function oldestFirst(sources: readonly SourceOut[]): SourceOut[] {
   return [...sources].sort((a, b) => key(a).localeCompare(key(b)));
 }
 
+/** The source's colour as --src, read by the row's border, heading and bars. */
+function sourceStyle(platform: string): Record<string, string> {
+  return { "--src": sourceColor(platform) };
+}
+
 function SourceRow({ source }: { source: SourceOut }) {
   const lang = useLang();
   const t = useT();
   const max = Math.max(1, ...source.years.map((y) => y.documents));
   return (
-    <li className={styles.source} style={platformVariables(source.platform)}>
+    <li className={styles.source} style={sourceStyle(source.platform)}>
       <h3>{source.name[lang] ?? source.name.zh ?? source.source_key}</h3>
       <p>
         {t("about.sources.count", {

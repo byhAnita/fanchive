@@ -316,6 +316,20 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Cost:** a mixed shade is a little greyer than one a designer would choose; the ratio is a floor, not a judgement of taste. The scheme grounds are written twice (CSS for the first paint, TypeScript for the maths); a test reads `global.css` and compares.
 
+**Update, colour pass (2026-12-09):** the grounds, cards, lines and ink are now derived too (neutral bases tinted a few per cent toward the pack colour), and each text colour is fitted against **every ground it can sit on** (page and card), because a shade fitted to the page alone measured 4.3:1 on the cream card (calculated). Bars and borders get their own 3:1 shade (WCAG 1.4.11); the 7b bars were 2.3:1. The test runs the rules over six pack colours, not only #FF8D25, which found two cases the orange pack never shows: a mid-tone green fill that no text colour reaches 4.5:1 on (the fill now moves), and white snowflakes invisible on a pale-yellow cover (the flake colour is now derived). 25 of 25 mutants red. The "written twice" cost above is gone: see the next entry.
+
+## Theme colours written into `index.html` at build time (2026-12-09)
+
+**What:** a 15-line Vite plugin (`web/src/theme/vitePlugin.ts`, `transformIndexHtml`) runs `palette.ts` on `pack.json` and writes one `<style data-theme>` block into `<head>`: a rule per `data-scheme` with every colour variable. It runs in `vite dev` and `vite build` alike.
+
+**Instead of:** 7b's split, where `global.css` held the scheme greys by hand (a test kept them equal to `palette.ts`) and `main.tsx` set the idol variables after the bundle loaded.
+
+**How that fell short:** derived grounds cannot live in a hand-written CSS file without a second copy, and anything set by the bundle arrives after the first paint, so the page would flash its fallback colours.
+
+**What it bought:** one source for every colour, present before any script runs; the boot script picks the scheme and the matching rule already exists. Source colours became CSS variables too (`var(--src-<platform>, var(--src-unknown))`), so an unknown platform falls back to grey in CSS rather than in component code. A test scans every CSS file for `var(--x)` and fails on any name nothing defines.
+
+**Cost:** `vite.config.ts` now imports from `src/theme/`, so those three files follow Node's module rules (`.ts` extensions, a JSON import attribute) for Vite's planned native config loader. Twice, right after an edit to one of them, a whole vitest run failed at setup with "failed to find the current suite"; not reproduced in later runs or by repeating the edit (**cause unknown**). The mutation runner reruns a mutant when it sees that message, so it cannot count as red.
+
 ## Display settings before the first paint, kept honest by a differential test (2026-12-09)
 
 **What:** a 20-line inline script in `web/index.html` reads the stored theme, text size and language and sets `data-scheme`, `data-text` and `lang` on `<html>` before any CSS or bundle loads. `display.test.ts` runs that exact script text in jsdom for 26 stored-value and system-setting cases and compares the attributes with what `src/display/settings.ts` computes.
