@@ -40,7 +40,7 @@
 需要 Docker、[uv](https://docs.astral.sh/uv/) 和 Node 24。以下命令在 bash 里、从仓库根目录运行。
 
 ```bash
-cp .env.example .env                  # 然后改掉里面的密码
+cp .env.example .env                  # 然后改 POSTGRES_PASSWORD（数据库地址会沿用它）
 docker compose up -d --wait db        # Postgres 16，监听 127.0.0.1:5432
 set -a && . ./.env && set +a          # 把配置读进 shell
 

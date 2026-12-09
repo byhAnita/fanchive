@@ -40,7 +40,7 @@ Search links can be shared: the query, filters and page are all in the URL.
 You need Docker, [uv](https://docs.astral.sh/uv/) and Node 24. The commands are for a bash shell, run from the repository root.
 
 ```bash
-cp .env.example .env                  # then change the passwords
+cp .env.example .env                  # then set POSTGRES_PASSWORD (the database URLs reuse it)
 docker compose up -d --wait db        # Postgres 16 on 127.0.0.1:5432
 set -a && . ./.env && set +a          # load the settings into the shell
 
