@@ -43,12 +43,14 @@
 
 .about .tag {
   display: inline-block;
-  padding: 0 var(--sp-2);
+  padding: 1px 6px;
   border: 1px solid var(--line-accent);
   border-radius: 999px;
   background: var(--tint);
   color: var(--ink);
-  font-size: var(--fs-small);
+  font-size: var(--fs-tag);
+  line-height: 1.4;
+  vertical-align: 0.1em;
   text-decoration: none;
 }
 

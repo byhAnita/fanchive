@@ -83,7 +83,8 @@ Context for Claude Code and Codex working in this repo.
 - Not verified (7e): the iPhone (Apple emoji font, `:has()` needs iOS 15.4+). A phone check needs a new tunnel and her OK.
 - Known (7e): Python edit scripts through a shell heredoc lost backslashes (a NUL byte landed in `packs.py`), and the file tool wrote unicode escapes as the characters: write edit scripts to a file and grep for non-ASCII/NUL afterwards.
 - Open for Yuhan: the About and 7c zh texts and the app name 厉娜 Fanchive / home-screen label Fanchive before release.
-- Next action: Yuhan looks at the 7e screenshots; on her OK, merge `feat/ui-polish` into `dev` (and push, her OK each time; 3fdbdc2 and 1360b7c on `dev` are still unpushed). Then her zh review and the `v0.1.0` release merge to `main` (needs her OK).
+- Yuhan, 2026-12-09: approved the 7e look; About source tags (粉丝团 / 百科) made smaller (`--fs-tag`, 11 px, scales with A+; checked in a new screenshot); no phone check wanted; OK'd merging `feat/ui-polish` into `dev` (`--no-ff`) and pushing `dev`.
+- Next action: her zh review of About and the 7c texts and the app name, then the `v0.1.0` release merge to `main` (needs her OK).
 
 ## Project
 

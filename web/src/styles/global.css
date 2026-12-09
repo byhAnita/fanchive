@@ -8,6 +8,7 @@
 
 :root {
   --text-scale: 1;
+  --fs-tag: calc(var(--text-scale) * 0.6875rem);
   --fs-small: calc(var(--text-scale) * 0.8125rem);
   --fs-body: calc(var(--text-scale) * 1rem);
   --fs-h2: calc(var(--text-scale) * 1.125rem);

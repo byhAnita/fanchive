@@ -686,6 +686,7 @@ Build on `feat/ui-polish` (worth abandoning if she dislikes it). Checks: the exi
 - The filter sheet's sort lists 最早在前 first, as the results page does; its text-field labels take the legend style.
 - The document page's source tag became a pill with the source's dot (as on the result cards); the 4 px left border on a pill read as a stray bracket in the screenshots.
 - Verified: backend ruff, format, pytest 340 passed (with the test database); 5 of 5 backend mutants red. Web typecheck, lint, 276 vitest tests, build; 23 of 23 mutants red; no non-ASCII in `web/src` code; no CRLF; `check_tracked.sh`. Screenshots at 390 px, light and dark, on the dev database through `vite preview` + `fanchive serve` (home, 2007 year view, search 忘, a document, About, the filter sheet).
+- Yuhan's review of the screenshots (2026-12-09): look approved; on About the source tags (粉丝团 / 百科) should be a bit smaller than the fact values. They were already `--fs-small` (13 px), which read as nearly the same size inside a pill; now `--fs-tag` (11 px at standard text, scales with A+) with a tighter pill. Merged into `dev` on her OK; no phone check wanted before merging.
 - Not verified: anything on the iPhone (emoji render in Apple's font there, Segoe on Windows in the screenshots); `:has()` needs iOS 15.4+.
 
 ## 10. Fact-check agent (Phase 3)
