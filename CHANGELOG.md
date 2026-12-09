@@ -1,0 +1,35 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
+
+## 0.1.0 (2026-12-10)
+
+First release: Phase 1 of the [roadmap](docs/ROADMAP.md). Everything runs on one machine; nothing is hosted publicly yet.
+
+### Crawler and data
+
+- Source packs in YAML, checked on load; the first pack is 厉娜 ([packs/lina.yaml](packs/lina.yaml)).
+- Two adapters: `sina_blog` (her Sina blog, 51 posts, 2007 to 2010) and `baidu_mirror` (her Weibo posts as mirrored on her Baidu homepage, 274 posts, 2018 to 2026).
+- `fanchive crawl`: at least 3 s between requests, retries with fixed waits, every raw response saved before parsing, and an interrupted run resumes where it stopped.
+- `fanchive load`: one transaction per run into Postgres 16, rows that did not change are not written; Alembic migrations.
+- One `normalize()` for posts and queries: traditional to simplified, full-width to half-width, case-folded, with the text length kept so highlights land on the right characters.
+
+### Search and API
+
+- Keyword search (all, any, not) and regex search, with year, source, platform and account-type filters, a timeout on every search, and highlighted snippets.
+- FastAPI: `/api/search`, `/api/documents/{id}` (with earlier and later post ids), `/api/sources`, `/api/health`; OpenAPI docs at `/api/docs`. Fan posts are never served in full (privacy rules in [DESIGN.md](docs/DESIGN.md) §5.3).
+- `fanchive search` on the command line.
+
+### Web app
+
+- React PWA in Chinese and English, light and dark, two text sizes.
+- Home: cover with her profile, year strip, Read from the start, search box.
+- Search results with filters and advanced search, both kept in the URL; post pages with Earlier / Later and links to the original.
+- About: how to use, profile with a source for every fact, sources with posts per year, privacy and removal, contact.
+- Installable as an app named Fanchive; opens offline.
+- Colours derived from one pack colour and checked for contrast.
+
+### Quality
+
+- CI on every push: tracked-files guard, ruff, pytest with integration tests against Postgres, TypeScript, ESLint, vitest, the web build.
+- Every new test was checked against a deliberately broken version of the code.

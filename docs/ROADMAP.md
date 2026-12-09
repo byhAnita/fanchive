@@ -33,18 +33,18 @@ Order of work (proposed and OK'd by Yuhan 2026-12-06). One adapter end to end fi
 4. **Done 2026-12-06.** **Database** (DESIGN §4.2, §4.3). SQLAlchemy models, Alembic migration for `documents`, `sources`, `crawl_runs`, `aliases`; `fanchive load` (upsert on `(source_key, external_id)`, unchanged rows not written); integration test against the compose Postgres. Two halves: (a) schema and migration, shown to Yuhan as SQL before any database runs it; (b) after her OK, apply, `load`, integration tests. Real load: 51 blog posts, a reload writes nothing. Integration tests run locally and, since 2026-12-07, in CI against a Postgres service container (Yuhan's OK).
 5. **Done 2026-12-07.** **`baidu_mirror` adapter**, same pattern as steps 1 and 3 (`platform=weibo`, `via=baidu_mirror`; token handling per ETHICS.md). Two halves: (a) **done 2026-12-07**: `parse()` on fixtures from the spike (10 items, one per case; the last page; a refused call; Baidu's HTML page), registered, pack entry disabled until (b); (b) **done 2026-12-07**: `iter_raw()`; Yuhan chose to keep the fanchive user agent and send the parameter set copied from the browser page (DESIGN 5.4); per-request headers and no cookie jar in `fetch/`; real crawl 274 items, loaded.
 6. Search, API, UI sketch, PWA, CI types, tag: the remaining checklist below. (a) **done 2026-12-07**: search core in `search/` and `fanchive search` (DESIGN §7), titles searched through migration 0002 (`title_norm`, Yuhan's OK); (b) **done 2026-12-07**: the FastAPI endpoints (§8): `/api/search`, `/api/documents/{id}` with the §5.3 privacy rules, `/api/sources`, `/api/health`, OpenAPI at `/api/docs`, `fanchive serve`.
-7. **PWA** per DESIGN §9.2 (Yuhan's OK 2026-12-09): (a) **done 2026-12-09**: API and pack changes (theme and profile in the pack, exported to the web build; media counts; emoticons not photos; prev/next ids; 503 error type; `fanchive openapi`); (b) **done 2026-12-09**: `web/` skeleton, display settings, cover, year strip, About, CI web job; (c) search, document, errors; (d) PWA shell and the iPhone check, then tag `v0.1.0`.
+7. **PWA** per DESIGN §9.2 (Yuhan's OK 2026-12-09): (a) **done 2026-12-09**: API and pack changes (theme and profile in the pack, exported to the web build; media counts; emoticons not photos; prev/next ids; 503 error type; `fanchive openapi`); (b) **done 2026-12-09**: `web/` skeleton, display settings, cover, year strip, About, CI web job; (c) **done 2026-12-09**: search, document, errors; (d) **done 2026-12-09**: PWA shell and the iPhone check; (e) **done 2026-12-09**: UI polish (DESIGN 9.3). Then README, version 0.1.0 and `CHANGELOG.md` (2026-12-10, DESIGN 9.4), and tag `v0.1.0` on Yuhan's OK.
 
 - [x] `models.py`, `Source` protocol, adapter registry, pack loader with validation
 - [x] Raw store, rate limiter, retries, checkpoints
 - [x] Adapters: `baidu_mirror`, `sina_blog`. Parser tests on fixtures (`sina_blog` done 2026-12-06; `baidu_mirror` done 2026-12-07)
-- [ ] Normalization: one `normalize()` for documents and queries, length-preserving (DESIGN §6), encoding detection (normalize done 2026-12-06; encoding: header and `<meta>` done, detection for pages that declare nothing not yet)
+- [ ] Normalization: one `normalize()` for documents and queries, length-preserving (DESIGN §6), encoding detection (normalize done 2026-12-06; encoding: header and `<meta>` done, detection for pages that declare nothing not yet; not needed for v0.1.0: every page of both sources declares its encoding)
 - [x] DB schema + Alembic migrations; `fanchive load` (done 2026-12-06)
 - [x] Search: keywords AND/OR/NOT, regex (`~*`) with timeout, year/source filters, highlighted snippets (core and CLI, 2026-12-07)
 - [x] FastAPI endpoints per DESIGN §8, OpenAPI docs (2026-12-07; `/api/entities` deferred to alias expansion)
-- [ ] UI layout sketch, once the search API works end to end (postponed from Phase 0, decided 2026-12-06)
-- [ ] PWA: Search, Document, Sources, About; zh/en; filters in URL
-- [ ] CI: lint, types, unit + integration tests, web build
+- [x] UI layout sketch, once the search API works end to end (postponed from Phase 0, decided 2026-12-06; v1 and v2, 2026-12-08)
+- [x] PWA: Search, Document, Sources, About; zh/en; filters in URL (2026-12-09)
+- [x] CI: lint, types, unit + integration tests, web build (2026-12-09; "types" is TypeScript only: mypy for the backend is not set up yet, open)
 - [ ] Tag `v0.1.0`
 
 ## Phase 2: Demo deployment

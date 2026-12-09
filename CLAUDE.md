@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-09
+## Pick up here — 2026-12-10
 
 - Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -84,7 +84,8 @@ Context for Claude Code and Codex working in this repo.
 - Known (7e): Python edit scripts through a shell heredoc lost backslashes (a NUL byte landed in `packs.py`), and the file tool wrote unicode escapes as the characters: write edit scripts to a file and grep for non-ASCII/NUL afterwards.
 - Open for Yuhan: the About and 7c zh texts and the app name 厉娜 Fanchive / home-screen label Fanchive before release.
 - Yuhan, 2026-12-09: approved the 7e look; About source tags (粉丝团 / 百科) made smaller (`--fs-tag`, 11 px, scales with A+; checked in a new screenshot); no phone check wanted; OK'd merging `feat/ui-polish` into `dev` (`--no-ff`) and pushing `dev`.
-- Next action: her zh review of About and the 7c texts and the app name, then the `v0.1.0` release merge to `main` (needs her OK).
+- Yuhan, 2026-12-10: the zh wording (About, 7c screens) approved as is; app name = the project name, Fanchive (manifest `name` and `short_name`; the idol's name stays in the header and tab title); README en/zh rewritten with features, use guide, run-locally steps and tech stack (her request). Release prep (DESIGN 9.4): version 0.1.0 in `backend/pyproject.toml` (`uv.lock`, `web/openapi.json` regenerated) and `web/package.json`, `CHANGELOG.md`, ROADMAP Phase 1 ticked except mypy (open) and encoding detection (not needed for v0.1.0).
+- Next action: on Yuhan's OK, the release steps in CONTRIBUTING.md: `git switch main && git merge --no-ff dev -m "release: v0.1.0"`, `git tag -a v0.1.0 -m "v0.1.0"`, `git push origin main v0.1.0`, then merge `main` back into `dev` and push. `main` has only the empty root commit d96bf6b, which is also `dev`'s first commit, so the merge is an ordinary one.
 
 ## Project
 
