@@ -14,8 +14,8 @@ Goal: prove that 厉娜's Weibo mirror and Sina blog can be collected, with date
 - [x] Repo skeleton per [DESIGN.md §3](DESIGN.md#3-repository-layout): only the folders Phase 0 uses; the rest appear with their code
 - [x] `docker-compose.yml` with Postgres; `uv` project for `backend/`
 - [x] CI: ruff + pytest on every push, plus a guard that no `data/`, `.env` or cookie file is tracked
-- [ ] Spike scripts (throwaway, in `scripts/spike/`):
-  - [x] Baidu mirror: find the feed XHR, page through all ~273 items, record the **earliest date** and whether items carry the original Weibo id, full text of long posts, reposted content (273 items, **earliest 2018-12-07**, no Weibo id; long posts and reposts not checked; see SOURCES.md)
+- [x] Spike scripts (throwaway, in `scripts/spike/`):
+  - [x] Baidu mirror: find the feed XHR, page through all ~273 items, record the **earliest date** and whether items carry the original Weibo id, full text of long posts, reposted content (273 items, **earliest 2018-12-07**, no Weibo id; reposts: none in the feed; long posts: none over 149 code points, none cut, checked on the loaded data 2026-12-10; see SOURCES.md)
   - [x] Sina blog: list all ~51 posts, fetch one, record dates and encoding (51 posts, 2007-03 to 2010-03, UTF-8; see SOURCES.md)
   - [x] Ask the mangou.dev owner how far back the Baidu mirror goes, and what they found missing (2026-12-06: they replayed the page token with curl; date range not answered)
 - [x] Write findings into [SOURCES.md](SOURCES.md)
@@ -38,7 +38,7 @@ Order of work (proposed and OK'd by Yuhan 2026-12-06). One adapter end to end fi
 - [x] `models.py`, `Source` protocol, adapter registry, pack loader with validation
 - [x] Raw store, rate limiter, retries, checkpoints
 - [x] Adapters: `baidu_mirror`, `sina_blog`. Parser tests on fixtures (`sina_blog` done 2026-12-06; `baidu_mirror` done 2026-12-07)
-- [ ] Normalization: one `normalize()` for documents and queries, length-preserving (DESIGN §6), encoding detection (normalize done 2026-12-06; encoding: header and `<meta>` done, detection for pages that declare nothing not yet; not needed for v0.1.0: every page of both sources declares its encoding)
+- [x] Normalization: one `normalize()` for documents and queries, length-preserving (DESIGN §6), encoding from the header and `<meta>` (2026-12-06). Detection for pages that declare nothing moved to Phase 4 (2026-12-10): every page of both sources declares its encoding, so there is nothing to test it on yet
 - [x] DB schema + Alembic migrations; `fanchive load` (done 2026-12-06)
 - [x] Search: keywords AND/OR/NOT, regex (`~*`) with timeout, year/source filters, highlighted snippets (core and CLI, 2026-12-07)
 - [x] FastAPI endpoints per DESIGN §8, OpenAPI docs (2026-12-07; `/api/entities` deferred to alias expansion)
@@ -73,6 +73,7 @@ Each one needs a spike first. Fan sources bring the privacy defaults in DESIGN �
 - [ ] mangou.dev 飞雪档案馆 import (only with permission)
 - [ ] Tieba 厉娜吧, featured (精华) threads
 - [ ] Wayback CDX + `news_site` rules for 2006–2008 media
+- [ ] Encoding detection for pages that declare no charset (moved from Phase 1): build it when the first crawl run has such pages, likely old GBK news pages; measure first: count the run's pages with neither a header nor a `<meta>` charset
 - [ ] Privacy defaults for fan content: pseudonymous authors, snippets only
 - [ ] pg_bigm, if keyword search on the larger corpus gets slow (measure first)
 
