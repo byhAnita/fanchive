@@ -1,6 +1,7 @@
 // The home page's year strip (DESIGN 9.1 second round, 9.2 7b): one button per
 // year with posts, and one break for each run of years without any.
 import type { SourceOut } from "../api/client";
+import { EMPTY_QUERY, searchHref } from "../search/url";
 
 export type StripItem =
   | { kind: "year"; year: number; count: number }
@@ -44,8 +45,7 @@ export function buildStrip(counts: ReadonlyMap<number, number>): StripItem[] {
 
 /** The search URL for one year, oldest first (DESIGN 9.1: no API change). */
 export function yearHref(year: number): string {
-  const params = new URLSearchParams({ from: String(year), to: String(year), sort: "oldest" });
-  return `/search?${params.toString()}`;
+  return searchHref({ ...EMPTY_QUERY, from: year, to: year, sort: "oldest" });
 }
 
-export const FROM_START_HREF = "/search?sort=oldest";
+export const FROM_START_HREF = searchHref({ ...EMPTY_QUERY, sort: "oldest" });

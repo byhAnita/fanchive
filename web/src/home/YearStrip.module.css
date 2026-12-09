@@ -26,6 +26,13 @@
   background: var(--surface);
 }
 
+.year[aria-current] {
+  outline: 2px solid var(--idol-mark);
+  outline-offset: -2px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
 .count {
   font-size: var(--fs-small);
   color: var(--muted);

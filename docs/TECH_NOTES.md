@@ -328,7 +328,7 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **What it bought:** one source for every colour, present before any script runs; the boot script picks the scheme and the matching rule already exists. Source colours became CSS variables too (`var(--src-<platform>, var(--src-unknown))`), so an unknown platform falls back to grey in CSS rather than in component code. A test scans every CSS file for `var(--x)` and fails on any name nothing defines.
 
-**Cost:** `vite.config.ts` now imports from `src/theme/`, so those three files follow Node's module rules (`.ts` extensions, a JSON import attribute) for Vite's planned native config loader. Twice, right after an edit to one of them, a whole vitest run failed at setup with "failed to find the current suite"; not reproduced in later runs or by repeating the edit (**cause unknown**). The mutation runner reruns a mutant when it sees that message, so it cannot count as red.
+**Cost:** `vite.config.ts` now imports from `src/theme/`, so those three files follow Node's module rules (`.ts` extensions, a JSON import attribute) for Vite's planned native config loader. Twice, right after an edit to one of them, a whole vitest run failed at setup with "failed to find the current suite"; not reproduced in later runs or by repeating the edit (**cause unknown**). The mutation runner reruns a mutant when it sees that message, so it cannot count as red. *Update, 7c:* it is not tied to these files. Five more times in one afternoon, a whole run failed the same way right after several files were written (new modules, new test files), and kept failing on every rerun for about 30 to 60 seconds, then passed with nothing changed. Ruled out: the on-disk module cache (`node_modules/.vitest-cache`, moved aside: still failing), the pool (`--pool threads` failed once in the same window), and the code (the same tree passed a minute later). It did not come back on `touch`, on a content edit, on a new file nothing imports, or on a new module imported by tested code. Still **cause unknown**. The runner now waits 10 s between reruns, up to 12 times, and reports a mutant it could not decide instead of calling it red or survived. CI starts from a clean checkout and has not shown it.
 
 ## Display settings before the first paint, kept honest by a differential test (2026-12-09)
 
@@ -349,3 +349,43 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** a file that is rebuilt before every use cannot be stale, so it needs no check; `openapi.json` stays the one committed copy and its drift test (backend job) covers the chain. A renamed API field is a TypeScript error in the web app.
 
 **Cost:** a fresh clone shows red imports in the editor until the first `npm run gen` (any npm script does it). openapi-typescript 7.13 accepts only TypeScript 5.x while TypeScript 7 is current; typescript-eslint stops below 6.1, so the web app pins TypeScript 5.9.
+
+## Search state in the URL, read strictly, tested as a round trip (2026-12-09)
+
+**What:** `web/src/search/url.ts` maps the address bar to a typed `SearchQuery` and back. The URL uses the API's own parameter names, so the results page forwards the same query to `/api/search`. `parseSearch` returns the query plus a list of *problems*: a key it does not know, or a value it cannot read (`page=abc`, two `regex`). With any problem the page calls nothing and says which part it could not read, with a link to the search without it. The test writes a table of queries to URLs and reads each one back, which must give the same query and no problems.
+
+**Instead of:** the usual lenient reader that ignores what it does not recognise, or keeping the search in React state and pushing a URL now and then.
+
+**Why:** a fan shares a link to "everything from 2008" or to one search, and the link must mean the same on another phone, so all of the state lives in the URL (DESIGN 9). Leniency would undo §8.1: the API refuses `?al=厉娜` because ignoring it lists every document, and a web app that dropped the key before calling would bring the widening back one layer up. The round trip is the property that matters ("whatever the app writes, it reads back the same"), and it covers both directions with one table.
+
+**Cost:** a hand-edited link with a typo shows a notice instead of a best guess. Range checks (years, term length) stay in the API, so those come back as a 422 after one request, not before.
+
+## API errors classified once, from structured bodies (2026-12-09)
+
+**What:** the client keeps the status and the parsed JSON body on `ApiError`, and a request that never got an answer becomes `NetworkError`. One pure function, `describeError(error, online)` in `web/src/api/errors.ts`, turns any failure into one of seven kinds: a bad query with its fields, database down, timeout, not found, offline, unreachable, unknown. Each page renders the kind. The 503 kind comes from the body's `type`, a 422 is split by `loc[1]` into fields, and `navigator.onLine` separates offline from a server that does not answer. Whether a retry button appears is derived from the kind (`canRetry`): a timed-out search would be stopped again, so it gets none.
+
+**Instead of:** each page inspecting `response.status` and showing `error.message`, or matching on the English `detail` text.
+
+**Why:** the error table in DESIGN 9.2 7c is a contract between the API and the UI. Written once as a pure function, it is tested as a table without rendering anything, and both pages show the same thing for the same failure. Matching on `type` instead of text is the reason 7a added `type`: a reworded server message cannot change what the user sees. Mutants that dropped the `loc[0] === "query"` check or merged the two 503s went red.
+
+**Cost:** a new error kind needs a case in the function, a string pair in zh/en and a row in the table; the type union makes a missing case in `ErrorCard` a compile error.
+
+## One loading hook: results tagged by key, the old request aborted (2026-12-09)
+
+**What:** `useLoad(load, key)` in `web/src/api/useLoad.ts`. On a new `key` (the search's query string, a document id) or a retry, it aborts the previous `fetch` with an `AbortController`, and it stores each answer together with the key and attempt it belongs to. What it returns is "loading" unless the stored answer's key matches the current one.
+
+**Instead of:** the common `useEffect(() => { fetch(...).then(setData) }, [key])`.
+
+**Why:** that version has a race. Tap 2007, then 2008 quickly. If the 2007 answer arrives last, it overwrites 2008, and the page shows the 2008 strip over 2007's posts. Aborting the old request stops most of that, and tagging the answer covers the rest (an answer already on its way when the abort came): an answer for another key is never shown. It also means the page never flashes the old results under a new query. A mutant that showed any stored answer, whatever its key, went red.
+
+**Cost:** `load` must depend only on `key`, because the effect reruns on the key and not on the function. Nothing enforces this: the project has no `eslint-plugin-react-hooks`, which was proposed in 7b and not added.
+
+## Links from the data drawn only for `http:` and `https:` (2026-12-09)
+
+**What:** every `href` built from API data (`url`, `archive_url`) goes through `safeHref`, which parses the string and returns it only for those two schemes; anything else is drawn as no link.
+
+**Instead of:** `<a href={doc.url}>`. React escapes text, but it does not stop a `javascript:` URL in an `href`, which runs when tapped (React 19 only warns).
+
+**Why:** the API's strings come from crawled pages and are data (DATAFLOW §5). Our parsers write `https://` URLs today, but one bad page or adapter later should not become script on our origin. A test feeds `javascript:alert(1)` and checks that no such link exists.
+
+**Cost:** a post whose URL is not http(s) has no "open the original" button.

@@ -1,17 +1,14 @@
 // Routes (DESIGN 9.2 7b). The search URL uses the API's own parameter names, so
-// a shared link is the query. /search and /d/:id are filled in 7c.
+// a shared link is the query.
 import { Link, createBrowserRouter } from "react-router";
 import type { RouteObject } from "react-router";
 import { About } from "./about/About";
+import { DocumentPage } from "./document/DocumentPage";
 import { useT } from "./display/DisplayContext";
 import { Home } from "./home/Home";
 import { Layout } from "./layout/Layout";
 import { PACK } from "./pack";
-
-function Placeholder() {
-  const t = useT();
-  return <p style={{ padding: "1rem" }}>{t("placeholder.body")}</p>;
-}
+import { Results } from "./search/Results";
 
 function NotFound() {
   const t = useT();
@@ -28,8 +25,8 @@ export const ROUTES: RouteObject[] = [
     children: [
       { index: true, element: <Home /> },
       { path: "about", element: <About pack={PACK} /> },
-      { path: "search", element: <Placeholder /> },
-      { path: "d/:id", element: <Placeholder /> },
+      { path: "search", element: <Results /> },
+      { path: "d/:id", element: <DocumentPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },

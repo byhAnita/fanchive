@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { ApiError, NetworkError } from "./client";
+import { canRetry, describeError } from "./errors";
+
+const api = (status: number, body: unknown) => new ApiError(status, body, "x");
+
+describe("describeError", () => {
+  it("maps each 422 entry to its query field", () => {
+    const body = {
+      detail: [
+        { loc: ["query", "regex"], msg: "invalid regular expression: parentheses () not balanced", type: "bad_regex" },
+        { loc: ["query", "all", 0], msg: "term is empty", type: "value_error" },
+        { loc: ["body"], msg: "odd", type: "t" },
+        { loc: ["path", "doc_id"], msg: "p", type: "uuid_parsing" },
+      ],
+    };
+    expect(describeError(api(422, body), true)).toEqual({
+      kind: "bad_query",
+      fields: [
+        { field: "regex", type: "bad_regex", message: "invalid regular expression: parentheses () not balanced" },
+        { field: "all", type: "value_error", message: "term is empty" },
+        { field: "", type: "t", message: "odd" },
+        { field: "", type: "uuid_parsing", message: "p" },
+      ],
+    });
+  });
+
+  it("does not take a 422 without FastAPI's shape for a field error", () => {
+    expect(describeError(api(422, { detail: "x" }), true)).toEqual({ kind: "unknown", status: 422 });
+    expect(describeError(api(422, null), true)).toEqual({ kind: "unknown", status: 422 });
+    expect(describeError(api(422, { detail: [] }), true)).toEqual({ kind: "unknown", status: 422 });
+  });
+
+  it("tells the two 503s apart by type, never by detail text", () => {
+    expect(describeError(api(503, { detail: "?", type: "database_unavailable" }), true)).toEqual({ kind: "database" });
+    expect(describeError(api(503, { detail: "?", type: "search_timeout" }), true)).toEqual({ kind: "timeout" });
+    expect(describeError(api(503, { detail: "search_timeout" }), true)).toEqual({ kind: "unknown", status: 503 });
+    expect(describeError(api(503, null), true)).toEqual({ kind: "unknown", status: 503 });
+  });
+
+  it("is not found on 404, and on 422 where an id was asked for", () => {
+    expect(describeError(api(404, { detail: "Not Found" }), true)).toEqual({ kind: "not_found" });
+    expect(describeError(api(422, { detail: [{ loc: ["path", "doc_id"], msg: "m", type: "uuid_parsing" }] }), true, true)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("splits a failed request into offline and unreachable", () => {
+    expect(describeError(new NetworkError("x"), false)).toEqual({ kind: "offline" });
+    expect(describeError(new NetworkError("x"), true)).toEqual({ kind: "unreachable" });
+  });
+
+  it("keeps the status of anything else", () => {
+    expect(describeError(api(500, null), true)).toEqual({ kind: "unknown", status: 500 });
+    expect(describeError(new Error("bug"), true)).toEqual({ kind: "unknown", status: null });
+  });
+});
+
+describe("canRetry", () => {
+  it("offers a retry only where the same call can succeed", () => {
+    expect(canRetry({ kind: "database" })).toBe(true);
+    expect(canRetry({ kind: "unreachable" })).toBe(true);
+    expect(canRetry({ kind: "unknown", status: 500 })).toBe(true);
+    expect(canRetry({ kind: "timeout" })).toBe(false);
+    expect(canRetry({ kind: "not_found" })).toBe(false);
+    expect(canRetry({ kind: "bad_query", fields: [] })).toBe(false);
+    expect(canRetry({ kind: "offline" })).toBe(false);
+  });
+});

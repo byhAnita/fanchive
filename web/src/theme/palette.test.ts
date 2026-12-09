@@ -93,6 +93,7 @@ describe("scheme colours", () => {
             muted: c.muted,
             idolText: c.idolText,
             unknownSource: c.unknownSource,
+            danger: c.danger,
             ...c.sources,
           };
           for (const [name, color] of Object.entries(texts)) {

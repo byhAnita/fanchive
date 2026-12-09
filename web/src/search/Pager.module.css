@@ -1,0 +1,32 @@
+.pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 0;
+}
+
+.pager a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.pager a[rel="next"] {
+  justify-self: end;
+}
+
+.pager a[rel="prev"] {
+  justify-self: start;
+}
+
+.where {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}

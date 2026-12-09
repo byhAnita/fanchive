@@ -1,0 +1,195 @@
+// The results page, /search (DESIGN 9.2 7c details). The URL is the query.
+import { useCallback, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { fetchSearch, useSources } from "../api/client";
+import type { Loaded, SourceOut } from "../api/client";
+import { describeError } from "../api/errors";
+import type { FieldError } from "../api/errors";
+import { useLoad } from "../api/useLoad";
+import { useOnline } from "../api/useOnline";
+import { useLang, useT } from "../display/DisplayContext";
+import { YearStrip } from "../home/YearStrip";
+import { ErrorCard } from "../layout/ErrorCard";
+import { FieldMessage } from "./FieldMessage";
+import { FilterSheet } from "./FilterSheet";
+import { filterChoices, sourceName } from "./filters";
+import { Pager, pageCount } from "./Pager";
+import { ResultCard } from "./ResultCard";
+import { SearchBar } from "./SearchBar";
+import { parseSearch, plainYear, searchHref, searchParams, sheetActive, splitTerms } from "./url";
+import type { SearchQuery } from "./url";
+import styles from "./Results.module.css";
+
+export function Results() {
+  const location = useLocation();
+  const parsed = useMemo(() => parseSearch(new URLSearchParams(location.search)), [location.search]);
+  // outside the keyed view, so a new search does not load the sources again
+  const sources = useSources();
+  if (parsed.problems.length > 0) {
+    return <LinkProblems query={parsed.query} keys={parsed.problems} />;
+  }
+  return (
+    <SearchView
+      key={location.search}
+      query={parsed.query}
+      sourcesState={sources}
+      here={location.pathname + location.search}
+    />
+  );
+}
+
+function LinkProblems({ query, keys }: { query: SearchQuery; keys: string[] }) {
+  const t = useT();
+  return (
+    <section className={styles.page}>
+      <div className={styles.notice} role="alert">
+        <p className={styles.noticeTitle}>{t("url.problems.title")}</p>
+        <p>{t("url.problems.body", { keys: keys.join(", ") })}</p>
+        <Link to={searchHref(query)}>{t("url.problems.fix")}</Link>
+      </div>
+    </section>
+  );
+}
+
+/** Each source's documents in `year`, for the year view's count line. */
+function yearSources(sources: readonly SourceOut[], year: number) {
+  return sources
+    .map((s) => ({ key: s.source_key, n: s.years.find((y) => y.year === year)?.documents ?? 0 }))
+    .filter((s) => s.n > 0);
+}
+
+interface ViewProps {
+  query: SearchQuery;
+  sourcesState: Loaded<SourceOut[]>;
+  here: string;
+}
+
+function SearchView({ query, sourcesState, here }: ViewProps) {
+  const t = useT();
+  const lang = useLang();
+  const navigate = useNavigate();
+  const sources = sourcesState.status === "ok" ? sourcesState.data : null;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+
+  const apiParams = searchParams(query).toString();
+  const { state, retry } = useLoad(
+    (signal) => fetchSearch(new URLSearchParams(apiParams), signal),
+    apiParams,
+  );
+  const online = useOnline(retry);
+  const problem = state.status === "error" ? describeError(state.error, online) : null;
+  const fieldErrors: FieldError[] = problem?.kind === "bad_query" ? problem.fields : [];
+  const barErrors = fieldErrors.filter((e) => e.field === "all");
+  const sheetErrors = fieldErrors.filter((e) => e.field !== "all");
+
+  const go = (next: SearchQuery) => void navigate(searchHref(next));
+  const year = plainYear(query);
+
+  return (
+    <section className={styles.page}>
+      <h1 className="visually-hidden">{t("results.title")}</h1>
+      <SearchBar
+        initial={query.all.join(" ")}
+        onSearch={(text) => go({ ...query, all: splitTerms(text), page: 1 })}
+        onFilters={() => setSheetOpen(true)}
+        filtersOn={sheetActive(query)}
+        errors={barErrors}
+      />
+      {year !== null && <YearStrip sources={sourcesState} current={year} />}
+
+      {sheetErrors.length > 0 && (
+        <div className={styles.notice} role="alert">
+          <FieldMessage errors={sheetErrors} />
+          <button type="button" className={styles.edit} onClick={() => setSheetOpen(true)}>
+            {t("error.edit")}
+          </button>
+        </div>
+      )}
+      {problem && problem.kind !== "bad_query" && <ErrorCard problem={problem} onRetry={retry} />}
+
+      {state.status === "loading" && (
+        <ol className={styles.list} aria-busy="true" aria-label={t("results.loading")}>
+          {[0, 1, 2].map((i) => (
+            <li key={i} className={styles.skeleton}>
+              <span />
+              <span />
+              <span />
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {state.status === "ok" && (
+        <>
+          <div className={styles.bar}>
+            <p className={styles.count}>
+              {year !== null
+                ? t("results.yearCount", { year, n: state.data.total })
+                : t("results.count", { n: state.data.total })}
+              {year !== null &&
+                sources &&
+                yearSources(sources, year).map((s) => (
+                  <span key={s.key} className={styles.perSource}>
+                    {t("results.sourceCount", { name: sourceName(sources, s.key, lang), n: s.n })}
+                  </span>
+                ))}
+            </p>
+            <nav className={styles.sort} aria-label={t("results.sort")}>
+              {(["oldest", "newest"] as const).map((sort) => (
+                <Link
+                  key={sort}
+                  to={searchHref({ ...query, sort, page: 1 })}
+                  aria-current={query.sort === sort ? "true" : undefined}
+                >
+                  {t(sort === "newest" ? "results.sort.newest" : "results.sort.oldest")}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          {state.data.total === 0 && (
+            <div className={styles.notice}>
+              <p className={styles.noticeTitle}>{t("results.empty.title")}</p>
+              <p>{t("results.empty.body")}</p>
+            </div>
+          )}
+          {state.data.total > 0 && state.data.results.length === 0 && (
+            <div className={styles.notice}>
+              <p>{t("results.pastEnd")}</p>
+              <Link
+                to={searchHref({
+                  ...query,
+                  page: pageCount(state.data.total, state.data.page_size),
+                })}
+              >
+                {t("results.lastPage")}
+              </Link>
+            </div>
+          )}
+          <ol className={styles.list}>
+            {state.data.results.map((result) => (
+              <li key={result.id}>
+                <ResultCard result={result} sources={sources} from={here} />
+              </li>
+            ))}
+          </ol>
+          <Pager query={query} total={state.data.total} pageSize={state.data.page_size} />
+        </>
+      )}
+
+      {sheetOpen && (
+        <FilterSheet
+          query={query}
+          choices={filterChoices(sources ?? [])}
+          sources={sources}
+          errors={sheetErrors}
+          onApply={(next) => {
+            setSheetOpen(false);
+            go(next);
+          }}
+          onClose={closeSheet}
+        />
+      )}
+    </section>
+  );
+}

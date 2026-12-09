@@ -1,0 +1,116 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.perSource {
+  white-space: nowrap;
+}
+
+.sort {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sort a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  color: var(--ink);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+
+.sort a + a {
+  border-left: 1px solid var(--line);
+}
+
+.sort a[aria-current] {
+  background: var(--idol);
+  color: var(--on-idol);
+  font-weight: 600;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.skeleton span {
+  height: 0.75rem;
+  border-radius: 6px;
+  background: var(--line);
+}
+
+.skeleton span:first-child {
+  width: 40%;
+}
+
+.skeleton span:last-child {
+  width: 85%;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.notice p {
+  margin: 0;
+}
+
+.noticeTitle {
+  font-weight: 600;
+}
+
+.edit {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--idol-text);
+  font: inherit;
+}

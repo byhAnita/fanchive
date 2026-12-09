@@ -46,6 +46,9 @@ export const PLATFORM_COLORS: Record<string, string> = {
 };
 
 /** A platform missing from the table shows grey, never another platform's colour. */
+/** Error messages: a red fitted like every text colour, the same for every pack. */
+export const ERROR_COLOR = "#C62828";
+
 export const UNKNOWN_PLATFORM = "#808080";
 
 const PLATFORM_NAME = /^[a-z0-9_]+$/;
@@ -106,6 +109,8 @@ export interface SchemeColors {
   /** Text-legible colour per known platform. */
   sources: Record<string, string>;
   unknownSource: string;
+  /** Error text. */
+  danger: string;
 }
 
 /**
@@ -176,6 +181,7 @@ export function schemeColors(
     flake,
     sources,
     unknownSource: text(UNKNOWN_PLATFORM),
+    danger: text(ERROR_COLOR),
   };
 }
 
@@ -201,6 +207,7 @@ export function schemeVariables(
     "--on-cover": c.onCover,
     "--flake": c.flake,
     "--src-unknown": c.unknownSource,
+    "--danger": c.danger,
   };
   for (const [platform, color] of Object.entries(c.sources)) {
     if (!PLATFORM_NAME.test(platform) || platform === "unknown") {
