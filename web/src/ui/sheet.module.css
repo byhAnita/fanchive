@@ -1,0 +1,40 @@
+/* The bottom sheet (the filter sheet; DESIGN 9.3 keeps it for a long form). */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 40%);
+  backdrop-filter: blur(2px);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 32rem;
+  padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 -4px 24px rgb(0 0 0 / 18%);
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.group {
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  margin-bottom: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}

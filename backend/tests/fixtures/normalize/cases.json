@@ -1,0 +1,22 @@
+{
+  "_about": "Hand-written from DESIGN section 6, not from running the code. Escapes mark characters that look like others: U+3000 ideographic space, U+F9D1 a compatibility ideograph identical to the unified one, U+FB01 the fi ligature, U+0130 capital I with dot.",
+  "normalize": [
+    {"id": "t2s per character", "text": "後來的髮型", "norm": "后来的发型"},
+    {"id": "t2s ignores phrases", "text": "乾隆", "norm": "干隆"},
+    {"id": "simplified unchanged", "text": "厉娜的新歌", "norm": "厉娜的新歌"},
+    {"id": "compatibility ideograph", "text": "\uf9d1月", "norm": "六月"},
+    {"id": "full width and case", "text": "ＬＩ\u3000ＮＡ２０２６！", "norm": "li na2026!"},
+    {"id": "case fold", "text": "Hello WORLD Σ", "norm": "hello world σ"},
+    {"id": "whitespace not collapsed", "text": "a\n\n b\tc", "norm": "a   b c"},
+    {"id": "one-to-many mappings skipped", "text": "\ufb01ß\u0130", "norm": "\ufb01ß\u0130"},
+    {"id": "emoji code", "text": "早安[太阳]", "norm": "早安    "},
+    {"id": "latin emoji code", "text": "倒计时18天[haha]北京见", "norm": "倒计时18天      北京见"},
+    {"id": "link placeholder", "text": "Q音：[网页链接1]", "norm": "q音:       "},
+    {"id": "emoji code matched after folding", "text": "[OK]了", "norm": "    了"},
+    {"id": "digits only kept", "text": "[18] [2007]", "norm": "[18] [2007]"},
+    {"id": "longer than 8 kept", "text": "[一二三四五六七八九]", "norm": "[一二三四五六七八九]"}
+  ],
+  "simplify": [
+    {"id": "t2s only", "text": "\\D後來ＡB[哈哈]", "norm": "\\D后来ＡB[哈哈]"}
+  ]
+}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="light" data-text="standard">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Fanchive</title>
+    <!--
+      Boot script: applies the display settings before the first paint, so a dark
+      or large-text choice never flashes the defaults. Same rules as
+      src/display/settings.ts; src/display/display.test.ts runs this exact text
+      against that module. Keep it plain ES5: it runs before any bundle.
+    -->
+    <script data-boot>
+      (function () {
+        var d = { theme: "system", text: "standard", lang: "zh" };
+        try {
+          var s = JSON.parse(window.localStorage.getItem("fanchive:display") || "null");
+          if (s && typeof s === "object") {
+            if (s.theme === "system" || s.theme === "light" || s.theme === "dark") d.theme = s.theme;
+            if (s.text === "standard" || s.text === "large") d.text = s.text;
+            if (s.lang === "en") d.lang = "en";
+          }
+        } catch (e) {}
+        var dark =
+          d.theme === "dark" ||
+          (d.theme === "system" &&
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var root = document.documentElement;
+        root.setAttribute("data-scheme", dark ? "dark" : "light");
+        root.setAttribute("data-text", d.text);
+        root.setAttribute("lang", d.lang === "en" ? "en" : "zh-CN");
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

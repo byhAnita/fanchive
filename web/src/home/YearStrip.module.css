@@ -1,0 +1,75 @@
+.strip {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0;
+  padding: 0.5rem 0 0.75rem;
+  list-style: none;
+  scroll-snap-type: x proximity;
+}
+
+.year {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  min-height: 7rem;
+  padding: 0.25rem 0;
+  border-radius: var(--r-control);
+  color: var(--ink);
+  text-decoration: none;
+  scroll-snap-align: start;
+}
+
+.year:hover,
+.year:focus-visible {
+  background: var(--surface);
+}
+
+.year[aria-current] {
+  outline: 1px solid var(--idol-mark);
+  outline-offset: -1px;
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.count {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.track {
+  display: flex;
+  align-items: flex-end;
+  width: 20px;
+  height: 4rem;
+  margin: 0.25rem 0;
+}
+
+.bar {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--idol-mark);
+}
+
+.label {
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.gap {
+  display: flex;
+  align-items: center;
+  flex: none;
+  max-width: 5.5rem;
+  padding: 0 0.5rem;
+  border-left: 1px dashed var(--line);
+  border-right: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+
+.note {
+  color: var(--muted);
+}

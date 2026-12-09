@@ -1,0 +1,33 @@
+# Local data: never commit
+data/
+*.dump
+*.sql.gz
+
+# Secrets
+.env
+.env.*
+!.env.example
+cookies*.txt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+web/dist/
+# rebuilt from web/openapi.json by npm run gen (DESIGN 9.2 7b)
+web/src/generated/api.ts
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store

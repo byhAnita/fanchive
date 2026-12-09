@@ -1,0 +1,200 @@
+/*
+  The control family (DESIGN 9.3), after Yuhan's rv-simulator: every control
+  shares the tint ground, the accent line and one radius scale. Applied as
+  classes to the element that carries the meaning (<button>, <a>, router
+  <Link>, a label around a radio or checkbox), so none of them loses its role.
+*/
+
+.glyph {
+  display: inline-block;
+  flex: none;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* Square button in the header: 36 px drawn, 44 px to the finger. */
+.iconButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-accent);
+  border-radius: var(--r-control);
+  background: var(--tint);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.iconButton::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+/* Pill buttons: one primary per screen, any number of secondary. */
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-4);
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary {
+  border: 0;
+  background: linear-gradient(135deg, var(--cover-from), var(--cover-to));
+  color: var(--on-cover);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.secondary {
+  border: 1px solid var(--line-accent);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Information chip: glyph and label. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px 10px;
+  border: 1px solid var(--line-accent);
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+/* A chip that is a checkbox: the input is hidden, the pill shows its state. */
+.toggleChip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.toggleChip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toggleChip:has(input:checked) {
+  border-color: var(--idol-mark);
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.toggleChip:has(input:focus-visible) {
+  outline: 2px solid var(--idol-text);
+  outline-offset: 2px;
+}
+
+/* A pill pair (or more): links with aria-current, or labels around radios. */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.segment::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segment[aria-current],
+.segment:has(input:checked) {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--idol-mark);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.segment:has(input:focus-visible) {
+  outline: 2px solid var(--idol-text);
+  outline-offset: 1px;
+}
+
+/* Text fields and selects. */
+.field {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, var(--fs-body));
+}
+
+.field[aria-invalid] {
+  border: 2px solid var(--danger);
+}
+
+/* The shared card: notices, error cards, skeletons. */
+.card {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.iconButton:focus-visible,
+.primary:focus-visible,
+.secondary:focus-visible,
+.segment:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--idol-text);
+  outline-offset: 2px;
+}

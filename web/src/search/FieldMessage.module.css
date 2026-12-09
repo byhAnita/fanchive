@@ -1,0 +1,13 @@
+.message p {
+  margin: 0.35rem 0 0;
+  color: var(--danger);
+  font-size: var(--fs-small);
+}
+
+.raw {
+  display: block;
+  color: var(--muted);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}

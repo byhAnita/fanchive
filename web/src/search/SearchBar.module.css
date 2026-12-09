@@ -1,0 +1,95 @@
+.form {
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* One pill: glyph, field, clear, search. The border marks focus for the field. */
+.pill {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 4px 0 14px;
+  border: 1px solid var(--line-accent);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 10%);
+}
+
+.pill:focus-within {
+  border-color: var(--idol-mark);
+  box-shadow: 0 0 0 2px var(--idol-mark);
+}
+
+.pill[data-invalid] {
+  border: 2px solid var(--danger);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+}
+
+.field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--sp-1);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, var(--fs-body));
+  outline: none;
+}
+
+.field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  flex: none;
+  width: 36px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.submit {
+  position: relative;
+  flex: none;
+  min-height: 40px;
+}
+
+.submit::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.filters {
+  position: relative;
+  flex: none;
+  min-height: 48px;
+  padding: 0 var(--sp-3);
+}
+
+.dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idol-mark);
+}

@@ -1,0 +1,741 @@
+# Fanchive: Design
+
+Status: draft v0.2 (2026-12-06). This is the working design; update it when a decision changes.
+
+**Demo scope (decided 2026-12-06).** The first demo uses two sources only, both 厉娜's own accounts (`role=idol`): her Weibo posts as mirrored on her Baidu homepage (~273 items), and her Sina blog (~51 posts). That makes about 320 documents. Tieba, Wayback, mangou.dev and a direct Weibo adapter come after the fact-check agent (ROADMAP Phase 4). Counts come from a single probe on 2026-12-06; see [SOURCES.md](SOURCES.md).
+
+**Coverage of the demo (decided 2026-12-06, after the spikes).** The mirror holds only 2018-12 to 2026, the blog 2007-03 to 2010-03, so the demo has a gap from 2010 to 2018. Yuhan decided to keep the demo as is and take both accounts whole, recent posts included, and to make the direct `weibo_user` adapter the first source after the demo (ROADMAP Phase 4). The demo proves the pipeline and the search; the early-years coverage comes from the later sources.
+
+## 1. Goals and non-goals
+
+**Goals**
+
+- Search an idol's early public text content across a *small, curated* set of sources.
+- Users are fans who want to know the idol's life and experience, especially the early years, and often in time order (Yuhan, 2026-12-08). Browsing by year is as important as searching.
+- Search modes: keywords (AND / OR), regex, year range, platform, source, credibility tier.
+- zh / en PWA that works well on a phone.
+- Anyone can add a new idol by writing a **source pack** (YAML), not code.
+- Leave clean extension points for new platforms (Reddit, Bilibili…) and media (images, video).
+- Later: hybrid semantic search and a bring-your-own-key (BYOK) fact-check agent with verified citations.
+
+**Non-goals (for now)**
+
+- Crawling everything on a platform. We crawl named accounts, bars and sites only.
+- Recent content from sources other than the idol's own accounts. The project is about the early years (2005–2015). The demo is the exception: it takes her own two accounts whole, 2007–2026 (see Demo scope above).
+- Real-time crawling. Crawling is manual and runs locally.
+- Hosting media files. We store media *references* only.
+
+## 2. Architecture
+
+```
+packs/<idol>.yaml
+   ↓
+fanchive crawl   (source adapters)
+   ↓
+data/raw/<platform>/...        raw responses, never edited
+   ↓
+fanchive parse   (raw → Document)
+   ↓
+fanchive normalize + load  →  Postgres
+   ↓
+fanchive snapshot export / import   (local DB → server DB)
+   ↓
+FastAPI  /api/...   (read-only, rate-limited, cached)
+   ↓
+PWA (React + Vite, zh/en)   →   BYOK agent calls (later)
+```
+
+Stage-by-stage diagrams, the search and agent request flows, and trust boundaries: [DATAFLOW.md](DATAFLOW.md).
+
+Key principles:
+
+1. **Raw first.** Save every response to `data/raw/` before parsing. Parsers will break when sites change; with raw files we re-parse instead of re-crawling.
+2. **Idempotent and incremental.** Every document has a stable key `(platform, external_id)` and a content hash. Re-running a crawl updates rows instead of duplicating them. Crawls save checkpoints so they can resume.
+3. **One database.** Postgres for everything (text, metadata, later vectors with pgvector). No separate search engine or vector DB unless measurements show we need one.
+4. **Local crawl, remote serve.** Crawling happens on a developer machine with that person's own login. The server only receives a snapshot and serves read-only search.
+
+## 3. Repository layout
+
+Code, docs, configuration and data are kept strictly apart. **Data never goes into git.**
+
+```
+fanchive/
+├── README.md                 project intro (en), links to README.zh-CN.md
+├── README.zh-CN.md           project intro (zh)
+├── CONTRIBUTING.md           branches, commits, PRs
+├── CLAUDE.md                 context for Claude Code
+├── LICENSE                   MIT
+├── .gitignore
+├── .env.example              copy to .env; never commit .env
+├── docker-compose.yml        db + api (+ web) for local dev
+├── docker-compose.prod.yml   server deployment
+├── Makefile                  short aliases: make dev, make test, make lint
+│
+├── docs/                     all long-form docs live here
+│   ├── DESIGN.md             this file
+│   ├── DATAFLOW.md           data-flow diagrams, trust boundaries
+│   ├── ROADMAP.md            phases and milestones
+│   ├── ETHICS.md             crawling and publishing rules
+│   ├── SOURCES.md            per-platform notes (endpoints, limits, quirks)
+│   ├── PACKS.md              how to write a source pack
+│   ├── API.md                endpoint reference (generated from OpenAPI later)
+│   └── adr/                  architecture decision records
+│       └── 0001-postgres-only.md
+│
+├── packs/                    source packs, one per idol (config, no data)
+│   ├── _template.yaml
+│   └── lina.yaml
+│
+├── backend/                  Python: crawler, pipeline, API, agent
+│   ├── pyproject.toml        managed with uv
+│   ├── alembic.ini
+│   ├── Dockerfile
+│   ├── src/fanchive/
+│   │   ├── __init__.py
+│   │   ├── cli.py            `fanchive crawl | parse | load | snapshot | serve`
+│   │   ├── config.py         settings from env (pydantic-settings)
+│   │   ├── models.py         Document, Source, MediaRef (pydantic)
+│   │   ├── packs.py          load + validate source packs
+│   │   ├── sources/          one module per platform (adapters)
+│   │   │   ├── base.py       Source protocol, RawItem, registry
+│   │   │   ├── baidu_mirror.py  Weibo posts mirrored on a Baidu homepage
+│   │   │   ├── weibo.py
+│   │   │   ├── tieba.py
+│   │   │   ├── sina_blog.py
+│   │   │   ├── news.py       generic article extractor + per-site rules
+│   │   │   ├── wayback.py    Internet Archive CDX + snapshot fetch
+│   │   │   ├── mangou.py     import from the mangou.dev archive (with permission)
+│   │   │   └── reddit.py     stub, for later
+│   │   ├── fetch/            HTTP client, rate limiter, retries, raw store
+│   │   ├── normalize/        OpenCC, width, emoji codes, dates, aliases
+│   │   ├── db/               SQLAlchemy models, session, migrations/
+│   │   ├── search/           query parser, keyword, regex, ranking
+│   │   ├── api/              FastAPI app, routers, schemas, rate limit
+│   │   └── agent/            retrieval, verify, citation checker (later)
+│   └── tests/
+│       ├── fixtures/         saved raw responses for parser tests
+│       ├── unit/
+│       └── integration/      needs a test Postgres (docker)
+│
+├── web/                      PWA frontend
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── Dockerfile
+│   ├── public/               manifest, icons
+│   └── src/
+│       ├── i18n/             zh.json, en.json
+│       ├── api/              typed client for /api
+│       ├── pages/            Search, Document, About, Agent (later)
+│       └── components/
+│
+├── scripts/                  one-off ops scripts (deploy, backup)
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml            lint + test + build on every PR
+│   │   └── release.yml       build + push images on tags from main
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── ISSUE_TEMPLATE/
+│
+└── data/                     git-ignored, local only
+    ├── raw/                  raw responses by platform/pack key/run (5.5)
+    ├── snapshots/            exported DB snapshots
+    └── cookies/              login cookies, never shared
+```
+
+Rules:
+
+- `docs/` holds long-form docs. Short README files inside folders are fine but should link to `docs/`.
+- `packs/` holds configuration only. A pack never contains crawled content.
+- `backend/tests/fixtures/` may contain **small, trimmed** raw samples for tests. Strip ordinary users' names from them.
+- `data/` and `.env` are git-ignored. CI checks that nothing under `data/` is tracked.
+
+## 4. Data model
+
+### 4.1 Document
+
+One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply, a blog post, an article.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | internal |
+| `platform` | text | `weibo`, `tieba`, `sina_blog`, `news`, `wayback`, `reddit`… |
+| `source_key` | text | e.g. `weibo:<uid>`, `tieba:厉娜`, `news:ent.sina.com.cn` |
+| `external_id` | text | the id the crawled site gives the item; unique with `source_key` (4.3) |
+| `url` | text | original URL |
+| `archive_url` | text? | Wayback snapshot, if any |
+| `via` | text? | mirror the content was collected through, e.g. `baidu_mirror`; null when fetched from the platform itself |
+| `origin_id` | text? | the original platform's id when a mirror exposes it (e.g. Weibo `mid`), so a later direct crawl can deduplicate |
+| `parent_id` | uuid? | reply → thread, repost → original (column added when first needed, 4.3) |
+| `thread_id` | uuid? | top of the thread (likewise) |
+| `author_name` | text? | shown only for public roles (see 5.3) |
+| `author_hash` | text? | salted hash for ordinary users |
+| `role` | enum | `idol`, `official`, `fanclub`, `media`, `fan`, `unknown` (from source) |
+| `is_featured` | bool | Tieba 精华, curated archive pick |
+| `curated_by` | text? | e.g. `mangou` |
+| `engagement` | jsonb | likes, replies, reposts at fetch time |
+| `title` | text? | |
+| `title_norm` | text? | `normalize(title)`, null when `title` is; used for search (§7, migration 0002) |
+| `text` | text | cleaned original text |
+| `text_norm` | text | simplified Chinese, half-width, lower-case; used for search |
+| `lang` | text | `zh`, `en`… |
+| `published_at` | timestamptz | stored in UTC |
+| `date_precision` | enum | `exact`, `day`, `month`, `year`, `unknown` |
+| `about_period` | daterange? | the period the text is *about* (later; for retrospectives; column added then) |
+| `entities` | text[] | canonical idol ids mentioned, e.g. `{lina, xufei}` |
+| `media` | jsonb | list of `MediaRef`; reserved for images/video |
+| `raw_path` | text | pointer into `data/raw/` |
+| `content_hash` | text | sha256 of `text_norm` |
+| `fetched_at` | timestamptz | |
+| `parser_version` | text | so we know what to re-parse |
+
+`MediaRef`: `{ "type": "image"|"video"|"audio"|"emoticon", "url": "...", "archive_url": null, "local_path": null, "caption": null }`. `emoticon` (added 2026-12-09, §9.2 7a): a platform's inline smiley picture, kept so the post can be shown as written, but never counted as a photo.
+
+The pydantic `Document` in `models.py` is what `parse()` returns, so it holds only what a parser can know (decided 2026-12-06, Phase 1 step 1):
+
+- No `id`, `parent_id` or `thread_id`: the database assigns them at load time. Links between documents arrive with the first threaded source (Tieba, Phase 4); until then no demo document has a parent.
+- No `about_period` yet (later, see above).
+- `text_norm` and `content_hash` are derived from `text` by the one `normalize()` (step 2), never set by an adapter.
+- `published_at` and `fetched_at` must be timezone-aware; the model converts them to UTC and rejects naive times.
+- `text` may be empty: a post that is only images (the blog's 《忘》) keeps its title and its `media`.
+
+### 4.2 Other tables
+
+Decided 2026-12-06 (Phase 1 step 4).
+
+- `sources`: one row per source that has been loaded. Primary key `source_key` (e.g. `sina_blog:1282376182`); `pack`, `key` (unique together), `type`, `platform`, `role`, `name` (jsonb, `{zh, en}`). Only an adapter knows a source's `platform` and `source_key`, so a pack entry whose type has no adapter yet (Tieba, Wayback) has no row. `documents.source_key` references it. Known limit: one `source_key` belongs to one pack entry, so two packs cannot share a source yet.
+- `crawl_runs`: one row per run folder that `load` read. Primary key (`source_key`, `run_id`); `raw_dir` (relative to `data/raw/`), `started_at`, `finished_at`, `crawl_counts` (from `finished.json`), `loaded_at`, `load_counts` (inserted, updated, unchanged, out of range). `crawl` itself stays file-only and works without Postgres: the run folder's manifest is the crawl record and the checkpoint (5.5); this table records which run is in the database. It stays on the developer machine (not in snapshots, DATAFLOW §5).
+- `aliases`: primary key (`pack`, `entity_id`, `lang`, `alias`). `load` replaces a pack's rows with the pack's current `entities`.
+
+### 4.3 Schema rules and `fanchive load`
+
+- **Migrations.** Alembic, files in `backend/src/fanchive/db/migrations/`, written by hand and reviewed as SQL (`alembic upgrade head --sql`) before the first apply. The SQLAlchemy models in `db/tables.py` must match the migrations; an integration test compares them on a migrated database.
+- **Unique key `(source_key, external_id)`**, not `(platform, external_id)`: the mirror's ids are Baidu `feed_id`s and a later direct crawl's are Weibo `mid`s, both under `platform=weibo`. Two id systems in one unique key could collide and the upsert would overwrite a different post without an error. A post seen through two sources is two rows, linked later through `origin_id`.
+- **Closed value sets** (`role`, `date_precision`) are `text` with a named `CHECK` constraint, not Postgres `ENUM` types: a check is replaced in one migration, while an enum value cannot be removed or renamed easily.
+- **Columns only when used.** `parent_id`, `thread_id` and `about_period` (4.1) arrive with the migration of the step that first fills them (threads or reposts), so no column sits empty and unexplained.
+- **Ids.** `documents.id` is a uuid made by Postgres (`gen_random_uuid()`, built in since 13).
+- **`CHECK (char_length(text_norm) = char_length(text))`**: the length rule of §6, enforced on every stored row (Postgres counts code points, like Python).
+- **The same rule for titles** (migration 0002): `(title IS NULL) = (title_norm IS NULL) AND (title IS NULL OR char_length(title_norm) = char_length(title))`. The first half matters: a CHECK passes when its expression is NULL, so `char_length(title_norm) = char_length(title)` alone would accept a title with no `title_norm`.
+- **0002 fills `title_norm` for rows already stored**, in Python with `normalize()`, before it adds the CHECK. That makes this one migration depend on today's `normalize()`, which 0001 avoids for its value lists; it is acceptable here because `title_norm` is derived (§6) and every `load` writes it again from the current code. On a fresh database there is nothing to fill, so `alembic upgrade head --sql` prints no fill step.
+- **Indexes now:** the unique key, and B-tree on `published_at`, `platform`, `role` (§7; `source_key` is the unique key's first column).
+- **`fanchive load --pack PATH --source KEY [--run RUN_ID] [--data-dir DIR]`** reads the newest finished run of that source (or the one named; an unfinished run is refused), parses every saved 200 response with the adapter's `parse()`, and writes in **one transaction**: the source's `sources` row, the pack's `aliases`, the documents, the `crawl_runs` row. A failure leaves the database as it was. The source must be enabled and have an adapter, as for `crawl`. A newer unfinished run is passed over with a log line, so a crawl in progress never blocks a load of the last good one.
+- **Before the transaction.** Every response is parsed first; a `ParseError`, a document whose `source_key` is not the source's, or two documents with the same `external_id` in one run stop the load before the database is touched. (Postgres refuses one `INSERT ... ON CONFLICT DO UPDATE` that touches a row twice, and a run should never hold one post twice.)
+- **Connection.** `DATABASE_URL` from the environment (`.env.example`), with a 10 s connect timeout. Use `127.0.0.1`, not `localhost`: on Windows with Docker Desktop, `localhost` tries IPv6 `::1` first and that attempt hangs with no error (measured 2026-12-06: 5.03 s to fall back with a 5 s timeout, forever without one; 0.03 s via `127.0.0.1`).
+- **Tests against Postgres** (`tests/integration/`) run only when `TEST_DATABASE_URL` is set, and refuse a database whose name does not end in `_test`: they drop and rebuild the schema through the migrations. CI sets `REQUIRE_TEST_DATABASE=1`, which turns that skip into a failure: a CI run whose database URL went missing goes red instead of passing with the database tests skipped.
+- **Range.** A document whose `published_at` date (Asia/Shanghai) is outside the pack's `range` is not loaded; it is counted as out of range.
+- **Upsert.** `text_norm = normalize(text)`, `content_hash = sha256(text_norm)`. `INSERT ... ON CONFLICT (source_key, external_id) DO UPDATE ... WHERE` the stored row differs from the new one in any column except `fetched_at` and `raw_path`. So a reload of the same run writes nothing, and a row that is written changes as a whole. The comparison covers more than `content_hash`: a new title, new media, new engagement counts or a new `parser_version` is a change too. An unchanged row keeps the `raw_path` and `fetched_at` of the run that first had this content. Counts come from `RETURNING (xmax = 0)`: true for an inserted row, false for an updated one; rows the `WHERE` skipped return nothing.
+- **Nothing is deleted.** A post missing from a newer run (deleted on the site) stays in the database.
+
+## 5. Sources and credibility
+
+### 5.1 Source adapter interface
+
+```python
+class Source(Protocol):
+    type: ClassVar[str]                        # name used in packs, e.g. "baidu_mirror"
+    platform: ClassVar[str]                    # stored on documents, e.g. "weibo"
+    parser_version: ClassVar[str]              # bump when parse() output changes
+    config_model: ClassVar[type[SourceConfig]] # validates this type's pack entry
+
+    def __init__(self, cfg: SourceConfig) -> None: ...
+
+    @property
+    def source_key(self) -> str: ...           # e.g. "sina_blog:1282376182"
+
+    def iter_raw(self, ctx: CrawlContext) -> Iterator[RawItem]:
+        """Fetch and yield raw responses, every request through ctx.get(), which
+        rate-limits, retries, saves to data/raw/ and replays on resume (5.5)."""
+
+    def parse(self, raw: RawItem) -> list[Document]:
+        """Pure function: raw → documents. No network. Unit-tested on fixtures."""
+```
+
+The crawl context goes to `iter_raw()`, not to the constructor (changed 2026-12-06), so `fanchive parse` can build an adapter from the pack alone and re-parse `data/raw/` with no network. A `RawItem` carries the URL, a `kind` the adapter set when fetching (e.g. `list`, `post`), the body bytes, the `Content-Type` header, `fetched_at` and `raw_path`. Pages that only lead to other pages (a list page) give no documents; the adapter reads them with its own pure helper (e.g. `sina_blog.parse_list()`). Where a list response carries the posts themselves (the Baidu mirror, 5.4), `parse()` of it gives them.
+
+Adapters register themselves under a `type` name used in packs (`baidu_mirror`, `weibo_user`, `tieba_bar`, `sina_blog`, `news_site`, `wayback`, `mangou_import`, `reddit_sub`). A new platform is a new module plus fixtures and tests; nothing else changes.
+
+### 5.5 Fetching and crawl runs (`fetch/`, `fanchive crawl`)
+
+Decided 2026-12-06 (Phase 1 step 3).
+
+- **One request path.** Adapters never open their own HTTP client. They call `ctx.get(url, kind=..., name=...)`, which returns a `RawItem`. Behind it: rate limiter, retries, raw store, resume.
+- **Rate limit.** At least `CRAWL_MIN_DELAY_SECONDS` between the starts of two requests, retries included. The floor is 3 s in code: a higher setting slows the crawl, a lower one is refused (ETHICS: never raise crawl rates). One crawl runs one source, one request at a time.
+- **Retries.** Retried with waits of 10, 30 and 90 s (4 attempts): connection errors and timeouts, HTTP 429, 500, 502, 503, 504. A `Retry-After` in seconds replaces the wait when it is longer; one above 300 s stops the crawl. 404 and 410 raise `NotFound`, are recorded, and are not retried: the adapter decides whether that item can be skipped (a deleted post) or not (a list page). Any other non-2xx status (401, 403, ...) stops the crawl at once: it may be a block. No jitter: one client, one request at a time, so there is no crowd of retries to spread out.
+- **Identity.** User agent `fanchive/<version> (+https://github.com/byhAnita/fanchive)`, redirects followed (the blog sends `http://` to `https://`), timeout 30 s. An adapter may add headers to one request (`ctx.get(..., headers=)`; the Baidu mirror sends `Referer` and `Cookie`), but never `User-Agent`: the fetcher refuses it.
+- **No cookie jar** (step 5b). The client stores no cookie from a response. A cookie a source needs is sent by its adapter, from the run's saved responses: on resume those come from disk, where no `Set-Cookie` was applied, so a jar would make a fresh run and a resumed one send different requests.
+- **Raw store layout.** `data/raw/<platform>/<pack key>/<run id>/`, run id = UTC start time `YYYYMMDDTHHMMSSZ`. The pack key, not `source_key`, names the folder, because `source_key` contains `:`, which Windows forbids in file names. In each run folder: one file per response, named by the adapter (`list_1.html`, `post_<id>.html`; letters, digits, `.`, `_`, `-` only), and `manifest.jsonl`, one line per request: `url`, `final_url`, `kind`, `file`, `status`, `content_type`, `fetched_at`, `sha256`. The body is written first (to a temporary name, then renamed), the manifest line after it, so a line never points at a missing or partial file. A 404 gets a line with `file: null`. `finished.json` (end time, counts) marks a run complete. `raw_path` on a `RawItem` is relative to `data/raw/`, with `/` separators.
+- **Checkpoint = the run's manifest.** On resume, `ctx.get()` serves any URL the manifest already holds from disk, and fetches only the rest. The adapter re-runs its loop from the start, re-reading list pages (or cursors, for the Baidu mirror) from disk, so it needs no checkpoint code of its own. A run is one consistent snapshot: on resume, list pages are not fetched again. `fanchive crawl` resumes the newest unfinished run of that source; `--new-run` starts a fresh one. When `crawl_runs` exists (step 4) it records the run folder.
+- **`since` / `until`** are left out of `iter_raw()` until a source needs incremental crawls (`weibo_user`, Phase 4). Both demo accounts are crawled whole (blog: 53 requests; mirror: 28), and the pack's `range` applies at load time.
+- **Packs.** `packs.py` reads YAML with `yaml.safe_load` (plain data only; never `yaml.load`, which can build arbitrary Python objects) and validates with pydantic. A source whose `type` has an adapter is validated by that adapter's config model (`extra="forbid"`: a misspelled key is an error). A source whose `type` has no adapter yet (e.g. `tieba_bar`) is checked for the common fields only, and `crawl` refuses it. Source keys must be unique within a pack.
+- **Command.** `fanchive crawl --pack PATH --source KEY [--data-dir DIR] [--new-run]`. `--data-dir` defaults to `$DATA_DIR`; with neither, the command stops (no guessed path). Exit 0 when the run finishes, 1 when it stops; the message says to rerun the same command to resume.
+
+### 5.2 Credibility: two separate ideas
+
+1. **Who posted it** (`role`, set per source in the pack):
+   `idol` (the idol's own accounts; UI label 本人 / "Idol (official)") → `official` (studio, company) → `fanclub` (official fan club) → `media` → `fan`. A first-person post is the strongest evidence of what the idol said, though not of what happened.
+2. **Quality signals** (per document): `is_featured` (Tieba 精华, curated archive), `curated_by`, `engagement`.
+
+Where it is used:
+
+- **Filter**: "idol only", "idol + official", "featured only".
+- **Ranking**: boost by role and featured flag (weights in config).
+- **Agent**: weigh evidence and say so, e.g. "only fan posts say this; neither the idol nor an official source confirms it".
+
+Cautions, also shown to users:
+
+- Credible does not mean true. Official posts can be PR; a fan's on-site report from 2006 may be the only record of an event. Show the tier as a **label**; never hide lower tiers by default.
+- Split media into **reporting from the time** and **retrospective pieces** (e.g. the wave of 2026 考古 articles about 2006). The year filter handles most of this; `about_period` handles the rest later.
+
+### 5.3 Privacy defaults (public deployment)
+
+- `author_name` is shown for `idol`, `official`, `fanclub` and `media` roles only. Ordinary fans are shown as a stable pseudonym derived from `author_hash`.
+- Public results show a snippet plus a link to the original or archived page. Full text is shown for idol, official and featured content.
+- A takedown contact is listed on the About page.
+- A salted hash of a username is **pseudonymised**, not anonymous: under GDPR it is still personal data. Keep `AUTHOR_HASH_SALT` stable (changing it changes every pseudonym) and secret.
+- The demo has `idol` sources only, so these rules first matter in Phase 4. Do not collect comments in the demo. Text a mirrored post *reposts* from another user is that user's content: store it with `role=unknown` and apply the fan rules to it.
+
+See [ETHICS.md](ETHICS.md).
+
+### 5.4 Platform notes (summary; details go in SOURCES.md)
+
+- **Baidu homepage mirror** (demo source): Baidu publishes 厉娜's Weibo posts on her Baidu homepage. The mangou.dev developer used it as their Weibo source. No login is needed, and the page is a single-page app that loads its feed through an XHR call. Open questions for the spike: how far back it goes, whether long posts are complete, and whether it exposes the Weibo `mid`. Store these items as `platform=weibo`, `via=baidu_mirror`.
+  - **Parsing (decided 2026-12-07, Phase 1 step 5; facts in SOURCES.md).** The posts are in the list responses themselves (JSONP), so `parse()` of a `list` gives one document per item; the `home` page gives none. `source_key` = `baidu_mirror:<uk>`; `external_id` = the item's `feed_id`; `url` = the item's own Baidu page; `origin_id` stays null (no Weibo `mid` in the items); `title` null (Weibo posts have none); `published_at` from `dynamic_ctime` (Unix seconds, so no time zone to guess), `date_precision=exact`; `engagement` empty (the items carry no counts); `author_name` from `display_name` when the item has it.
+  - **Text** = `origin_title` for a `dynamic` item (the whole post; `title` is a display copy cut at about 148 characters, so a `dynamic` without `origin_title` is refused), `title` for `video` and `mainSmallVideo` items (the only text they have); whitespace stripped at both ends only.
+  - **Media**: posted images (`img_origin`, else `src`); for a video post, the video only (`.mp4` URL) and not its cover frames. URLs stored as found, `?token=` included.
+  - **Links behind `[网页链接]`** (`target[]` entries of type `link`) are not stored yet: no `Document` field holds them, and the 8 in the demo all point to music platforms. The placeholder stays in `text` (blank in `text_norm`, §6). To add them: a field, then a re-parse from `data/raw/` with a new `parser_version`.
+  - **Crawling (decided 2026-12-07 by Yuhan, option A of SOURCES.md "Probe 2026-12-07"; Phase 1 step 5b).** The crawler keeps its own user agent (§5.5). With it, Baidu's home page leaves out the main tab's URL a phone browser gets, so the pack entry carries two values copied once from the browser page of 2026-12-06: `browser_tab_url` (the main tab's URL, with its `params` profile blob) and `browser_page_version` (the page's `data-version`, sent as `otherext=h5_<version>`). The tab URL's `uk` must equal the entry's `uk`. A run fetches (1) the `home` page and reads the visitor token from `runtime.staticMap.timestamp`; (2) list pages: the tab URL's query with `format=jsonp`, `otherext`, `Tenger-Mhor=<token>`, `sid=`, `timeout=5000`, `ext={"uk":...,"lastcontent_nid":""}`, `callback=callback`, then the previous page's cursor; headers `Referer: <home URL>` and `Cookie: Hmery-Time=<token>`; until `hasMore` is 0.
+  - **The token comes from the run's saved home page**, never from a cookie jar. On resume the home page is replayed from disk, so a resumed run sends the same token and the same URLs, and the list pages it already has replay too. The HTTP client keeps no cookies at all (§5.5), so a fresh run and a resumed run send identical requests, and a test of a fresh run catches a forgotten cookie.
+  - **A refused list call** (`foe`, no `list`) raises `Refused`, a `ParseError`. Its response is already saved in the run, so resuming would replay the refusal: the CLI says to start a new run (`--new-run`). A resumed run whose token has expired ends here. If a new run is refused too, stop (ETHICS.md): the server may be asking for a bot check. If Baidu changes its page and the copied values stop working, the same happens; copy them again from a browser visit (SOURCES.md).
+  - **A cursor that leads back to a page already requested** in the run stops the crawl (`ParseError`): `ctx.get()` would replay that page from disk and loop with no request at all.
+  - **Refused, so the crawl stops** (`ParseError`): a body that is not `callback(...)` JSONP (Baidu's HTML "迷路了" page), an `errno` other than `"0"`, a `data` without `list` (what a refused call returns, with `foe.is_need_foe`; raised as `Refused`), an `itemType` other than `dynamic`, `video`, `mainSmallVideo`, an item missing a field the parser reads (the message names its `feed_id`).
+- **Sina blog** (demo source): `nana223`, uid `1282376182`, ~51 posts.
+- **Tieba**: in 2019 posts from before 2017 were hidden and later mostly restored, bar by bar. Verify what still exists. Start with the featured (精华) section only.
+- **Weibo**: needs your own logged-in cookie; strict rate limits; some accounts deleted or hid old posts. Weibo starts in late 2009, so 2005–2009 content lives elsewhere.
+- **Sina blog**: the main personal channel for 2006-era celebrities.
+- **News sites**: many old article URLs are dead. Use the Wayback Machine CDX API to find snapshots.
+- **mangou.dev 飞雪档案馆**: a curated archive of Weibo, featured Tieba posts and the Sina blog. Use only with the owner's permission, with credit, and import only the 厉娜 part for the demo.
+- **MediaCrawler** (NanmiCoder) supports Weibo and Tieba but uses a non-commercial learning license. Do not copy its code into this MIT repo. Reading it for ideas is fine.
+
+## 6. Normalization
+
+- Traditional → Simplified with OpenCC for `text_norm` (keep the original in `text`), **one character at a time**: each character is converted alone with the official `opencc` package's `t2s` config and the result kept only if it is one character. Phrase rules never apply, so 乾隆 becomes 干隆 in `text_norm`; the query 乾隆 becomes 干隆 too, so matching stays consistent, and a query 干 also hits 乾隆 (accepted false positive). Probed 2026-12-06 with `opencc` 1.4.2: 5,118 of the ~100k CJK code points change, none to more than one character.
+- Per character, in this order: NFKC (full-width → half-width, U+3000 → space, compatibility ideographs → unified ones), t2s, case-fold, every whitespace character (newline included) → one ASCII space. Whitespace is **not collapsed**: collapsing changes length. A mapping that would turn one character into several (`ﬁ` → `fi`, `ß` → `ss`) is skipped and the character stays.
+- Emoji codes like `[哈哈]`: keep in `text`, replace with spaces in `text_norm`. A code is `[` + 1 to 8 CJK characters or ASCII letters and digits, not all digits, + `]`, matched after folding. Seen in the mirror spike: 13 emoji codes (`[心]`, `[笑哭]`, `[haha]`, …) and Baidu's link placeholders `[网页链接]`, `[网页链接1]`, which are not her words either. Not matched: `[18]`, `[2007]`. Cost: a real bracketed word (a Sina repost title's `[转载]`, if the blog has one: **unverified**, only 2 posts were saved) is blanked from search too.
+- Dates: parse relative times ("3天前", "刚刚", "12-25" without a year) against `fetched_at` in Asia/Shanghai; store UTC; set `date_precision`.
+- Aliases: each pack defines entities and aliases (stored in `aliases`, 4.2). Queries do **not** expand them on their own (7.5): a nickname can be an ordinary word too.
+
+Rules that keep search and display consistent:
+
+- **One `normalize()` for documents and queries.** A query typed in traditional characters must hit simplified text. Test the two paths together.
+- **Length-preserving.** `len(text_norm) == len(text)`, character for character, so a match offset in `text_norm` is also the highlight offset in `text`. That means character-level t2s only (no OpenCC phrase conversion, which can change length), width folding, and lower-case, and emoji codes like `[哈哈]` are **replaced with spaces, not deleted**. If a conversion ever breaks this, keep an offset map instead; never highlight with a shifted offset.
+- **Offsets count code points.** Python `str` and Postgres `length()` on UTF-8 count code points; JavaScript strings count UTF-16 units, and an emoji outside the BMP (61 of them in the mirror spike, e.g. 🐱) is two units. The API sends code-point offsets; the PWA converts (`Array.from(text)`) before slicing.
+- **`text_norm` is derived.** It is a pure function of `text`, `normalize()` and the pinned OpenCC version, so `load` recomputes it; a change to any of the three means recomputing every row, not migrating stored values.
+- **Never lower-case a regex.** `\D` would become `\d`. Run regex with Postgres `~*` (case-insensitive) and apply only the per-character t2s (`simplify()`) to the pattern.
+- **Detect encoding before parsing.** Old Chinese pages are often GBK/GB2312. Use the HTTP header, then `<meta charset>`, then detection; never assume UTF-8.
+
+## 7. Search
+
+Expected size: about 320 documents for the demo; tens of thousands once Tieba featured threads arrive (Phase 4); up to a few hundred thousand with the full bar. All of that is small for Postgres. A sequential scan is fine for the demo; measure before adding any index for text.
+
+Phase 1 step 6a (Yuhan's OK 2026-12-07, with title search and without alias expansion, 7.5) builds the search core and a `fanchive search` command; the HTTP API (§8) is step 6b.
+
+### 7.1 Query
+
+`SearchQuery` (pydantic, `search/query.py`); the UI builds it, the API takes it as structured params, never a query language to parse.
+
+- `all` (AND), `any` (OR), `not`: lists of terms. At most 10 terms per list, each at most 50 code points.
+- `regex`: one pattern, at most 200 code points (Postgres `~*`, POSIX syntax; documented in the UI).
+- `from`, `to`: calendar years in Asia/Shanghai, inclusive. A post at 2010-01-01 00:30 Shanghai time (2009-12-31 UTC) is in 2010.
+- `platform`, `source` (`source_key`), `role`, `lang`: lists; values inside one list are OR, the lists are AND.
+- `sort`: `newest` (default) or `oldest`. `page` from 1, `page_size` 1 to 50 (default 20).
+- Each term is trimmed and passed through `normalize()` (§6). A term that is only spaces afterwards (`[心]` is an emoji code, so it folds to spaces) is refused with a message, never dropped in silence: dropping it would widen the query.
+- A query with no term and no regex is allowed: it lists by filters, e.g. everything from 2008.
+- `featured` waits for a source that has featured items; no demo row has one.
+
+### 7.2 Execution
+
+- One SQL statement (SQLAlchemy Core), every user value a bound parameter.
+- **Filters first** (dates, platform, source, role, lang), then the match on `title_norm` or `text_norm`.
+- **Keywords: `strpos(text_norm, :term) > 0`**, not `LIKE`: a term is literal, so `%`, `_` and `\` in it mean themselves with nothing to escape. `all` terms AND, `any` terms one OR group, each `not` term AND NOT. A term matches a document when it is in the title or the text; a `not` term excludes it when it is in either.
+- **NULL titles.** Most documents have no title. Keyword tests use `coalesce(title_norm, '')`: without it, `NOT (in text OR in title)` is `NOT (false OR NULL)`, which is NULL, and a `not` term would drop every untitled document. The regex test uses `title_norm` as it is: `coalesce` would let `^$` match the empty title of every untitled row, and a NULL inside a positive OR is harmless.
+- **Regex: `text_norm ~* :pattern`**, the pattern through `simplify()` only (§6). Because it runs on `text_norm`, a newline is a space, full width is half width and emoji codes are spaces; the UI help says so. An invalid pattern (Postgres error 2201B) becomes a `BadQuery` with Postgres's message, even when the filters leave no rows: Postgres 16 compiles the pattern while planning (probed on an empty table, literal and prepared; a test pins it, so no separate check is needed).
+- **Timeout.** Every search runs in its own transaction with `SET LOCAL statement_timeout = '2s'`, keywords too; a cancelled statement (57014) becomes `SearchTimeout`. One rule for every query is simpler than deciding which ones are risky.
+- **Order**: `published_at` then `id` (newest or oldest first), so pages never overlap. `count(*) OVER ()` gives the total in the same statement. Offset pagination; keyset only if a measurement asks for it.
+- **A page past the end** returns no rows, so the window count is gone with them; then one `count(*)` with the same conditions gives the total, instead of reporting 0 results for a query that has some.
+- **Ranking** (role weight, featured boost, recency) waits for a second role or a featured source: every demo row is `idol` and none is featured, so a ranking would sort by date anyway, and a weight nobody can observe cannot be checked.
+- **What is matched**: `title_norm` and `text_norm` (7.5).
+
+### 7.3 Highlights and snippet
+
+- **Keyword positions**: every occurrence of every `all` and `any` term in `text_norm`, found with Python's `str.find` on the row's `text_norm`. A literal substring search counts the same code points in both places, so it gives what `strpos` gives; the rule that the engine which matched computes the position (DATAFLOW §3) is about regex, where Python's `re` and Postgres's ARE differ.
+- **Regex position**: the first match only, in the title and in the text separately, from Postgres: start `regexp_instr(text_norm, p, 1, 1, 0, 'i')`, end `regexp_instr(text_norm, p, 1, 1, 1, 'i')` (both 1-based, Postgres 15+). A zero-length match (`^`) gives no highlight.
+- **Snippet**: a window of 80 code points of `text`, starting 20 before the first hit (or at 0), cut at the same offsets as `text_norm` (§6 length rule). Hits that overlap or touch are merged; hits outside the window are not shown.
+- **Segments, not offsets** (DATAFLOW §3): `[{"text": "...", "hit": false}, {"text": "厉娜", "hit": true}, ...]`, plus `cut_before` and `cut_after` flags; the PWA draws the ellipsis, so no `…` is added to her text.
+- **Title**: titles are short (the blog's longest is under 30 code points), so the whole title is sent as segments, with no window and no cut flags. `null` for a document without a title.
+- A document with empty `text` (photo posts) has no snippet segments; its title and media carry the result.
+- The window counts code points, so it can cut an emoji made of several code points (a flag, a ZWJ sequence) in two; none is in the demo, and the PWA can widen the cut later.
+
+### 7.4 Result and code
+
+- `search(engine, query) -> SearchPage` (`search/service.py`): `total`, `page`, `page_size`, `results`. A result: `id`, `title` (segments or null), `snippet`, `published_at`, `date_precision`, `platform`, `source_key`, `role`, `url`, `archive_url`. Source names: the PWA maps `source_key` through `/api/sources` (8.2).
+- Files: `search/query.py`, `search/sql.py`, `search/snippet.py` (pure, no database), `search/service.py`.
+- `fanchive search --all 厉娜 --from 2008 [--any ...] [--not ...] [--regex ...] [--source ...] [--page N]` prints one line per result with hits shown as `[[...]]`: search on the real dev database before the API exists.
+- Tests: unit tests for the query rules and the snippet (an emoji outside the BMP before a hit; merging; window edges); integration tests on `fanchive_test` for traditional query → simplified text, a literal `%`, AND/OR/NOT, `\D` left as it is, an invalid pattern, the timeout, the Shanghai year boundary, stable pages, a title-only hit, a `not` term on untitled documents, a page past the end.
+
+### 7.5 Decided (Yuhan, 2026-12-07)
+
+1. **Titles are searched.** Only blog posts have one (51 of 325), and 8 of them are photo posts with empty text: without the title, 《忘》 is found by nothing but a filter. Migration 0002 adds `title_norm` (4.1, 4.3): `normalize(title)`, null exactly when `title` is null, same length as `title`.
+2. **No alias expansion in 6a.** The pack's nicknames are marked unconfirmed, and 小雪 is also a solar term she wrote about ("小雪在小雪唱了首歌"): expanding 厉娜 to 小雪 would return that post for the wrong reason, and every post about the weather. Later: an explicit option, with the aliases from `/api/entities`.
+
+Later (Phase 3): pgvector + bge-m3 embeddings (zh/en), hybrid ranking with reciprocal rank fusion. Add **pg_bigm** if keyword search gets slow: Chinese names are often 2 characters, which pg_trgm handles poorly, and pg_bigm is not in the stock Postgres image, so it needs a custom image and an ADR.
+
+## 8. API (MVP)
+
+```
+GET  /api/health
+GET  /api/search          SearchQuery (§7.1) as query parameters
+GET  /api/documents/{id}  one document, privacy rules applied (§5.3); thread context once threads exist
+GET  /api/sources         loaded sources: name, role, counts, coverage per year
+GET  /api/entities        later, with alias expansion (§7.5)
+POST /api/agent/verify    later (Phase 3); BYOK
+```
+
+Read-only, CORS limited to the PWA origin, cache headers on results; rate-limited per IP from Phase 2 (8.3).
+
+Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities` deferred, privacy rules (§5.3) in the document endpoint now, rate limiting in Phase 2, the new dependencies `fastapi` and `uvicorn`, and the `.env.example` rename to `SEARCH_TIMEOUT_MS`. **Built 2026-12-07**; what the build changed is marked *(build)*.
+
+### 8.1 Requests and errors
+
+- **The query string is `SearchQuery` itself**: `Annotated[SearchQuery, Query()]` (FastAPI query-parameter models; probed on FastAPI 0.165.2, 2026-12-07). Lists are repeated parameters (`all=厉娜&all=北京`), names are the aliases (`all`, `any`, `not`, `from`, `to`), limits and messages are the ones the CLI already uses. One model, so the rules are written once.
+- **An unknown parameter is refused (422)**, through `extra="forbid"` (probed): a typo such as `?al=厉娜` would otherwise be ignored and list every document, the same widening §7.1 refuses for empty terms.
+- **Error shape.** Every refused query is 422 in FastAPI's shape, `{"detail": [{"loc": ["query", "regex"], "msg": "...", "type": "..."}]}`. A `BadQuery` from Postgres gets the same shape (`loc` `["query", "regex"]`, `type` `bad_regex`, Postgres's message), so the PWA shows every query error one way, next to its field. `SearchTimeout` is 503 with `{"detail": "...", "type": "search_timeout"}` (`type` added 2026-12-09, §9.2 7a). An unknown document id is 404; a malformed one is 422.
+- *(build)* **A database that does not answer is 503** on every endpoint, `{"detail": "the database does not answer", "type": "database_unavailable"}`, through one handler for SQLAlchemy's `OperationalError`; the driver's message goes to the log, not to the client. Health uses the same handler instead of its own `try`.
+
+### 8.2 Responses
+
+- **Explicit response models only** (DATAFLOW §5): a new column is never sent until a model names it.
+- **Search**: `SearchPage` (§7.4), each result with `image_count` and `video_count` (7a). Source names are not joined into each result: the PWA loads `/api/sources` once (the filter sheet needs it anyway) and maps `source_key` to a name.
+- **Document**: `id`, `title`, `text`, `published_at`, `date_precision`, `platform`, `source_key`, `role`, `lang`, `url`, `archive_url`, `via`, `is_featured`, `author_name`, `media`, and (7a) `prev_id`, `next_id`. Never sent: `text_norm`, `title_norm`, `author_hash`, `raw_path`, `content_hash`, `parser_version`, `fetched_at`, `engagement` (no screen uses it yet).
+- **Privacy (§5.3) in the document endpoint**, from the start, because the API is the boundary that applies it: `author_name` only for `idol`, `official`, `fanclub` and `media`; full `text` only for `idol` and `official` or a featured document, otherwise `text` is null and `text_withheld` is true (the search snippet and the original link remain). Every demo row is `idol`, so tests insert made-up `fan` and `media` rows in `fanchive_test`. *(build)* The fan pseudonym of §5.3 is not sent yet: until the first fan source (Phase 4) a fan's `author_name` is just null.
+- **Sources**: `source_key`, `name` (`{zh, en}`), `platform`, `role`, `documents`, `first`, `last` (dates), `years` (`[{year, documents}]`, Asia/Shanghai calendar years, as the search filter counts them). Only sources that have been loaded (4.2).
+- **Health**: `{"status": "ok"}` after a `select 1`; 503 when the database does not answer.
+- **Guard test, derived, not listed**: walk the generated OpenAPI schema and fail if any response model has a field from the "never sent" list. A new endpoint is checked without editing the test.
+
+### 8.3 Server
+
+- **Synchronous endpoints** (`def`, not `async def`). `search()` and the engine are synchronous; FastAPI runs `def` endpoints in a worker thread pool, and the 2 s statement timeout bounds each request. An async driver would mean a second engine and a second path for the same queries; measure before.
+- **`create_app(engine)`** builds the app; tests pass the test engine and call it through FastAPI's `TestClient`. **`fanchive serve [--host 127.0.0.1] [--port 8000]`** makes the engine from `DATABASE_URL` and runs uvicorn.
+- **Settings from the environment**, read in one function (`api/settings.py`; *(build)* `DATABASE_URL` keeps going through `database_url()` like every other command): `API_CORS_ORIGINS` (comma-separated; unset means no cross-origin access; `*` is refused; *(build)* so is an origin with a path or a trailing slash, because a browser's `Origin` header never has one and CORS would fail with no error on the server), `SEARCH_TIMEOUT_MS` (default 2000; renamed in `.env.example` from `SEARCH_REGEX_TIMEOUT_MS`, since the timeout covers every search). No pydantic-settings for three variables.
+- **CORS**: GET only, from the listed origins.
+- **Cache headers**: `Cache-Control: public, max-age=60` on successful search, document and sources responses (the data changes only when a load or snapshot import runs); `no-store` on errors and on health.
+- **OpenAPI** at `/api/openapi.json`, docs at `/api/docs`, so a reverse proxy can route `/api/*` alone.
+- **Rate limiting per IP waits for Phase 2** (ROADMAP): behind Caddy, the client's address comes from `X-Forwarded-For`, which only exists once there is a proxy; a limiter written now would count the proxy as one client or trust a header anyone can send.
+- **New dependencies**: `fastapi`, `uvicorn`. *(build)* Dev only: `httpx2`, because Starlette's `TestClient` warns that `httpx` is deprecated and switches to `httpx2` when it is installed (not in the list Yuhan OK'd; flagged to her 2026-12-07).
+- **Files**: `api/app.py` (`create_app`, CORS, error handlers, cache headers), `api/settings.py`, `api/schemas.py` (response models), `api/catalog.py` (SQL for documents and sources), `api/routes.py`; `serve` in `cli.py`.
+
+### 8.4 Tests
+
+- Integration (`fanchive_test`, through `TestClient`): search with repeated and aliased parameters gives what `search()` gives; an unknown parameter, an empty term and a bad regex are 422 in one shape; a timeout is 503; a document returns exactly the whitelisted fields, 404 for an unknown id, 422 for a malformed one; the privacy branches on `fan`, `media` and featured rows; source counts and a year boundary at Shanghai midnight; health 200, and 503 *(build: unit test)* with an engine whose connections fail with psycopg's `OperationalError` (a real closed port takes the full 10 s connect timeout on Windows, which retries a refused connection); the CORS header for a listed origin and none for another; the cache headers.
+- Unit: settings parsing (CORS list, `*` refused, timeout); the OpenAPI guard.
+
+## 9. Frontend (PWA)
+
+- React + Vite + TypeScript. Reuse the i18n approach from rv-simulator (zh/en JSON files).
+- Pages (structure decided 2026-12-08, §9.1 "Second round"): **Home** (the idol's cover on top, then the search box and the year strip; results, filter sheet and **Document** pages under it), **Representative works** (later), **Fact-check** (Phase 3, §10). Header: **display settings** and **About** (guide, sources with coverage per year, privacy and takedown, contact).
+- Shareable URLs: all search state lives in the query string.
+- Installable, offline shell; search needs network.
+
+### 9.1 Layout sketch v1 (2026-12-08, open for discussion)
+
+Six phone screens (390 px wide), drawn with real data from the dev database: search home, results, filter sheet, document, sources, states and errors. Private canvas: https://claude.ai/artifact/F1T53LuNwMdtCd7DNRSL89 (Yuhan's account). The canvas viewer does not open on Yuhan's iPhone ("This browser isn't supported"), so the same screens are also a plain page: https://claude.ai/artifact/HmET4cjH7FVmDYwMMP9qzx. Layout: bottom tab bar (Search, Sources, About); UI in zh by default with an EN toggle; her text is never translated; system fonts only. Proposals waiting for Yuhan:
+
+1. The search box splits on spaces into `all` terms; `any`, `not` and `regex` live in the filter sheet.
+2. A per-year strip on the home page shows the 2010-2018 gap; one bar is ~15 px, too small to tap, so the strip opens Sources and the year filter stays in the sheet.
+3. Photo posts have empty text, so a result card can only say "no text": add `media_count` to search results? (API change)
+4. Prev/next pager with the page in the URL, not "load more"; snippet newlines shown as spaces.
+5. A filter appears only when `/api/sources` gives it two or more values (derived): in the demo platform equals source and every row is `idol` and `zh`, so platform, role and language are hidden. An Apply button, no live count.
+6. The two 503s (database down, search too slow) differ only in their `detail` text: add an error type to the 503 body? (API change)
+7. Postgres's regex message is English: show a zh line, plus the raw message small.
+8. No query highlights in the document's full text in v1 (would need `normalize()` in the browser or positions from the API).
+9. Sina image URLs are `http://` and may refuse hotlinking (**unverified**): try inline, fall back to the original page.
+10. `fetched_at` is not shown on the document page: the API never sends it. The About page is plain text and not drawn.
+
+**Yuhan's answers (2026-12-08).** Users are fans who want to follow the idol's life in time order, early years above all; judge every screen by that (§1).
+
+- Decided: 1, 4, 5, 7, 10 as proposed; 6 yes (error type on the 503 body, API change); 8 no highlights in v1.
+- 2 changed: years are tappable. Tapping a year lists all of that year's posts from her own accounts, every platform, in date order. The API already does this (a query with no terms, `from` = `to` = that year; §7.1). Open: how to make a year a big enough target (see the proposals below).
+- 3 and 9 changed: show photos on our page (document page, and on result cards for photo posts), keep the "see the original" button; "N photos" text only as the fallback when images do not load. Open: how images load (probe in the second round below), and what search results carry for media (API change).
+- 11 (Yuhan's additions, open): (a) light/dark theme, following the system, with a manual switch; (b) an idol theme in the pack YAML: colour (厉娜: tangerine #FF8D25, given by Yuhan) and icon (snowflake), plus a cover with profile facts (birthday, birthplace, constellation); (c) text size, following the system, with a manual larger size; (d) zh/en UI, original content never translated (already item 10).
+
+**Second round (2026-12-08).** Yuhan agreed to every proposal Claude made on the open points above. Decided:
+
+- **Year strip** (item 2): scrolls sideways; one button per year, 44 px wide, with the bar and the post count; an empty run of years (2011-2017 today) is one narrow labelled break; it opens at the earliest year. A tap opens results with `from` = `to` = that year and `sort=oldest` (§7.1 already has both: no API change). The per-year bars on the Sources section are tappable the same way.
+- **Light/dark** (11a): follows `prefers-color-scheme`; a three-way switch (system / light / dark) stored on the device and applied by a small script in `<head>` before the first paint, so the page never flashes white.
+- **Idol theme** (11b): #FF8D25 on white is 2.3:1 (calculated), below the 4.5:1 text minimum, so the idol colour fills bands, bars and buttons with dark text (7.4:1, calculated); text and links use a darker shade, e.g. #B85600 (4.8:1, calculated). Dark mode needs its own check. Source colours move away from orange (the sketch's Weibo #C2671A clashes). The snowflake is an SVG icon, not the emoji (emoji differ per phone and cannot take the theme colour).
+- **Text size** (11c): sizes in `rem`; `font: -apple-system-body` so iOS Dynamic Type applies (**unverified** on her iPhone); a manual standard / large switch. Theme, text size and language sit in one **display settings** sheet in the header.
+- **Cover**: on top of the home page, not a separate page (one tap fewer before every search): idol colour band, light snowflake pattern, name, a few profile facts, then the search box.
+- **Page structure** (Yuhan's): cover on top, then search posts; **Representative works** at the same level (resources about her work, not only her own posts, e.g. 超级女声 2006, 后会友期 / I Miss You; several columns; not part of search; a rough idea for later, the place is reserved); **Fact-check agent** (BYOK, Phase 3). Toolbar: display settings, help/guide, contact and ethics claims. Claude's choice where Yuhan left it open: help, sources, privacy and takedown, and contact are sections of one **About** page (one header button); Sources stops being a tab. A section that does not exist yet gets no tab (a tab to an empty page is a dead end), so v1, with only Home, has no tab bar.
+- **Profile facts**, given by Yuhan (2026-12-08) from two sources; the page shows only these, each with its source, and Claude adds no fact from memory. **FC** = her official fan club's post, https://weibo.com/8247893918/5373651860063814 (the primary source; where it and Baike differ, FC wins). **BK** = Baidu Baike, https://baike.baidu.com/item/%E5%8E%89%E5%A8%9C/2003055 (crowd-edited; used only for facts FC does not give, with the entry's reference link where it has one).
+
+  | Fact | Value | Source | Shown on |
+  | --- | --- | --- | --- |
+  | 姓名 | 厉娜 | FC (BK 本名 agrees) | cover |
+  | 英文名 | LiNa | FC (BK 外文名 writes Li Na) | cover |
+  | 小名 | 小雪 | FC (BK lists it as 别名) | cover |
+  | 生日 | 1983-02-23 | FC (BK agrees) | cover |
+  | 星座 | 双鱼座 | FC (BK agrees) | cover |
+  | 爱好 | 唱歌 | FC | cover |
+  | 粉丝名 | 雪梨 | FC (BK agrees) | cover |
+  | 保护色 | #FF8D25 | FC | the idol theme colour (11b) |
+  | 微博 | @厉娜 | FC | About |
+  | 居住地 | 北京 | FC | About |
+  | 出生地 | 浙江省金华市磐安县 | BK entry | About |
+  | 血型 | A型 | BK, https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATPOKzPr1Yy_EP9WvuLWAUORzzqIPmGapB57gVZg-5Zky6v5qEUXIv5UtMYNAz7HzAlQ | About |
+  | 身高 | 166 cm | BK, https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug | About |
+  | 性别, 民族, 国籍 | 女, 汉族, 中国 | BK entry | About |
+
+  (Corrected 2026-12-09: the table first said "雪梨 (pear emoji)"; Yuhan confirmed the same day: the fan name is 雪梨 alone; 🍐 is the fans' emoji for it, not part of the name.) BK also cites two references for 星座 (https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKGCmv33Zn3HNIuku7zSW7dzzqIPmGapB4vrTsYx48MpsPRoGUTYoJ1hadcZ2cv4CkJE6-g and the 身高 one); FC is the source shown. Claude's choice: the cover shows only FC facts (the fans' own source), name and English name as the heading and five short facts under it; Baike-only facts go to About. They go into the pack as `theme:` and `profile:` (each fact with its source), which is a pack schema change (`Pack` forbids unknown keys) plus a way for the API to serve them: part of the PWA plan.
+- **Images**: probe 2026-12-08 (`scripts/spike/media_probe.py`, details in SOURCES.md "Image probe"). The Sina blog images do not show: every one of the 3 returns Sina's grey "image unavailable" placeholder, with a foreign Referer, with none, and over https. Baidu `pics*.baidu.com` images (520 of the mirror's 589 media) refuse a foreign Referer (403), which is what a plain `<img>` on our site sends; with no Referer over https one image loaded, the other requests timed out. `b.bdstatic.com` (26) serves with a foreign Referer. So the blog shows the "N photos" fallback, and most mirror photos load only with `referrerpolicy="no-referrer"`. **Decided (Yuhan, 2026-12-08, Claude's recommendation): no `no-referrer`.** The 403 is Baidu's hotlink protection, a deliberate rule, and getting past it would need an ETHICS.md exception; it also worked once in four tries. So in v1 every photo post, blog and mirror, shows "N photos" plus a clear "see the photos in the original post" button, and no `<img>` points at a platform host. The 26 `b.bdstatic.com` images would load without getting past anything, but photos on 26 of 589 media would make the rest look broken: left for later, with the question of our own copies or the Phase 4 Weibo source.
+- **`httpx2`** (Yuhan left it to Claude): kept as a dev dependency. Starlette's `TestClient` deprecates `httpx` for it; it is dev-only and never shipped.
+
+**Sketch v2 (2026-12-08).** Six phone screens as a plain page on claude.ai (private to Yuhan; PNGs sent too): Home (light), results after tapping 2007, a document with the photo fallback, About, the display settings sheet, Home (dark). Real dev-database data. The filter sheet and error states are unchanged from v1. Applied from the second round: cover band in #FF8D25 with a snowflake pattern and five fan-club facts; header with two labelled buttons, 显示 and 关于, and no tab bar; year strip with 2011-2017 as one 无记录 block; photo posts as a "N 张照片" chip and a dashed fallback box with 去原文看照片; About with the five sections and a source tag (粉丝团 / 百科) on every fact. Changes and proposals, open for Yuhan:
+
+- **P1 从头读起** (read from the start): a button under the year strip on Home that opens all posts oldest first (no terms, `sort=oldest`; no API change). It puts the early-years goal one tap from the cover.
+- **P2 更早 / 更晚** (earlier / later) on the document page, across both accounts, so a fan can read the archive like a diary. API change: the document response gets the ids of the previous and next documents by publish time.
+- **Source colours**: Weibo moves from orange to teal #1E7B72 (5.1:1 on white, calculated); the blog stays navy #2B4C7E.
+- **Dark mode**: the idol colour is usable as text in dark (#FF8D25 on #121214: 8.1:1, calculated), so dark links use it directly; light links use #B85600. The source colours as bars on the dark ground: contrast **unverified**.
+- **Results for a year**: the strip stays on top with the year marked; an oldest/newest switch defaults to oldest; a line says how many posts and from which sources.
+
+**Decided (Yuhan, 2026-12-09):** P1, P2 and the teal Weibo colour yes, and every other sketch v2 proposal as drawn (dark links in #FF8D25, light links #B85600, the year results layout, the cover showing only fan-club facts). The build follows sketch v2; the plan is §9.2.
+
+### 9.2 Build plan (decided 2026-12-09)
+
+The PWA as sketch v2 draws it, plus the API and pack changes it needs. Four batches, each code + tests + docs + one commit; each needs a push OK as usual.
+
+**7a. Backend changes (no database schema change).**
+
+- **Pack `theme:` and `profile:`** in `packs.py` (`Pack` forbids unknown keys, so this is a pack schema change) and `packs/lina.yaml`. `theme`: `color` (#FF8D25, source `fc`), `icon` (`snowflake`, one of the SVG icons the web app ships). `profile`: `sources` (`fc`, `bk`: name, URL) and `facts` (key, label `{zh, en}`, value `{zh, en?}`, source id, optional reference URL, `shown_on`: `cover` or `about`), exactly the §9.1 table. A fact whose source id is not listed is refused at load. English values: only where the fact is the same in both languages (the date, LiNa, 166 cm); the rest show the zh value in the en UI until Yuhan gives one. Claude adds no fact.
+- **How the PWA gets them: at build time, not from the API.** `fanchive export-web --pack ../packs/lina.yaml` writes `web/src/generated/pack.json` (display name, theme, profile; nothing else from the pack). The colour must be known before the first paint and in the web manifest, and the cover must work offline; an `/api/pack` call would give a flash of the default colour and a blank cover offline. The file is committed; CI regenerates it and fails on a difference (drift check, like the migration test). One deployment serves one pack, so a build per pack is no loss.
+- **Media counts in search results**: `SearchResult` gets `image_count` and `video_count`, counted in SQL from `documents.media`. **Emoticons stop counting as photos**: the blog parser gives them a new media type `emoticon` (hosts `blog.sina.com.cn/images/face/` and `blogimg.sinajs.cn/images/control/face/`, SOURCES.md); `parser_version` bumps; a reload updates the affected blog rows through the normal `load` (rows that differ are rewritten; no migration). The document page counts the same way.
+- **P2**: `DocumentOut` gets `prev_id` and `next_id`: the documents just before and after by `(published_at, id)` across all sources (the id breaks ties, so the chain never skips or loops). Two lookups on the existing `published_at` index.
+- **503 error type**: the body becomes `{"detail": "...", "type": "database_unavailable"}` or `"search_timeout"`, so the PWA picks its message by `type`, never by text.
+- **`fanchive openapi`** prints the OpenAPI JSON with no database; written to `web/openapi.json`, committed, drift-checked in CI like `pack.json`.
+- Tests: integration for counts (an emoticon-only post counts 0 photos), prev/next at both ends and on equal timestamps, the 503 types; unit for the pack models and the export. Every new test mutation-verified.
+
+**7a details (written 2026-12-09, before the code; built the same day).**
+
+- **Pack format.** Both keys optional in `Pack` (a pack is crawl config first); `export-web` refuses a pack without them.
+
+  ```yaml
+  theme:
+    color: "#FF8D25"        # #RRGGBB
+    color_source: fc        # a profile source id
+    icon: snowflake         # a name; the web app checks it ships the icon (7b test)
+  profile:
+    sources:
+      - id: fc
+        name: { zh: 官方粉丝团微博, en: Official fan club (Weibo) }
+        tag:  { zh: 粉丝团, en: Fan club }      # the short label on each fact
+        url: https://weibo.com/8247893918/5373651860063814
+    facts:
+      - key: birthday
+        label: { zh: 生日, en: Birthday }
+        value: { zh: 1983年2月23日, en: "1983-02-23" }
+        source: fc
+        shown_on: cover     # title | cover | about
+  ```
+
+  `shown_on: title` *(build)* marks the two facts that make the cover's heading (姓名, 英文名), so the web app never picks facts by key. zh values in FC's own wording (生日 1983年2月23日). Refused at load: a source or fact id used twice, a fact or `color_source` naming no listed source, a URL that is not `https://`. The icon is checked as a name only (`^[a-z0-9-]+$`): the list of icons lives once, in the web app.
+- **Emoticons** (measured 2026-12-09 on the saved blog run): 39 of the blog's 188 media are smileys under four prefixes, `blog.sina.com.cn/images/face/` 23, `blogimg.sinajs.cn/images/control/face/` 10, `simg.sinajs.cn/blog/images/face/` 4, `my.blog.sina.com.cn/images/face/` 2; the other 149 are photos. Rule: a host under `sina.com.cn` or `sinajs.cn` and a path with `images/face/` or `images/control/face/`. `parser_version` `sina_blog:2`.
+- **Counts** in the search SQL: `jsonb_array_length(jsonb_path_query_array(media, '$[*] ? (@.type == "image")'))`, the same for `video`. No `audio_count`: no source has audio.
+- **Prev / next**: `WHERE (published_at, id) > (:published_at, :id) ORDER BY published_at, id LIMIT 1`, and the mirror image for prev (a row-value comparison: the id breaks ties). Postgres orders `uuid` by its bytes, as Python does. Open for Phase 4: once fan sources exist, whether 更早 / 更晚 should step only through `idol` rows (today every row is `idol`).
+- **503 model**: `ServiceUnavailable {detail, type}` with `type` a `Literal`, declared on the router as every endpoint's 503 response, so `openapi.json` (and the web types made from it) carries the shape.
+- **Generated files**: `fanchive openapi --out ../web/openapi.json` (an app built with an engine that never connects: SQLAlchemy connects only on first use) and `fanchive export-web --pack ../packs/lina.yaml --out ../web/src/generated/pack.json`. UTF-8, LF, two-space indent, trailing newline. **The drift check is a pytest test** in the existing backend job: it builds both in memory and compares them with the committed files, so 7a changes no CI config; the 7b `web` job only reads them.
+
+**7b. `web/` skeleton and the static screens.**
+
+- **Stack**: React, Vite, TypeScript (strict), vitest + Testing Library + jsdom, ESLint with typescript-eslint, `react-router` (three routes), `vite-plugin-pwa` (7d), `openapi-typescript` (dev: TypeScript types from `web/openapi.json`, so a renamed API field is a compile error in the web app). **No Tailwind**, a choice for Yuhan to overrule: the theme is a dozen CSS variables switched by the pack colour, dark mode and text size, which plain CSS (CSS modules) does directly; Tailwind would add a build plugin and its own class vocabulary for that.
+- **Routes**: `/` Home (cover, search box, year strip, 从头读起), `/search?...` results, `/d/:id` document, `/about`. The search URL uses the API's own parameter names (`all`, `any`, `not`, `regex`, `from`, `to`, `source`, `sort`, `page`), so a shared link is the query and one module maps URL to request. The router's base comes from Vite's `import.meta.env.BASE_URL`, never from the hostname.
+- **i18n** as in rv-simulator (one module per language, no library), typed: `zh.ts` is the source, `en.ts` must have the same shape, so a missing English string is a compile error. zh by default.
+- **Display settings** (theme system/light/dark, text standard/large, language) in `localStorage`, applied by a short inline script in `index.html` before the first paint (no white flash). Sizes in `rem`, `font: -apple-system-body` for Dynamic Type (**unverified** on her iPhone until 7d).
+- **Screens this batch**: header (显示, 关于), cover, year strip from `/api/sources` (empty years merged into one break, derived from the data), About (facts with source tags, sources with per-year bars, privacy and takedown, contact).
+- **Dev**: the Vite dev server proxies `/api` to `fanchive serve` on 127.0.0.1:8000, so no CORS setup locally. The production API address is a build variable (`VITE_API_BASE`), set in Phase 2.
+- **CI** (`.github/workflows/ci.yml`, a red line: Yuhan's OK needed): a `web` job, `npm ci`, typecheck, lint, vitest, `vite build`, and the two drift checks.
+
+**7b details (written 2026-12-09, before the code; built the same day).**
+
+- **Layout.** `web/package.json` (scripts `dev`, `gen`, `typecheck`, `lint`, `test`, `build`), `vite.config.ts` (vitest config in the same file), `tsconfig.json`, `eslint.config.js`, `index.html` (with the boot script), `src/`: `main.tsx`, `App.tsx` (routes), `api/`, `i18n/`, `display/`, `theme/`, `icons/`, `home/`, `about/`, `layout/`, `styles/`. CSS modules next to their component.
+- **API types** *(changed from 7a's "drift-checked in CI like `pack.json`")*: `npm run gen` runs `openapi-typescript openapi.json -o src/generated/api.ts`. `api.ts` is **not committed** (git-ignored) and is rebuilt before `dev`, `typecheck`, `test` and `build` (npm `pre*` scripts), so it cannot drift; `openapi.json` stays the one committed copy, checked by the backend test. The CI `web` job therefore has no drift step of its own.
+- **Colours are derived, not hand-picked.** `theme/contrast.ts` computes the WCAG 2 contrast ratio; `theme/palette.ts` derives every shade from the pack colour, so a second pack with another colour gets legible text without a designer. Rules and their values for #FF8D25 (all **calculated**, scratch script and the unit tests):
+  - fill: the pack colour itself, both schemes;
+  - text on the fill: near-black #1A1A1A or white, whichever contrasts more (#1A1A1A, 7.5:1);
+  - idol text and links, light scheme: the pack colour mixed toward black in 1 % steps until 4.5:1 on #FFFFFF: **#B0611A (4.6:1)**, instead of the sketch's hand-picked #B85600 (4.8:1); both pass, the derived one is what a second pack would get;
+  - idol text, dark scheme: mixed toward white until 4.5:1 on #121214; #FF8D25 already has 8.1:1, so unchanged (as decided);
+  - source colours per platform (`weibo` teal #1E7B72, `sina_blog` navy #2B4C7E) get the same rule per scheme. **Found while writing this: on the dark ground they fail**, teal 3.7:1 and navy 2.2:1 (calculated), so the sketch v2 "unverified" item is settled: dark mode uses derived lighter variants, #378A82 (4.6:1) and #667EA2 (4.5:1). A platform the table does not know gets a neutral grey, so a missing entry shows as grey, not as a wrong colour.
+  The shades are set as CSS variables by `main.tsx` before the first render; nothing idol-coloured exists on the page before that.
+- **Display settings.** Stored in `localStorage["fanchive:display"]` as `{theme: system|light|dark, text: standard|large, lang: zh|en}`; a missing or broken value falls back field by field to `system`, `standard`, `zh`. The boot script in `index.html` resolves them before the first paint and sets `<html data-scheme="light|dark" data-text="standard|large" lang="zh-CN|en">`; with `system` it asks `matchMedia("(prefers-color-scheme: dark)")`, and the app follows later system changes. CSS has one variable block per scheme keyed by `data-scheme` (not `light-dark()`, which needs Safari 17.5). The boot script cannot import the TypeScript module, so the two are kept in agreement by a **differential test**: it runs the script text from `index.html` in jsdom for a table of stored values and compares the attributes with what `display/settings.ts` resolves. Text size: `font: -apple-system-body` on `<html>` where supported (Dynamic Type), sizes as `calc(var(--text-scale) * N rem)` with the scale 1 or 1.2.
+- **i18n.** `i18n/zh.json` is the source and `en.json` its translation, flat dotted keys, `{n}`-style placeholders for counts: JSON, as in rv-simulator, because zh strings in a `.ts` file would break the ASCII-only source rule. `en.json` is assigned to the type of `zh.json`, so a missing English key is a compile error; a test also refuses extra keys and empty strings. `useT()` from a React context; `lang` comes from the display settings. Pack values: `value[lang] ?? value.zh` (§9.2 7a).
+- **Icons.** `icons/index.tsx` is the one list of shipped icons (name to inline SVG component). The snowflake is drawn for this project (six arms, `currentColor`). A test checks that `pack.json`'s `theme.icon` is in the list (7a: "the web app checks it ships the icon").
+- **Cover.** The heading is the `shown_on: title` facts in pack order, the list under it the `cover` facts, never chosen by `key`; a line under it names their sources with links. Snowflake pattern: a few icon copies at low opacity, `aria-hidden`.
+- **Year strip.** From `/api/sources`: documents per year summed over sources, from the first year with data to the last; a run of years with none (one or more) becomes one break labelled with its range. Each year is a link to `/search?from=Y&to=Y&sort=oldest` (44 px wide, bar height by count). 从头读起 links to `/search?sort=oldest`. While loading: a placeholder line; if the call fails: one line saying the archive cannot be reached (the full error states are 7c).
+- **About.** Sections: guide (how search and the year strip work), profile (every fact, title + cover + about, each with its source tag, and the reference link where the pack has one), sources (each source with its count, first and last date and per-year bars, tappable like the strip), privacy and takedown (ETHICS.md: what is collected, full text only for her own posts, how to ask for removal), contact. **Contact is the repo's GitHub issues page and Yuhan's email** (email added on her decision, 2026-12-09, below). Wording: Claude drafted zh and en; Yuhan reviewed the zh of About and the 7c screens and approved it as is (2026-12-10).
+- **Routes in 7b**: `/`, `/about`, and placeholders for `/search` and `/d/:id` (filled in 7c; nothing is released before 7d), plus a not-found page.
+- **Tests** (vitest, jsdom; every one mutation-verified): contrast values against known pairs; every derived shade meets its ratio in both schemes; settings parsing; the boot-script differential test; the icon check; zh/en have the same keys, no empty string and the same placeholders; year-strip gaps (one empty year, a run, no data, sum over sources); Cover picks by `shown_on` (a test pack with renamed keys) and falls back to zh; About shows each fact once with its tag; year links carry the right query.
+- **Dependencies beyond the approved list**, required by it: `@types/react` and `@types/react-dom` (React ships no types), `@testing-library/dom` (a peer dependency of `@testing-library/react`). Not added: `eslint-plugin-react-hooks` (would catch hook-order bugs; not on the list, proposed instead).
+- *(build)* **TypeScript 5.9, not 7**: openapi-typescript 7.13 accepts only 5.x and typescript-eslint stops below 6.1; npm refused the install rather than mixing them, and nothing was forced. The year-strip logic is `home/strip.ts`: `yearStrip.ts` next to `YearStrip.tsx` is one file on Windows' case-insensitive disk. About lists sources oldest first. Checked in headless Edge through a 390 px iframe (headless windows are wider than a phone), light and dark, on the dev database.
+- **CI `web` job**: Node 24, `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, actions pinned to SHAs like the backend job.
+
+**Yuhan's answers on 7b (2026-12-09).** Colours: a free hand within her colour family (orange, brown, wood; snowflake or pear as colour or pattern), clear in both modes, no need to ask. About texts: she reviews the zh wording before the first release (the merge to `main`), not before. Contact: "no worries, keep the contact info", read as: GitHub issues stays, no dedicated address (Claude's reading; her email stays out of the repo). **Corrected by Yuhan, 2026-12-09:** the About page gives her email as well, next to the GitHub issues link (her decision; the repo and the app are public, so the address is world-readable and can be harvested by spam bots; Claude flagged this to her). It is a `mailto:` link and a constant in `about/About.tsx`, the only place in the repo it appears. The three extra packages: approved. Push of 7b: approved and done.
+
+**7b colour pass (written 2026-12-09, before the code).** Replaces the neutral greys and the flat orange band of 7b.
+
+- **Look.** Light: warm paper ground, cream cards, warm near-black ink, a brown-orange link colour; the cover is a gradient from the pack colour to a deeper burnt orange with white snowflakes. Dark: a walnut-brown ground instead of cool grey, a rust-to-walnut cover with light ink (the bright orange band was the loudest thing on a dark screen), the pack colour itself for links and bars. Pear is not used as a colour: a fourth hue next to orange, teal and navy would compete with the source colours, which carry meaning.
+- **Derived from the pack colour, every variable.** `palette.ts` builds each scheme from fixed neutral bases (white and #141414 ink for light, #121212 and #F0F0F0 for dark) tinted a few per cent toward the pack colour: ground, card surface, lines, ink. Then the text colours are fitted as before. A second pack with a blue colour gets cool paper, not orange paper.
+- **Every text colour passes on every ground of its scheme** (ground and card surface), not only on the page ground: fitted against the ground it contrasts least with. Found while calculating: a link shade fitted to the ground alone is 4.3:1 on the cream card. The source colours, muted text and links all follow this rule.
+- **Bars and other non-text marks: 3:1** (WCAG 1.4.11): the year-strip and About bars get their own shade, fitted to 3:1. The flat #FF8D25 bars in 7b were 2.3:1 on white (calculated), below it.
+- **Cover text: 5:1 at both ends of the gradient**, so the gradient never takes the text below AA anywhere. Light: dark ink on the pack colour, the far end is the deepest mix toward black that still gives 5:1. Dark: light ink, the near end is the pack colour mixed toward the ground until light ink reaches 5:1, the far end a further step toward the ground.
+- **Set at build time, not at runtime.** A Vite plugin (`theme/vitePlugin.ts`, `transformIndexHtml`) computes the variables from `pack.json` and writes one `<style>` block into `index.html`, one rule per `data-scheme`. In 7b `main.tsx` set the idol variables after the bundle loaded, and `global.css` held the scheme greys by hand with a test keeping them equal to `palette.ts`; now there is one source, the page has its colours before any script runs, and dev and build use the same code. `global.css` keeps only type and layout.
+- **Source colours by CSS variable**: the style block defines `--src-<platform>` for each known platform and `--src-unknown`; an element in a source colour uses `var(--src-<platform>, var(--src-unknown))`, so an unknown platform falls back to grey in CSS itself. A platform name that is not `[a-z0-9_]+` goes straight to the unknown colour.
+- **Tests**: every text variable passes 4.5:1 on every ground of its scheme and every mark variable 3:1, for the pack colour and for a few other pack colours (blue, green, a pale yellow, a near-black); cover text passes at both gradient ends; the plugin writes the block into `<head>` and both scheme rules; every `var(--x)` read by any CSS file in `src/` is defined by `global.css` or the style block (derived by scanning the files, so a renamed variable cannot leave a component unstyled without failing a test).
+- *(build)* Values for #FF8D25 (**calculated** by `palette.ts`, read from the built `index.html`). Light: ground #FFFAF6, card #FFF4E9, line #FFE6CF, ink #221B15, muted #746F6B, links #A85D18, bars #D4751F, cover #FF8D25 to #D1741E with ink, white flakes; sources teal #1E7B72 and navy #2B4C7E unchanged. Dark: ground #231B13, card #312214, line #412B16, ink #F1EAE4, muted #918A84, links and bars #FF8D25, cover #91541C to #6B4019 with light ink, orange flakes; sources #509891 and #798EAE (lighter than 7b's because the walnut ground is lighter than #121214). Two more rules came out of testing other pack colours: **the fill moves too** (for a mid-tone green, #2E8B57, neither ink nor white reaches 4.5:1 on it, 4.2:1 at best, so the fill steps away from its text colour; #FF8D25 is unchanged), and **the flake colour is derived** (white flakes vanish on a pale-yellow cover, 1.1:1; the flake falls back to the cover's text colour when the preferred one is below 1.5:1 against either cover end). The theme modules are loaded by `vite.config.ts`, so their imports carry `.ts` extensions and the pack JSON an import attribute (`with { type: "json" }`, `allowImportingTsExtensions` in tsconfig): Vite 8 warned that its planned native config loader needs them. Checked in headless Edge at 390 px on the dev database, light and dark.
+
+**7c. Search, document, errors.** Results list (cards with the source colour, date, title, snippet with highlights, the "N 张照片" chip), the year view (strip on top, oldest/newest switch defaulting to oldest, count line), the filter sheet (filters shown only with two or more values, Apply), pager with the page in the URL, the document page (full text, photo fallback box with 去原文看照片, 更早 / 更晚), and the v1 error states (422 next to its field, the zh line for a bad regex with Postgres's message small, 503 by `type`, offline). Unit tests on the pure parts: URL to query and back, year-strip gaps, error mapping.
+
+**7c details (written 2026-12-09, before the code).** Follows sketch v1 screens 2, 3, 4 and 6 (results, filter sheet, document, states), with the v2 changes already decided (cards with the source colour, the "N 张照片" chip, the year view, 更早 / 更晚, no images).
+
+- **Home search box** (v1 screen 1, missing from 7b): under the cover, a search field and a 搜索 button. The text splits on white space, ASCII and the ideographic space U+3000 (zh keyboards type it), into `all` terms (§9.1 item 1); an empty box opens all posts, oldest first, the same as 从头读起. No "try these" chips: picking example words is curation nobody asked for.
+- **URL and query, one module** (`search/url.ts`). `parseSearch(URLSearchParams) -> {query, problems}` and `searchParams(query) -> URLSearchParams`, inverse of each other for every query the app writes (a round-trip test over a table). Known keys are the API's (`all`, `any`, `not`, `regex`, `from`, `to`, `platform`, `source`, `role`, `lang`, `sort`, `page`). **A key the app does not know, or a value it cannot read** (`page=abc`, `sort=x`, a second `regex`), is a problem: the page names it and calls nothing, instead of dropping it (dropping widens the query, the reason the API refuses unknown parameters, §8.1). Range checks (years 1900-2100, term length) are left to the API: its 422 is the one place they are written. The written URL leaves out the defaults (`page=1`, `sort=newest`) so a link stays short; `page_size` is never written (20, the API's default).
+- **Sort default**: `newest`, the API's, for keyword searches (as v1 drew it); every link the app makes for reading in time order (a year, 从头读起, the empty search box) carries `sort=oldest`.
+- **Results page** (`/search`): a search bar on top (the `all` terms joined by a space, a clear button, a 筛选 button with a dot when any sheet field is set); when the query is a single year (`from` = `to`), the year strip with that year marked (`aria-current`) and scrolled into view; a count line (`N 条结果`; for a plain year view, also each source's count that year, from `/api/sources`, so no extra request); the newest/oldest switch; the cards; the pager.
+- **Card**: a dot in the source colour (`var(--src-<platform>)`), the source name (`/api/sources` `name[lang]`, falling back to zh, then to `source_key`), the date; the title as segments, the snippet as segments with `<mark>` for hits and `…` drawn where `cut_before` / `cut_after` say (§7.3: the API never adds one); a "N 张照片" chip when `image_count` > 0 and "N 段视频" when `video_count` > 0. A card with no title, no snippet and no media says 无文字. The whole card is one link to `/d/:id`.
+- **Dates** (`search/dates.ts`): `published_at` is UTC; shown in Asia/Shanghai through `Intl.DateTimeFormat` parts (not `toLocaleString`, whose shape differs per browser), by `date_precision`: `exact` `2008-10-07 20:38`, `day` `2008-10-07`, `month` `2008-10`, `year` `2008`, `unknown` 日期不详. The document page adds 北京时间.
+- **Pager**: ‹ 上一页 / 第 p / N 页 / 下一页 ›, each a link with the page in the URL; none on a single page. A page past the end (`results` empty, `total` > 0) says so with a link to the last page.
+- **Filter sheet** (v1 screen 3), a dialog like the display sheet: years from / to (selects over the years `/api/sources` reports, plus 不限), sources (checkboxes with counts, oldest source first as on About; *(build)* the API lists the mirror first, seen in the first screenshot), sort, then 包含任一词 (`any`), 排除词 (`not`), 正则表达式 (`regex`, monospace, with the §7.2 note: case-insensitive, a newline counts as a space). **A list filter appears only with two or more values** in `/api/sources` (derived, §9.1 item 5): and a filter whose values split the sources exactly as the source filter does (one source per value) is hidden too, since it repeats that filter. In the demo: source shows; platform (one source each) is hidden; role (all `idol`) is hidden; `lang` is not in `/api/sources`, so it never shows (a URL may still carry it). The fields are a draft until 应用, which writes the URL with `page` reset; 清除 empties the draft; Escape and the backdrop close without applying.
+- **Document page** (`/d/:id`, v1 screen 4 with v2's fallback box): a back link (to the results it came from, carried in router state; otherwise to Home), source tag in the source colour, author and role (本人 for `idol`), title, date with 北京时间, the text as paragraphs split at blank lines (single newlines kept as line breaks), then for media: a dashed box "N 张照片" / "N 段视频" with 去原文看照片 (emoticons are not counted, 7a); the main button 去{source} 看原文 to `url`, and 存档副本 when `archive_url` is set (nothing drawn when it is not); then 更早 / 更晚 to `prev_id` / `next_id`, with 已是最早一篇 / 已是最新一篇 at the ends. `text_withheld` (none in the demo) shows v1's state F instead of the text. **Links from the data are only drawn when they are `http:` or `https:`** (`safeHref`); anything else is shown as no link: the API's strings are data (DATAFLOW §5), and a `javascript:` URL in an `href` would run.
+- **Errors, one mapping** (`api/errors.ts`, `describeError(error, online)`, pure): the client keeps the status and the parsed JSON body on `ApiError`; a fetch that rejects is a network failure.
+
+  | Seen | Kind | Shown |
+  | --- | --- | --- |
+  | 422 with `detail[]` | `bad_query`, one entry per `loc[1]` field | next to its field: `all` under the search bar; `any`, `not`, `regex`, `from`, `to` in the sheet and as a line on the page with 修改 (opens the sheet); `type` `bad_regex`: 正则表达式有误 plus Postgres's message small (v1 state A); other types: 这个条件无法搜索 plus the API's message small |
+  | 503 `database_unavailable` | `database` | 暂时无法搜索 + 重试 (state C) |
+  | 503 `search_timeout` | `timeout` | 这次搜索太慢，被停下了 (state D), no retry button: the same query would be stopped again |
+  | 404, or 422 on `/d/:id` | `not_found` | 找不到这一篇 |
+  | fetch rejected, `navigator.onLine` false | `offline` | 现在离线 (state G) |
+  | fetch rejected, online | `unreachable` | 连不上服务器 + 重试 |
+  | anything else | `unknown` | 出错了 (HTTP n) + 重试 |
+
+  A 503 without a known `type` is `unknown`, never guessed from `detail` text (7a). The home year strip keeps its one line. Error text uses a new `--danger` variable: a red (#C62828) fitted to 4.5:1 on ground and card in each scheme like every other text colour (colour pass rules); hits use `--idol` with `--on-idol`, the fill pair that already passes.
+- **Loading**: three skeleton cards (`aria-busy`), state E.
+- **Code**: `search/url.ts`, `search/dates.ts`, `search/filters.ts` (which filters show), `search/Results.tsx`, `ResultCard.tsx`, `FilterSheet.tsx`, `SearchBar.tsx`, `Pager.tsx`, `document/DocumentPage.tsx`, `api/errors.ts`, `api/useLoad.ts` (one loading hook with abort and retry, replacing `useSources`'s own), `ErrorCard.tsx`. Strings in `zh.json` / `en.json`.
+- **Tests** (every one mutation-verified): URL round trip and problems (unknown key, bad page, two regexes, full-width space split, empty box); dates across Shanghai midnight and each precision; filter visibility from sources; error mapping table; `safeHref`; card (marks, `…` only where flagged, chips, 无文字, colour variable); results page with a stubbed `fetch` (loading, list, count line, pager links, page past the end, each error kind, a 422 `regex` shown with its raw message, the year marked); sheet (hidden filters, draft not applied until 应用, 应用 resets the page); document (paragraphs, fallback box, archive link only when set, prev/next and ends, withheld, not found, a `javascript:` URL drawn as no link).
+
+**7d. PWA and the phone check.** Manifest (name, `theme_color` from `pack.json`, snowflake icons), service worker that precaches the app shell only; `/api/*` always goes to the network, so search offline shows the offline state, while cover and About still work. Then Yuhan opens it on her iPhone over the local network (`vite --host`, reachable only on her Wi-Fi): Dynamic Type, dark-mode source-colour bars, install to home screen. Then the `v0.1.0` tag (the merge to `main` needs her OK).
+
+**7d details** (written before the code, 2026-12-09):
+
+- **Manifest** from `pack.json` by `pwa/manifest.ts` (no hand-written copy): `name` and `short_name` = "Fanchive", the project name (Yuhan, 2026-12-10; the first build had `name` = the zh display name + " Fanchive"; the idol's name stays in the header and the tab title), `lang` zh-CN, `id`/`start_url`/`scope` `/`, `display: standalone`. `theme_color` and `background_color` = the light scheme's `--bg` (derived from the pack colour by `palette.ts`), not the raw pack colour: an orange bar above a paper-coloured header is a seam. `index.html` gets two `<meta name="theme-color">` with `prefers-color-scheme` media, light and dark `--bg`. Known: they follow the system scheme, not a forced 显示 choice.
+- **Icons**: one SVG from `pwa/icon.ts` (the cover's light gradient, the white snowflake of `icons/index.tsx`, the glyph inside the maskable safe circle, 40% of the width), rendered to PNG 192, 512 and 180 (`apple-touch-icon`) by `scripts/render_icons.py` (Playwright with the installed Edge, a developer-machine step like the fixture scripts, not in CI). Committed under `web/public/icons/` with `icons.json` (the SHA-256 of the SVG they were rendered from). A test fails when the SVG differs from `iconSvg(pack colour)` or the PNGs were rendered from another SVG: a pack colour change cannot leave stale icons.
+- **Service worker** by `vite-plugin-pwa` (`generateSW`, Workbox): precaches the build output (HTML, JS, CSS, icons, manifest); navigations fall back to `index.html` except `/api/`; no runtime caching, so `/api/*` never touches the service worker's cache and offline search shows 现在离线. *(build)* The browser's own HTTP cache still applies to `/api/*`: the API sends `public, max-age=60` (§8), so for a minute after going offline a search already made, and About's source list, still show their answer. Kept: it is the same answer the network would give. Cover, display settings and About's static sections work offline; after that minute, About's source list shows its load error.
+- **Updates on the next launch**, not mid-read: `registerType: "prompt"` with no prompt UI, so a new worker waits until every tab or the installed app is closed (verified in Edge 2026-12-10, §9.4). Not `autoUpdate` (it reloads the page under a reader); a prompt banner is UI for a rare event, later if needed. Cost: a release reaches a reader one launch late.
+- **Precache list** *(build)*: the glob already covers what `public/` copies into the build, so `includeManifestIcons` is off and `webmanifest` is not in the glob (the plugin adds the manifest itself); otherwise icons and manifest are listed twice. 9 entries, 462 KiB.
+- **Dev server** has no service worker (`devOptions` off); `vite preview` serves the build with the same `/api` proxy as `vite dev`.
+- **Checks**: unit tests on the manifest (fields from the pack, icon files exist), the Workbox options (`/api/...` excluded from the fallback, no runtime caching), the icon drift; then a real-browser run: `vite preview` + `fanchive serve`, Playwright with Edge (localhost is a secure context), wait for the worker, go offline, reload: cover renders, a search shows the offline state.
+- **The iPhone check** is Yuhan's step: `npm run build && npx vite preview --host` on her Wi-Fi. Over plain http on a LAN address the iPhone registers no service worker (it needs https or localhost), so the phone checks Dynamic Type, dark-mode bars, the home-screen icon and standalone launch, not offline. Offline on the phone waits for an https deployment (Phase 2). Steps for her: start Docker Desktop, then in one terminal `cd backend && uv run fanchive serve`, in another `cd web && npm run build && npx vite preview --host`; Windows may ask to allow Node on private networks; open the `Network:` address on the iPhone (same Wi-Fi), then 分享 → 添加到主屏幕. Stop both with Ctrl+C afterwards: `--host` exposes the archive to everyone on that Wi-Fi while it runs.
+- **iPhone check, done (Yuhan, 2026-12-09)** over a localhost.run https tunnel instead of the Wi-Fi address (her OK for that one run; commands in `CLAUDE.md`): text size follows iOS Text Size (Dynamic Type), dark-mode source-colour bars, home-screen icon and label, standalone launch, and offline (home, 显示, 关于 open; a new search shows 现在离线) all as expected. Being https, the tunnel also allowed the offline check the Wi-Fi way could not.
+
+**New dependencies** (all in `web/package.json`, nothing global): react, react-dom, react-router, vite, @vitejs/plugin-react, typescript, vitest, @testing-library/react, jsdom, eslint, typescript-eslint, openapi-typescript, vite-plugin-pwa. Node 24.15 and npm 11.12 are already on this machine. No new backend dependency.
+
+**Not in v1**: highlights inside the document's full text (§9.1 item 8), Representative works, the fact-check page, images (§9.1 Images), per-IP rate limiting (Phase 2).
+
+**Decided (Yuhan, 2026-12-09):** the plan as written, the pack `theme:`/`profile:` schema change, the `web/` dependency list, no Tailwind, the CI `web` job (her OK covers adding it in 7b), the blog reload after the emoticon media type, and pushing.
+
+### 9.3 UI polish pass, 7e (decided 2026-12-09)
+
+Yuhan, 2026-12-09, after the iPhone check: the controls work but the placement is "too loose, like a new frontend guy just finished the features"; she wants compact emoji controls (☀️/🌙 theme, A/A+ text size, 中/EN language), one colour family, uniform buttons and switches, with her rv-simulator (github.com/byhAnita/rv-simulator) as the reference. What that app does, read from its `App.jsx`: compact 28 px icon buttons in one row (each shows what a tap gives: 🌙 in day mode, A+ at standard size), a tinted background and a 1 px border from the same family on every control, pill chips with emoji + label, one gradient main button and outlined secondary ones, pill switches (42x24 track, 16 px knob) for on/off settings, emoji before each settings heading, a centred card panel (radius 18, soft shadow, blurred backdrop).
+
+Proposed for Fanchive:
+
+1. **Header**: name left; right, four square icon buttons in one row (36 px drawn, 44 px tap area): 🌙/☀️ theme, A+/A text size, EN/中 language, ℹ️ About. Each tap applies at once; each shows what a tap gives (as rv-simulator) and carries an `aria-label` naming the action. The display sheet goes (`DisplaySheet.tsx` and its CSS are deleted: needs her OK). Cost: "follow system" stays the default until the first theme tap, after which there is no way back to it; its "her text is never translated" note moves to About.
+2. **One control family** (`web/src/ui/`): `IconButton`, `Chip` (pill, emoji + label, selected = tint + accent border), `Button` (primary = the cover gradient, at most one per screen: 搜索, 应用; secondary = outlined pill), `Segmented` (pill pair, selected = tint, not a full orange fill: sort, any/not). `Switch` only when a real on/off setting appears; today there is none, so none is drawn.
+3. **Colour family**: two new derived colours in `theme/palette.ts`, `--tint` (pack colour faintly over the ground) and `--line-accent` (control borders), each fitted by contrast like the others and tested; solid pack-colour fills only on the primary button and the year bars. Dark (walnut) follows from the same derivation.
+4. **Emoji vocabulary**, one per concept, the same everywhere: 🔍 search, 📅 按年份浏览, 📖 从头读起, 🎛️ 筛选, 📷 photos, 🎬 videos, 🔗 看原文, ℹ️ About. Cover facts with an emoji per field (❄️ 小名, 🎂 生日, ♓ 星座, 🎤 爱好, 🍐 粉丝名): these are idol-specific, so they go into the pack's `profile:` entries (a small pack schema change: needs her OK) rather than into the web code. Source code stays ASCII: emoji live in `zh.json`/`en.json`, the pack, or `\u` escapes.
+5. **Tighter layout**: header 48 px; search field and button joined into one pill with 🔍 inside; cards share one radius, border and padding scale (4/8/12/16 px); the filter sheet keeps its bottom-sheet form (a long form) but takes the new controls.
+
+Build on `feat/ui-polish` (worth abandoning if she dislikes it). Checks: the existing tests move with the controls (labels, `aria-pressed`), new tests for the header buttons and the derived colours, mutation-verified; screenshots at 390 px light and dark before her phone check (a new tunnel needs her OK again).
+
+**Decided (Yuhan, 2026-12-09):** all of the above, including deleting the display sheet (and losing "follow system" after the first theme tap) and the per-fact emoji in the pack.
+
+**7e details (written 2026-12-09, before the code).**
+
+- **Header toggles.** `DisplayProvider` also tracks the system scheme (a `matchMedia` listener) and exposes the scheme in use, so the theme button knows what a tap gives while the theme is still `system`. Pure functions in `display/settings.ts`: `toggleTheme(scheme)` (dark gives `light`, light gives `dark`), `toggleText(text)`, `toggleLang(lang)`. Each button's `aria-label` names the action ("切换到深色"); no `aria-pressed`, since the label already changes (a button that changes both its label and a pressed state reads twice). The About button is a link with the same look. The language note of the old sheet is already in About ("帖子按原文显示，不翻译"), so nothing moves; the `display.*` strings go.
+- **Glyphs, one file.** `web/src/ui/glyphs.json` holds the emoji vocabulary (and the 中 label), keyed by concept; it is language-free, so it is not in `zh.json`/`en.json`. `ui/Glyph.tsx` draws one with `aria-hidden`, so the accessible name of a control is its words only. A test checks that every glyph key is used somewhere in `src/` and every used key exists (derived, not a hand list).
+- **Control family as one CSS module** *(changed from "components")*: `ui/controls.module.css` with `iconButton`, `chip`, `primary`, `secondary`, `segmented`, `field`. Fanchive's controls are `<button>`, `<a>`, router `<Link>`, radio and checkbox labels; one class list applied to each keeps their semantics, where a component per control would need a polymorphic `as` prop for each. `ui/sheet.module.css` takes the backdrop and sheet styles the filter sheet borrowed from `DisplaySheet.module.css`. Radii and spacing as variables in `global.css` (`--r-control` 10 px, `--r-card` 14 px, `--sp-1..4` 4/8/12/16 px).
+  - icon button: 36 px drawn, a pseudo-element widens the tap area to 44 px; tint ground, accent border.
+  - chip: pill, glyph + label; selectable chips (the filter sheet's source checkboxes) wrap a visually hidden checkbox, selected = `:has(input:checked)` with tint and the 3:1 `--idol-mark` border.
+  - primary: the cover gradient with `--on-cover` text (already 5:1 at both ends); one per screen: 搜索 (Home, results), 应用 (filter sheet), 看原文 (document).
+  - secondary: outlined pill on the card surface.
+  - segmented: a pill pair; selected = tint, `--idol-mark` border, bold; replaces the full orange fill of the sort switch.
+- **Colours.** `palette.ts` adds `--tint` (the ground mixed toward the pack colour: 16 % light, 22 % dark) and `--line-accent` (the pack colour faded toward the ground as far as it keeps 1.8:1 on bg and surface: visible, softer than a 3:1 mark). The tint becomes a third ground for every text colour, so ink, muted, idol text, source colours and danger pass 4.5:1 on it too (tested for every test pack colour). Hit marks in results keep the solid fill (the reader's eye finds them).
+- **Pack emoji.** `Fact.emoji`: optional, 1-8 characters, none ASCII (`^[^\x00-\x7F]{1,8}$`). `packs/lina.yaml` gives the five cover facts theirs; `pack.json` is regenerated (the drift test covers it). Cover and About show `emoji label`; a fact without one shows the label alone.
+- **Cover.** Facts become outlined pills on the gradient (outline in the cover text colour at low opacity, no new colour); the name gets the pack icon in the header.
+- **Where the glyphs go**: 🔍 inside the search pill, 📅 the year heading, 📖 从头读起, 🎛️ the filters button, 📷/🎬 the media chips and the document's media box, 🔗 看原文, ℹ️ About, 🌙/☀️ theme. Arrows on 返回 / 更早 / 更晚 are `\u` escapes in the code, not emoji.
+- **Tests.** The `DisplaySheet` tests move to the header (each toggle applies at once, is stored, and its label turns to the opposite action; the theme button while on `system` offers the opposite of the system scheme); palette tests gain the tint as a ground and the accent line minimum; backend tests for `emoji` (accepted, ASCII refused, too long refused); glyph usage test. Each new test mutation-verified.
+
+**7e as built (2026-12-09).** *(build)* notes against the details above:
+
+- Source colours are fitted on bg and surface only, not on the tint: fitting them on the tint darkened Yuhan's teal #1E7B72 to #1D776F, and they never sit on a tint. UI text and idol marks are fitted on all three. Light idol text is now #A15917 (was #B0611A); tint #FFE9D5 light / #533417 dark; accent line #FFA553 (1.88:1) / #704319 (2.02:1). All calculated by `palette.ts`.
+- The filter sheet's sort lists 最早在前 first, as the results page does; its text-field labels take the legend style.
+- The document page's source tag became a pill with the source's dot (as on the result cards); the 4 px left border on a pill read as a stray bracket in the screenshots.
+- Verified: backend ruff, format, pytest 340 passed (with the test database); 5 of 5 backend mutants red. Web typecheck, lint, 276 vitest tests, build; 23 of 23 mutants red; no non-ASCII in `web/src` code; no CRLF; `check_tracked.sh`. Screenshots at 390 px, light and dark, on the dev database through `vite preview` + `fanchive serve` (home, 2007 year view, search 忘, a document, About, the filter sheet).
+- Yuhan's review of the screenshots (2026-12-09): look approved; on About the source tags (粉丝团 / 百科) should be a bit smaller than the fact values. They were already `--fs-small` (13 px), which read as nearly the same size inside a pill; now `--fs-tag` (11 px at standard text, scales with A+) with a tighter pill. Merged into `dev` on her OK; no phone check wanted before merging.
+- Not verified: anything on the iPhone (emoji render in Apple's font there, Segoe on Windows in the screenshots); `:has()` needs iOS 15.4+.
+
+### 9.4 Release v0.1.0 (prepared 2026-12-10)
+
+- Yuhan, 2026-12-10: the zh wording is approved; the app name is the project name, Fanchive (manifest `name` and `short_name`); the README in en and zh gets a short intro to the features, a use guide and the tech stack before the release.
+- v0.1.0 is Phase 1: the app runs on one machine (local Postgres, `fanchive serve`, `vite preview`). Nothing is deployed; public hosting is Phase 2 (§11).
+- Version 0.1.0 in `backend/pyproject.toml` (also served as the OpenAPI version, so `web/openapi.json` is regenerated) and `web/package.json`. Notes in `CHANGELOG.md`.
+- Release steps per CONTRIBUTING.md, each on Yuhan's OK: merge `dev` into `main` with `--no-ff`, tag `v0.1.0`, push `main` and the tag, merge `main` back into `dev`.
+- **Open items closed before the release** (Yuhan, 2026-12-10: "do as your recommendation"):
+  - mypy: strict on `backend/src/`, in CI (TECH_NOTES "mypy strict"); found the `Source` protocol gap (`own_config()`).
+  - Encoding detection: moved to Phase 4 (ROADMAP); no page of either source lacks a declared charset.
+  - Mirror long posts and reposts: checked on the loaded data (SOURCES.md); nothing cut, no reposts.
+  - **README "Run it locally" run from a fresh clone** (2026-12-10, a clone of `dev` in a scratch folder, its own compose project and empty volume, the dev database stopped meanwhile): migrations from empty, load of both sources (51 + 274 inserted, from copies of the saved crawl runs: the crawl commands themselves were verified on 2026-12-06/07 and not repeated against the live sites), `fanchive serve`, `npm ci`, build, preview; through the preview proxy health 200, search 忘 5 hits, sources 274 + 51, manifest name Fanchive. **Found**: "then change the passwords" broke the setup when only `POSTGRES_PASSWORD` was changed, because both database URLs repeated `change-me` (password authentication failed). `.env.example` now builds the URLs from `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` (`${...}`, expanded by the shell's `. ./.env`; Compose reads the file too and `docker compose config` accepted it); the README says to set `POSTGRES_PASSWORD`. An existing `.env` keeps working unchanged.
+  - **Updates on the next launch, verified** (7d left it open): Playwright with Edge on `vite preview`, rebuilding with a marker in between. With the tab open, two reloads still showed the old build while the new worker waited; with every tab closed, the next open showed the new build (reopened at once, after 3 s and after 10 s; and after a browser restart). One run that left the browser's initial blank tab open kept the old build on reopening; cause not pinned down (**unverified**: likely that tab still counted). Not tested on the iPhone.
+
+## 10. Fact-check agent (Phase 3)
+
+Flow for "verify a statement":
+
+1. Extract entities, time range and key terms from the statement (small LLM call or rules).
+2. Retrieve with filters: hybrid search, top-k, prefer higher tiers.
+3. Ask the LLM for a verdict: `supported` / `contradicted` / `not_enough_evidence`, with **exact quoted spans** and document ids.
+4. **Citation check on the server**: every quote must appear verbatim in the cited document. Compare `normalize(quote)` against `text_norm`, since a model often rewrites traditional characters as simplified. Drop any quote that fails and lower the confidence. This blocks made-up citations cheaply.
+5. Return the verdict, citations with role labels, and a note when evidence comes only from fan posts.
+
+BYOK: the user's key is sent per request in a header, used once, never stored or logged. Works with any OpenAI-compatible provider (DeepSeek, Qwen, …), reusing the client pattern from rv-simulator.
+
+Guardrails: answer only from the archive; decline to judge private disputes between people; say "not in the archive" rather than guessing.
+
+Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting verdict accuracy and citation precision per model. This is the part to write up.
+
+## 11. Deployment
+
+- **Local dev**: `docker compose up` → Postgres + API (+ web dev server).
+- **PWA (decided 2026-12-06)**: static hosting on Cloudflare Pages, GitHub Pages or Vercel. Per the maintainer's own checks from mainland China, `*.pages.dev`, `*.github.io` and `*.vercel.app` are reachable there, though sometimes slow. Read the base path from Vite's `import.meta.env.BASE_URL`, never from the hostname: GitHub Pages serves under `/fanchive/`, the other two at `/`.
+- **API (decided 2026-12-06)**: a small VPS in Hong Kong, Japan or Singapore runs `docker-compose.prod.yml` (Postgres, API, Caddy for HTTPS). The PWA calls it cross-origin, so `API_CORS_ORIGINS` lists the PWA origin. Check reachability from mainland China before paying for a year.
+- **Data flow**: `fanchive snapshot export` (pg_dump of content tables) → copy to server → `fanchive snapshot import`. Keep the last N snapshots for rollback.
+- **Backups**: nightly pg_dump on the server.
+
+## 12. Quality and CI
+
+- Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
+- Web: eslint, tsc, vitest, build.
+- Integration tests run against Postgres in a CI service container (`postgres:16`, the compose image; database `fanchive_test`; a throwaway password written in the workflow, no secret: the container lives only for the job and listens only on the runner).
+- CI runs on every push. Nothing merges into `dev` or `main` red. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## 13. Open questions
+
+- **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md). **Decided 2026-12-06 (Yuhan):** the demo stays as is, with the 2010–2018 gap; `weibo_user` becomes the first Phase 4 source instead of entering the demo.
+- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
+- Domain.

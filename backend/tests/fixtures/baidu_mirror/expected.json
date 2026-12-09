@@ -1,0 +1,101 @@
+{
+  "_note": "Written by hand from reading list_items.txt (the raw fields of each item), never generated from parser output. text is one string per line. published_at is dynamic_ctime in UTC. media is [type, url].",
+  "4859845810994736102": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_4859845810994736102&sourceFrom=homepage",
+    "published_at": "2026-11-29T10:41:09+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["感谢北京领养日 的礼物🎁", "希望大家想要养毛孩子的时候 可以多多考虑领养 一起给流浪动物一个家❤️"],
+    "media": [
+      ["image", "http://pics1.baidu.com/feed/1b4c510fd9f9d72ab03022a31e908626359bbb01.jpeg?token=05f802e2a2b87741f9e99e2db6771795"],
+      ["image", "http://pics2.baidu.com/feed/7aec54e736d12f2e8be4435585787b708435686b.jpeg?token=39baa30f04272b6d70f1aca1c619a53e"]
+    ]
+  },
+  "4000827144578526068": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_4000827144578526068&sourceFrom=homepage",
+    "published_at": "2026-11-24T16:00:05+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["限定「nana」时刻 ", "如果你也喜欢的话~娜就一起来集卡吧~"],
+    "media": []
+  },
+  "649135209600812685": {
+    "url": "https://mbd.baidu.com/newspage/data/videoshare?nid=sv_649135209600812685&sourceFrom=homepage",
+    "published_at": "2026-11-24T01:36:48+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["Stage ✨ #厉娜#"],
+    "media": [
+      ["video", "https://vd3.bdstatic.com/mda-skp299w0yqy8kf1a/540p/h264_cae/1795484206232616083/mda-skp299w0yqy8kf1a.mp4"]
+    ]
+  },
+  "5058310073574130132": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_5058310073574130132&sourceFrom=homepage",
+    "published_at": "2026-11-21T16:00:32+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["#厉娜新歌那是一瞬间的喜欢#", "小雪在小雪唱了首歌[心]", "Q音：[网页链接]", "酷狗：[网页链接1]", "酷我：[网页链接2]", "#七号打歌中心#"],
+    "media": [
+      ["image", "http://pics6.baidu.com/feed/fcfaaf51f3deb48fb35104a2efbc9e3b2cf578c3.jpeg?token=74e7784a8caccdc4232c3b79493e3820"]
+    ]
+  },
+  "6126964907242091815": {
+    "url": "https://mbd.baidu.com/newspage/data/videoshare?nid=sv_6126964907242091815&sourceFrom=homepage",
+    "published_at": "2026-11-16T05:39:12+00:00",
+    "author_name": null,
+    "text": ["那是一瞬间的喜欢  我想哼成旋律", "", "词曲：彭楚粤", "剪辑：彭楚粤", "拍摄：彭楚粤 & Yang & Lulu", "感谢鼎力支持的“超强团队”[并不简单]", "", "#厉娜新歌那是一瞬间的喜欢#"],
+    "media": [
+      ["video", "http://vd3.bdstatic.com/mda-skf7zxbtfqudxd0f/cae_h264/1794808020905924899/mda-skf7zxbtfqudxd0f.mp4"]
+    ]
+  },
+  "3944002059961841304": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_3944002059961841304&sourceFrom=homepage",
+    "published_at": "2026-10-19T08:15:07+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["#厉娜#"],
+    "media": [
+      ["image", "http://pics2.baidu.com/feed/9922720e0cf3d7cab0b71e261ba0c71b6a63a96b.jpeg?token=c243fb71cb85bdb86acfea7eda4cdb38"],
+      ["image", "http://pics1.baidu.com/feed/5243fbf2b21193130c0f828a8d8775c590238d8a.jpeg?token=0378a121d2bd6d6a7c7d5b2d30bafea9"],
+      ["image", "http://pics2.baidu.com/feed/9c16fdfaaf51f3de1fe209947c51890d382979c4.jpeg?token=cb4c1bbdd4cb981d450a72c00a1ce296"],
+      ["image", "http://pics6.baidu.com/feed/0ff41bd5ad6eddc4e8553dafd064cfef53663302.jpeg?token=f391226a8a7f573bdfe062583e12b9e4"],
+      ["image", "http://pics4.baidu.com/feed/0e2442a7d933c895c1d7d4d139ac0ae2800200c4.jpeg?token=c034564effc0d5948aaa54d5eab5d84d"],
+      ["image", "http://pics4.baidu.com/feed/eaf81a4c510fd9f903417a89c292ad382a34a4ca.jpeg?token=2cc97efcecde36b7d44275cffcf94d2b"],
+      ["image", "http://pics1.baidu.com/feed/267f9e2f07082838398666a55326d0134e08f1ce.jpeg?token=cf3423738a4e44575d7ef09fd5e2d7ee"],
+      ["image", "http://pics6.baidu.com/feed/f3d3572c11dfa9ecbab0fb418a6f8e11908fc118.jpeg?token=bbfad7531089724bfedc2e0893b19e46"],
+      ["image", "http://pics7.baidu.com/feed/78310a55b319ebc49cca33866a99b6ee1f171654.jpeg?token=00cdb35a473624443bd3ae94603fed1c"]
+    ]
+  },
+  "3605739618364337173": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_3605739618364337173&sourceFrom=homepage",
+    "published_at": "2023-04-07T02:21:33+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["须臾数年间，跳出舒适圈，尝试过Trap Funk、世界音乐、复古disco等。也一直有朋友跟我说，还是想听我唱情歌, 然后就遇到了这首《一万次心动》，让我想起了当年选择走上这条路的样子。", "", "很多时候想挑战自己，想展现自己的更多面，但往往大家所期待的所喜欢的依旧是你最本真的样子。希望这首歌你们能喜欢"],
+    "media": []
+  },
+  "5066278174426017450": {
+    "url": "https://mbd.baidu.com/newspage/data/videoshare?nid=sv_5066278174426017450&sourceFrom=homepage",
+    "published_at": "2022-04-09T05:11:02+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["放下生活的微凉拥抱春日的阳光"],
+    "media": [
+      ["video", "https://vd3.bdstatic.com/mda-nd882vzzj8h3d21b/540p/h264_cae_delogo/1649482947414735363/mda-nd882vzzj8h3d21b.mp4"]
+    ]
+  },
+  "5196358861000439079": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_5196358861000439079&sourceFrom=homepage",
+    "published_at": "2021-09-13T03:53:52+00:00",
+    "author_name": "歌手厉娜",
+    "text": ["朝阳区亚瑟报道 [笑哭]"],
+    "media": [
+      ["image", "http://pics0.baidu.com/feed/fcfaaf51f3deb48fd4f2ea33502326202cf5780d.jpeg?token=07aaf49204183fce594e4ade96e55f8c"],
+      ["image", "http://pics0.baidu.com/feed/242dd42a2834349b1ba925e16bd609c737d3bee8.jpeg?token=16c741b8e417ed3f8d3f241328ad057b"],
+      ["image", "http://pics2.baidu.com/feed/29381f30e924b899df36a0edf03a019c0b7bf6a7.jpeg?token=bfc698b82f2d6389150084acac5264d8"],
+      ["image", "http://pics5.baidu.com/feed/18d8bc3eb13533fa1cf1f31708efe11641345b0d.jpeg?token=e0264e6c21127e8242671776b69a6439"]
+    ]
+  },
+  "4945115501853884525": {
+    "url": "https://mbd.baidu.com/newspage/data/dtlandingwise?nid=dt_4945115501853884525&sourceFrom=homepage",
+    "published_at": "2020-08-06T06:02:21+00:00",
+    "author_name": "歌手厉娜",
+    "text": [],
+    "media": [
+      ["image", "http://pics0.baidu.com/feed/f31fbe096b63f62416f71fdd25c6feff184ca3cb.jpeg?token=107dd92a12503928310232297b5ddd8c"]
+    ]
+  }
+}

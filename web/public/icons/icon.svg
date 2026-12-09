@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#FF8D25"/><stop offset="1" stop-color="#D1741E"/>
+</linearGradient></defs>
+<rect width="512" height="512" fill="url(#g)"/>
+<g transform="translate(256 256) scale(13.5929)" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round">
+<g transform="rotate(0)"><path d="M0 0V-10.5"/><path d="M0 -4.5L-2.6 -7M0 -4.5L2.6 -7"/><path d="M0 -7.5L-1.8 -9.3M0 -7.5L1.8 -9.3"/></g><g transform="rotate(60)"><path d="M0 0V-10.5"/><path d="M0 -4.5L-2.6 -7M0 -4.5L2.6 -7"/><path d="M0 -7.5L-1.8 -9.3M0 -7.5L1.8 -9.3"/></g><g transform="rotate(120)"><path d="M0 0V-10.5"/><path d="M0 -4.5L-2.6 -7M0 -4.5L2.6 -7"/><path d="M0 -7.5L-1.8 -9.3M0 -7.5L1.8 -9.3"/></g><g transform="rotate(180)"><path d="M0 0V-10.5"/><path d="M0 -4.5L-2.6 -7M0 -4.5L2.6 -7"/><path d="M0 -7.5L-1.8 -9.3M0 -7.5L1.8 -9.3"/></g><g transform="rotate(240)"><path d="M0 0V-10.5"/><path d="M0 -4.5L-2.6 -7M0 -4.5L2.6 -7"/><path d="M0 -7.5L-1.8 -9.3M0 -7.5L1.8 -9.3"/></g><g transform="rotate(300)"><path d="M0 0V-10.5"/><path d="M0 -4.5L-2.6 -7M0 -4.5L2.6 -7"/><path d="M0 -7.5L-1.8 -9.3M0 -7.5L1.8 -9.3"/></g>
+</g></svg>

@@ -1,0 +1,87 @@
+.cover {
+  position: relative;
+  overflow: hidden;
+  padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + 26px);
+  background: linear-gradient(135deg, var(--cover-from), var(--cover-to));
+  color: var(--on-cover);
+}
+
+.flake {
+  position: absolute;
+  color: var(--flake);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.title {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-title);
+  line-height: 1.2;
+}
+
+.title span + span {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.facts {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+/* A pill outlined in the cover's own text colour: no new colour to fit. */
+.fact {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: var(--fs-small);
+}
+
+.fact::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.fact dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.85;
+}
+
+.fact dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+}
+
+.source {
+  position: relative;
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-small);
+  opacity: 0.9;
+}
+
+.source a {
+  color: inherit;
+}

@@ -1,0 +1,70 @@
+/*
+  Type and layout only. Every colour variable (--bg, --ink, --idol-text,
+  --src-<platform>, ...) comes from the <style data-theme> block that
+  src/theme/vitePlugin.ts writes into index.html, one rule per data-scheme
+  (DESIGN 9.2 "7b colour pass"). palette.test.ts checks that every var() read by
+  a CSS file is defined there or here.
+*/
+
+:root {
+  --text-scale: 1;
+  --fs-tag: calc(var(--text-scale) * 0.6875rem);
+  --fs-small: calc(var(--text-scale) * 0.8125rem);
+  --fs-body: calc(var(--text-scale) * 1rem);
+  --fs-h2: calc(var(--text-scale) * 1.125rem);
+  --fs-title: calc(var(--text-scale) * 1.5rem);
+
+  /* One radius and spacing scale for every control and card (DESIGN 9.3). */
+  --r-control: 10px;
+  --r-card: 14px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+}
+
+:root[data-text="large"] {
+  --text-scale: 1.2;
+}
+
+html {
+  font-family: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* iOS Dynamic Type: the system text size sets 1rem (unverified on Yuhan's iPhone until 7d). */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+
+a {
+  color: var(--idol-text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Read by screen readers, not drawn. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

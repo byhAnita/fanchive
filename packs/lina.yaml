@@ -1,0 +1,135 @@
+# Source pack: 厉娜 (Li Na, 2006 Super Girl)
+# Config only. Never put crawled content here.
+# TODO markers are values to confirm during the Phase 0 spike.
+
+pack: lina
+version: 1
+display_name:
+  zh: 厉娜
+  en: Li Na
+
+# Idol theme and profile facts for the web app (DESIGN 9.1 table, 9.2 7a).
+# Every fact comes from a listed source; nothing added from memory. fc wins over bk.
+# `en` only where the fact reads the same in English; otherwise the zh value shows.
+theme:
+  color: "#FF8D25"                   # 保护色, from the fan club post
+  color_source: fc
+  icon: snowflake
+
+profile:
+  sources:
+    - id: fc
+      name: { zh: 官方粉丝团微博, en: Official fan club (Weibo) }
+      tag: { zh: 粉丝团, en: Fan club }
+      url: https://weibo.com/8247893918/5373651860063814
+    - id: bk
+      name: { zh: 百度百科, en: Baidu Baike }
+      tag: { zh: 百科, en: Baike }
+      url: https://baike.baidu.com/item/%E5%8E%89%E5%A8%9C/2003055
+  facts:
+    - { key: name, label: { zh: 姓名, en: Name }, value: { zh: 厉娜 }, source: fc, shown_on: title }
+    - { key: english_name, label: { zh: 英文名, en: English name }, value: { zh: LiNa, en: LiNa }, source: fc, shown_on: title }
+    - { key: nickname, label: { zh: 小名, en: Nickname }, value: { zh: 小雪 }, source: fc, shown_on: cover, emoji: ❄️ }
+    - { key: birthday, label: { zh: 生日, en: Birthday }, value: { zh: 1983年2月23日, en: "1983-02-23" }, source: fc, shown_on: cover, emoji: 🎂 }
+    - { key: star_sign, label: { zh: 星座, en: Star sign }, value: { zh: 双鱼座 }, source: fc, shown_on: cover, emoji: ♓ }
+    - { key: hobby, label: { zh: 爱好, en: Hobby }, value: { zh: 唱歌 }, source: fc, shown_on: cover, emoji: 🎤 }
+    - { key: fan_name, label: { zh: 粉丝名, en: Fan name }, value: { zh: 雪梨 }, source: fc, shown_on: cover, emoji: 🍐 }
+    - { key: weibo, label: { zh: 微博, en: Weibo }, value: { zh: "@厉娜" }, source: fc, shown_on: about }
+    - { key: residence, label: { zh: 居住地, en: Lives in }, value: { zh: 北京 }, source: fc, shown_on: about }
+    - { key: birthplace, label: { zh: 出生地, en: Birthplace }, value: { zh: 浙江省金华市磐安县 }, source: bk, shown_on: about }
+    - key: blood_type
+      label: { zh: 血型, en: Blood type }
+      value: { zh: A型 }
+      source: bk
+      ref: https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATPOKzPr1Yy_EP9WvuLWAUORzzqIPmGapB57gVZg-5Zky6v5qEUXIv5UtMYNAz7HzAlQ
+      shown_on: about
+    - key: height
+      label: { zh: 身高, en: Height }
+      value: { zh: 166 cm, en: 166 cm }
+      source: bk
+      ref: https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug
+      shown_on: about
+    - { key: gender, label: { zh: 性别, en: Gender }, value: { zh: 女 }, source: bk, shown_on: about }
+    - { key: ethnicity, label: { zh: 民族, en: Ethnicity }, value: { zh: 汉族 }, source: bk, shown_on: about }
+    - { key: nationality, label: { zh: 国籍, en: Nationality }, value: { zh: 中国 }, source: bk, shown_on: about }
+
+# The project is about 2005-2015. The demo takes her own two accounts whole,
+# so the range reaches the present (decided 2026-12-06, DESIGN "Demo scope").
+range:
+  from: 2005-01-01
+  to: 2026-12-31
+
+entities:
+  - id: lina
+    primary: 厉娜
+    aliases:
+      zh: [厉娜, 小雪, 娜娜]        # TODO: confirm common nicknames
+      en: [Li Na, Lina]
+  - id: xufei
+    primary: 许飞
+    aliases:
+      zh: [许飞, 飞飞]
+      en: [Xu Fei]
+
+# Credibility: role is who posted; featured/curation are quality signals.
+role_weights:
+  idol: 1.0                          # the idol's own accounts
+  official: 0.9                      # studio, company
+  fanclub: 0.8
+  media: 0.7
+  fan: 0.4
+featured_boost: 0.2
+
+sources:
+  # --- Demo sources (Phase 1) ---
+  - type: baidu_mirror
+    key: lina_weibo_baidu
+    uk: eO3agWmkU93jUJMheEtsCw        # Baidu homepage id; mirrors her Weibo
+    mirrors: weibo
+    role: idol
+    name: { zh: 厉娜（微博，百度镜像）, en: Li Na (Weibo via Baidu) }
+    # Copied from the page a phone browser got on 2026-12-06: Baidu leaves them out of
+    # the page it sends our own user agent (DESIGN 5.4; how to refresh: SOURCES.md).
+    browser_tab_url: 'https://mbd.baidu.com/webpage?tab=main&uk=eO3agWmkU93jUJMheEtsCw&user_type=star&params=%7B%22avatar%22%3A%22https%3A%5C%2F%5C%2Favatar.bdstatic.com%5C%2Fit%5C%2Fu%3D3511217094%2C719275394%26fm%3D3012%26app%3D3012%26autime%3D1795085332%26size%3Db200%2C200%22%2C%22display_name%22%3A%22%5Cu6b4c%5Cu624b%5Cu5389%5Cu5a1c%22%2C%22islogin%22%3A%220%22%2C%22isself%22%3A0%2C%22v_type%22%3A1%2C%22wendaType%22%3A0%2C%22is_attention%22%3A%220%22%2C%22third_id%22%3A%2211084%22%7D&num=10&type=newhome&action=dynamic&format=html&homepage_source=na&firsttab=main'
+    browser_page_version: "20261028145235"
+
+  - type: sina_blog
+    key: lina_blog
+    blog_host: nana223
+    uid: "1282376182"
+    role: idol
+    name: { zh: 厉娜的博客, en: Li Na's blog }
+
+  # --- Later sources (Phase 4), disabled ---
+  - type: weibo_user
+    key: lina_official
+    name: { zh: 厉娜（微博）, en: Li Na (Weibo) }
+    uid: "TODO"
+    role: idol
+    enabled: false                   # first Phase 4 source: the mirror lacks 2009-2018-11
+
+  - type: tieba_bar
+    key: tieba_lina
+    name: { zh: 厉娜吧, en: Li Na bar (Tieba) }
+    bar: 厉娜
+    role: fan
+    only_featured: true
+    include_replies: true
+    enabled: false
+
+  - type: wayback
+    key: wayback_ent
+    name: { zh: 新浪娱乐（网页存档）, en: Sina Entertainment (Wayback Machine) }
+    role: media
+    url_prefixes:                    # TODO: pick sites and paths in a later spike
+      - "ent.sina.com.cn/*"
+    match_any: [厉娜]
+    enabled: false
+
+  - type: mangou_import
+    key: mangou_feixue
+    name: { zh: 飞雪档案馆, en: Feixue Archive (mangou.dev) }
+    role: fan                        # per-item role from their categories
+    curated_by: mangou
+    only_entities: [lina]
+    enabled: false                   # only with the owner's permission
