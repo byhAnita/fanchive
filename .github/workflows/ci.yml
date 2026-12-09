@@ -58,3 +58,35 @@ jobs:
           TEST_DATABASE_URL: postgresql+psycopg://fanchive:ci-only@127.0.0.1:5432/fanchive_test
           REQUIRE_TEST_DATABASE: "1" # a missing URL fails the run instead of skipping 12 tests
         run: uv run pytest
+
+  # The PWA (DESIGN 9.2 7b). web/openapi.json and web/src/generated/pack.json are
+  # drift-checked by the backend job's pytest; src/generated/api.ts is not committed
+  # and is rebuilt from openapi.json by the npm pre* scripts below.
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install (fails if package-lock.json is out of date)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

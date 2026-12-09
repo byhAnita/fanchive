@@ -23,6 +23,8 @@ build/
 # Node
 node_modules/
 web/dist/
+# rebuilt from web/openapi.json by npm run gen (DESIGN 9.2 7b)
+web/src/generated/api.ts
 
 # Editors / OS
 .vscode/*

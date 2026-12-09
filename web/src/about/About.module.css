@@ -1,0 +1,116 @@
+.about {
+  padding: 1rem;
+}
+
+.about h1 {
+  margin: 0 0 1rem;
+  font-size: var(--fs-title);
+}
+
+.about h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: var(--fs-h2);
+}
+
+.about a {
+  color: var(--idol-text);
+}
+
+.facts {
+  margin: 0;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fact dt {
+  color: var(--muted);
+}
+
+.fact dd {
+  margin: 0;
+}
+
+.about .tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+
+.about .ref {
+  font-size: var(--fs-small);
+}
+
+.sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  --src: var(--src-light);
+  margin-bottom: 1rem;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--src);
+}
+
+:global([data-scheme="dark"]) .source {
+  --src: var(--src-dark);
+}
+
+.source h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--src);
+}
+
+.source p {
+  margin: 0.25rem 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.bars {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.bars a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 28px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.barTrack {
+  display: flex;
+  align-items: flex-end;
+  width: 14px;
+  height: 2.5rem;
+}
+
+.bar {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--src);
+}
+
+.barYear {
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}

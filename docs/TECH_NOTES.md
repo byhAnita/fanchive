@@ -305,3 +305,33 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** what a URL means is a fact about the platform, and the adapter is where platform facts live; a URL pattern in the search SQL would be the second place that knows Sina's paths. The reload went through the normal `load` (51 rows updated, a second reload 0), no migration. Counting in SQL keeps each result small; a post in the dev database has up to 11 media. On the dev database: 695 images, 43 videos, and 6 posts that held only smileys now show no photos.
 
 **Cost:** a new smiley host on some other platform is a parser change and a reload. The jsonpath string needs an explicit cast to Postgres's `jsonpath` type, or the driver sends it as `character varying` and Postgres finds no such function (seen: `UndefinedFunction` with the cast removed).
+
+## Theme colours derived by contrast ratio (2026-12-09)
+
+**What:** `web/src/theme/palette.ts` computes every colour from three inputs: the pack colour, the two scheme grounds, one colour per platform. Text shades are the input mixed toward black (light scheme) or white (dark) in 1 % steps until the WCAG 2 contrast ratio reaches 4.5:1; text on the idol fill is dark ink or white, whichever contrasts more.
+
+**Instead of:** hand-picked shades per scheme (the sketch's #B85600 link colour), written into CSS.
+
+**Why:** a second pack with another colour gets legible text with no designer, and the numbers are tests, not claims. Writing the rule settled an open item: the sketch's source colours fail on the dark ground (teal 3.7:1, navy 2.2:1, calculated), so dark mode now uses #378A82 and #667EA2. For #FF8D25 the derived light link is #B0611A (4.6:1) rather than #B85600 (4.8:1). 46 of 46 web mutants went red, including the dark shade computed with the light rule.
+
+**Cost:** a mixed shade is a little greyer than one a designer would choose; the ratio is a floor, not a judgement of taste. The scheme grounds are written twice (CSS for the first paint, TypeScript for the maths); a test reads `global.css` and compares.
+
+## Display settings before the first paint, kept honest by a differential test (2026-12-09)
+
+**What:** a 20-line inline script in `web/index.html` reads the stored theme, text size and language and sets `data-scheme`, `data-text` and `lang` on `<html>` before any CSS or bundle loads. `display.test.ts` runs that exact script text in jsdom for 26 stored-value and system-setting cases and compares the attributes with what `src/display/settings.ts` computes.
+
+**Instead of:** applying the settings from React after the bundle loads (a white flash for dark-mode users on every visit); or one implementation shared by both (an inline script cannot import a module).
+
+**Why:** two implementations of one rule drift silently; a differential test (same inputs to both, outputs must match) turns drift into a red build. Writing it found a dead branch in the script (a language check whose result never changed the output), now removed.
+
+**Cost:** jsdom runs inline scripts in its own inner window, which the test's `window` and `vi.stubGlobal` cannot patch; the `matchMedia` stub is therefore itself a script run first. The file opts into `runScripts: "dangerously"`.
+
+## API types generated from the committed OpenAPI file, not committed themselves (2026-12-09)
+
+**What:** `npm run gen` turns `web/openapi.json` into `web/src/generated/api.ts` (openapi-typescript); npm `pre*` scripts run it before dev, typecheck, lint, test and build. The output is git-ignored.
+
+**Instead of:** committing `api.ts` with its own drift check (DESIGN 9.2 first said so).
+
+**Why:** a file that is rebuilt before every use cannot be stale, so it needs no check; `openapi.json` stays the one committed copy and its drift test (backend job) covers the chain. A renamed API field is a TypeScript error in the web app.
+
+**Cost:** a fresh clone shows red imports in the editor until the first `npm run gen` (any npm script does it). openapi-typescript 7.13 accepts only TypeScript 5.x while TypeScript 7 is current; typescript-eslint stops below 6.1, so the web app pins TypeScript 5.9.

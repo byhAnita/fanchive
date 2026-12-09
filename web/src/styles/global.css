@@ -1,0 +1,71 @@
+/*
+  One variable block per scheme, keyed by data-scheme, which the boot script in
+  index.html sets before the first paint (DESIGN 9.2 7b). --bg and --ink also
+  live in src/theme/palette.ts SCHEMES; palette.test.ts keeps them equal.
+  The idol variables (--idol, --on-idol, --idol-text-light, --idol-text-dark)
+  are set by main.tsx from the pack colour.
+*/
+
+:root {
+  --text-scale: 1;
+  --fs-small: calc(var(--text-scale) * 0.8125rem);
+  --fs-body: calc(var(--text-scale) * 1rem);
+  --fs-h2: calc(var(--text-scale) * 1.125rem);
+  --fs-title: calc(var(--text-scale) * 1.5rem);
+}
+
+:root[data-text="large"] {
+  --text-scale: 1.2;
+}
+
+:root[data-scheme="light"] {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --ink: #1A1A1A;
+  --surface: #F2F2F4;
+  --muted: #5A5A60;
+  --line: #DCDCE0;
+  --idol-text: var(--idol-text-light);
+}
+
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+  --bg: #121214;
+  --ink: #ECECEC;
+  --surface: #1F1F23;
+  --muted: #A3A3AB;
+  --line: #34343A;
+  --idol-text: var(--idol-text-dark);
+}
+
+html {
+  font-family: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* iOS Dynamic Type: the system text size sets 1rem (unverified on Yuhan's iPhone until 7d). */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+
+a {
+  color: var(--idol-text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

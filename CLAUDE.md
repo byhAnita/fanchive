@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-08
+## Pick up here — 2026-12-09
 
 - Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -55,10 +55,15 @@ Context for Claude Code and Codex working in this repo.
 - Done (sketch v2, 2026-12-08): plain page on claude.ai (https://claude.ai/artifact/JgMVjifg2bBU3ozmJ91mhA, private) and six PNGs; built by a scratch script, not in the repo; proposals P1, P2 and the colour changes in DESIGN 9.1 "Sketch v2". Pushed through 043e50d on her OK.
 - Yuhan, 2026-12-09: yes to P1 (从头读起), P2 (更早/更晚) and the teal Weibo colour, and to every other sketch v2 proposal (DESIGN 9.1 "Decided"); OK'd pushing; `dev` pushed through d964ff6.
 - Decided (Yuhan, 2026-12-09): the PWA build plan, DESIGN 9.2 (batches 7a-7d; ROADMAP step 7), with all its asks: pack `theme:`/`profile:` schema change, the `web/` dependency list, no Tailwind, the CI web job (added in 7b), reloading the blog after the emoticon media type. OK'd pushing c924c4c and this commit.
-- Done (step 7a, 2026-12-09): DESIGN 9.2 "7a details" written first. Pack `theme:`/`profile:` (`packs.py` models, `packs/lina.yaml` = the DESIGN 9.1 table; fan name corrected to 雪梨, the 🍐 in the FC post is its bullet), `export.py` + `fanchive export-web` / `fanchive openapi`, committed `web/src/generated/pack.json` and `web/openapi.json` with a drift test (`tests/unit/test_export.py`, runs in the existing CI job: no CI change), media type `emoticon` (`sina_blog:2`, four URL prefixes), `image_count`/`video_count` in search results (jsonpath, needs the `jsonpath` cast), `prev_id`/`next_id` on documents (row-value comparison), 503 body `{detail, type}` declared on every route. Why each: `docs/TECH_NOTES.md`.
+- Done (step 7a, 2026-12-09): DESIGN 9.2 "7a details" written first. Pack `theme:`/`profile:` (`packs.py` models, `packs/lina.yaml` = the DESIGN 9.1 table; fan name 雪梨, confirmed by Yuhan; 🍐 is the fans' emoji for it, not part of the name), `export.py` + `fanchive export-web` / `fanchive openapi`, committed `web/src/generated/pack.json` and `web/openapi.json` with a drift test (`tests/unit/test_export.py`, runs in the existing CI job: no CI change), media type `emoticon` (`sina_blog:2`, four URL prefixes), `image_count`/`video_count` in search results (jsonpath, needs the `jsonpath` cast), `prev_id`/`next_id` on documents (row-value comparison), 503 body `{detail, type}` declared on every route. Why each: `docs/TECH_NOTES.md`.
 - Verified (step 7a): ruff, ruff format; pytest 336 passed with `TEST_DATABASE_URL`; 31 of 31 mutants red; blog reloaded into the dev database on Yuhan's OK (51 updated, a second reload 51 unchanged); real data through the API: 695 images + 43 videos over 325 documents (blog 149 images, 39 emoticons), the next_id chain walks all 325 once from 2007-03-16 with every prev_id pointing back.
 - Known (step 7a): Docker Desktop lives in `%LOCALAPPDATA%/Programs/DockerDesktop`; a stray `inspect.py` in the session scratchpad shadowed the stdlib for scripts run from there (run scratch scripts from a subfolder).
-- Next action: push 7a (needs Yuhan's OK), then batch 7b (`web/` skeleton), docs first.
+- Yuhan, 2026-12-09: OK'd pushing 61e3e61 (pushed); fan name 雪梨, 🍐 is the fans' emoji for it.
+- Done (step 7b, 2026-12-09): DESIGN 9.2 "7b details" written first. `web/`: React 19, react-router 8, Vite 8, TypeScript 5.9 (pinned: see DESIGN), vitest 5 + jsdom, ESLint 10 + typescript-eslint; header (显示, 关于), display settings sheet (theme, text size, language; boot script in `index.html`), cover from the pack's `title`/`cover` facts, year strip from `/api/sources`, 从头读起, About (guide, profile with source tags, sources oldest first with per-year bars, privacy and takedown, contact = GitHub issues); `/search` and `/d/:id` are placeholders until 7c. Colours derived by contrast ratio; i18n in `zh.json`/`en.json`; API types generated, not committed. CI `web` job added (Yuhan's OK in 7b plan). Beyond the approved list: `@types/react`, `@types/react-dom`, `@testing-library/dom` (required by it). Why each: `docs/TECH_NOTES.md`.
+- Verified (step 7b): `npm ci` from clean, typecheck, lint, 88 vitest tests, `vite build`; 46 of 46 mutants red (3 first survived: two tests strengthened, one dead branch removed from the boot script); real app on the dev database through the Vite proxy, screenshots in headless Edge at 390 px, light and dark (home, About). Dark-mode source colours: settled by calculation, the sketch's fail, derived ones used.
+- Not verified (step 7b): the CI `web` job on GitHub (runs on the next push); Dynamic Type and install on Yuhan's iPhone (7d); the display sheet in a real browser (tested in jsdom only).
+- Open for Yuhan (step 7b): the About texts (zh drafted by Claude: guide, privacy and takedown); a dedicated contact address instead of GitHub issues; the derived link colour #B0611A instead of the sketch's #B85600.
+- Next action: push 7b (needs Yuhan's OK), then batch 7c (search, document, errors), docs first.
 
 ## Project
 
@@ -99,7 +104,11 @@ cd backend && uv run fanchive openapi --out ../web/openapi.json   # no database;
 cd backend && uv run fanchive export-web --pack ../packs/lina.yaml --out ../web/src/generated/pack.json   # theme + profile for the web build; same drift test
 ```
 
-Planned (Phase 1): `cd web && npm install && npm run dev`.
+```bash
+cd web && npm ci                       # Node 24; installs into web/node_modules only
+cd web && npm run dev                  # http://localhost:5173 (IPv6 localhost, not 127.0.0.1); proxies /api to fanchive serve on 127.0.0.1:8000
+cd web && npm run typecheck && npm run lint && npm test && npm run build   # same steps as the CI web job
+```
 
 ## Conventions
 
