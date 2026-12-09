@@ -2,9 +2,9 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10
+## Pick up here — 2026-12-10 (after v0.1.0)
 
-- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
+- Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
 - Done (Phase 0 skeleton, 2026-12-06): `backend/` uv package (src layout, console script `fanchive`, ruff + pytest), `docker-compose.yml` (Postgres 16, localhost only), `.github/workflows/ci.yml` (tracked-files guard, `uv sync --locked`, ruff, pytest), `scripts/check_tracked.sh`. Why each choice: `docs/TECH_NOTES.md`.
 - Verified: `uv run ruff check`, `ruff format --check`, `pytest` (1 passed) in `backend/`; the packaging test fails when the entry point is broken; `check_tracked.sh` fails on a tracked `data/` file, `.env`, `backend/.env.local` and `cookies-*.txt`, passes on `.env.example` (scratch clone); `docker compose config` passes with `.env.example` and fails loudly without values; `docker compose up -d --wait db` reaches healthy, `select version()` returns PostgreSQL 16.16, port bound to 127.0.0.1 only; first CI run on GitHub passed (fec66c5, actions run 47623614174).
@@ -87,8 +87,9 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-10: the zh wording (About, 7c screens) approved as is; app name = the project name, Fanchive (manifest `name` and `short_name`; the idol's name stays in the header and tab title); README en/zh rewritten with features, use guide, run-locally steps and tech stack (her request). Release prep (DESIGN 9.4): version 0.1.0 in `backend/pyproject.toml` (`uv.lock`, `web/openapi.json` regenerated) and `web/package.json`, `CHANGELOG.md`, ROADMAP Phase 1 ticked except mypy (open) and encoding detection (not needed for v0.1.0).
 - Yuhan, 2026-12-10: "do as your recommendation" on the open Phase 1 items and the not-verified list. Done (DESIGN 9.4 "Open items closed"): mypy strict on `backend/src/` (`[tool.mypy]`, pydantic plugin, `py.typed`; found the `Source` protocol gap, now `own_config()`), CI step in its **own commit dd4fc1b** (CI change: flagged to her, droppable before the push); encoding detection moved to Phase 4; mirror long posts/reposts checked on loaded data; README run from a fresh clone (found the `.env.example` password trap, URLs now built from `POSTGRES_*`); service-worker update on next launch verified in Edge. Audits: `npm audit --omit=dev` 0, `pip-audit` runtime and dev 0; history scan: no secrets.
 - Verified (2026-12-10): ruff, format, `uv run mypy` (37 files clean; red on a planted error), pytest 341 passed with the test database; new registry test red on 3 of 3 mutants. **Not verified**: the mypy step on GitHub's CI (runs on the next push).
-- Left on disk: the fresh-clone check's stopped container `fanchive-fresh-db-1` and its volume (deleting needs her OK: `cd <scratchpad>/fanchive-fresh && docker compose down -v`).
-- Next action: on Yuhan's OK, the release steps in CONTRIBUTING.md: `git switch main && git merge --no-ff dev -m "release: v0.1.0"`, `git tag -a v0.1.0 -m "v0.1.0"`, `git push origin main v0.1.0`, then merge `main` back into `dev` and push. `main` has only the empty root commit d96bf6b, which is also `dev`'s first commit, so the merge is an ordinary one.
+- Yuhan, 2026-12-10: OK'd keeping the mypy CI step, deleting the fresh-clone container and volume (done: `docker compose down -v`), and releasing v0.1.0.
+- **Released v0.1.0 (2026-12-10).** `dev` 996b615 pushed; CI run 48432392097 green, both jobs, the mypy step included. `main` 7da9a4b = `git merge --no-ff dev` (tree identical to `dev`), annotated tag `v0.1.0`, both pushed; `main` merged back into `dev` (0a6a275). No GitHub Release page made (a public action: ask first).
+- Next action: Phase 2 (ROADMAP), starting with the VPS choice (decided earlier: at the start of Phase 2). Ask Yuhan before planning it.
 
 ## Project
 
