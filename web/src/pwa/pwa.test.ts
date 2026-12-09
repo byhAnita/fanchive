@@ -24,8 +24,9 @@ const dark = schemeColors(pack.theme.color, "dark");
 describe("webManifest", () => {
   const manifest = webManifest(pack);
 
-  it("names the idol from the pack and launches standalone at the root", () => {
-    expect(manifest.name).toContain(pack.display_name.zh);
+  it("is named Fanchive, on the home screen too, and launches standalone at the root", () => {
+    expect(manifest.name).toBe("Fanchive");
+    expect(manifest.short_name).toBe("Fanchive");
     expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");

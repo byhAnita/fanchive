@@ -5,8 +5,10 @@ import type { HtmlTagDescriptor, Plugin } from "vite";
 import type { ManifestOptions, VitePWAOptions } from "vite-plugin-pwa";
 import { schemeColors } from "../theme/palette.ts";
 
+/** The installed app's name and home-screen label: the project name (DESIGN 9.2 7d). */
+export const APP_NAME = "Fanchive";
+
 export interface PwaPack {
-  display_name: { zh: string; en: string };
   theme: { color: string; icon: string };
 }
 
@@ -21,8 +23,8 @@ export function webManifest(pack: PwaPack): Partial<ManifestOptions> {
   const ground = schemeColors(pack.theme.color, "light").bg;
   return {
     id: "/",
-    name: `${pack.display_name.zh} Fanchive`,
-    short_name: "Fanchive",
+    name: APP_NAME,
+    short_name: APP_NAME,
     lang: "zh-CN",
     dir: "ltr",
     start_url: "/",
