@@ -77,9 +77,10 @@ Context for Claude Code and Codex working in this repo.
 - Verified (7d): typecheck, lint, 246 vitest tests, `vite build` (9 precache entries, no duplicates); 20 of 20 mutants red; real Edge via Playwright on `vite preview` + `fanchive serve`: worker active, offline the home page and About open, a new search and a document page show 现在离线, back online search works. Found by that run: a search repeated offline within 60 s still shows its answer from the browser's HTTP cache (API `max-age=60`); kept, documented (DESIGN 7d *(build)*).
 - Not verified (7d): the update-on-next-launch behaviour (no second build served during the run); anything on the iPhone (Yuhan's step, DESIGN 7d has the commands); offline on the phone needs https (Phase 2).
 - Known (7d): `npm audit` 4 moderate in `glob`/`minimatch` under `workbox-build` (build time only; the offered fix is a downgrade); icon rendering needs Edge and `uv`, not run in CI; vitest setup failure twice more (TECH_NOTES).
-- Open for Yuhan: the iPhone check (Dynamic Type, dark-mode bars, home-screen icon, standalone launch); the About and 7c zh texts and the new app name 厉娜 Fanchive / home-screen label Fanchive before release; OK to push 2700efd (her email in About) and the 7d commit.
-- Pushed 2700efd and 072fee7 on Yuhan's OK, 2026-12-09. She OK'd a localhost.run tunnel for her iPhone check (option 2: uses the system `ssh`, nothing downloaded); checked through it: page, manifest, `sw.js`, `/api/health`, search 忘 (5). Commands under Commands. Close the tunnel and both servers after her check.
-- Next action: after her iPhone check, then the `v0.1.0` release merge to `main` (needs her OK).
+- Pushed 2700efd and 072fee7 on Yuhan's OK, 2026-12-09. iPhone check done by Yuhan over a localhost.run tunnel (her OK for that run; commands under Commands): Dynamic Type, dark-mode bars, home-screen icon and label, standalone launch and offline all as expected (DESIGN 9.2 7d). Tunnel and both servers closed afterwards (tunnel URL answers 502, ports 8000/4173 free).
+- Proposed (2026-12-09), waiting for Yuhan: the 7e UI polish pass, DESIGN 9.3 (compact emoji header buttons replacing the display sheet, one control family in `web/src/ui/`, two derived colours, an emoji vocabulary with per-field emoji in the pack, tighter layout; reference: her rv-simulator). Needs her OK on: the plan, deleting `DisplaySheet`, the pack `profile:` emoji field.
+- Open for Yuhan: the About and 7c zh texts and the app name 厉娜 Fanchive / home-screen label Fanchive before release.
+- Next action: on her OK, build 7e on `feat/ui-polish`; then her zh review and the `v0.1.0` release merge to `main` (needs her OK).
 
 ## Project
 
