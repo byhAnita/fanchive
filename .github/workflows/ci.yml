@@ -53,6 +53,9 @@ jobs:
       - name: Format
         run: uv run ruff format --check
 
+      - name: Types (mypy strict on src/)
+        run: uv run mypy
+
       - name: Test (unit and integration)
         env:
           TEST_DATABASE_URL: postgresql+psycopg://fanchive:ci-only@127.0.0.1:5432/fanchive_test
