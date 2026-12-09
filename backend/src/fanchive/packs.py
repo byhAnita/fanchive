@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -49,6 +49,82 @@ class Entity(BaseModel):
     aliases: dict[str, list[str]]
 
 
+class Bilingual(BaseModel):
+    """A UI string the pack supplies in both languages."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zh: str
+    en: str
+
+
+class FactValue(BaseModel):
+    """A fact as its source gives it; `en` only where the fact reads the same in English."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zh: str
+    en: str | None = None
+
+
+HTTPS_URL = r"^https://\S+$"
+
+
+class ProfileSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z0-9_]+$")
+    name: Bilingual
+    tag: Bilingual  # the short label shown next to each fact
+    url: str = Field(pattern=HTTPS_URL)
+
+
+class Fact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str = Field(pattern=r"^[a-z0-9_]+$")
+    label: Bilingual
+    value: FactValue
+    source: str
+    ref: str | None = Field(default=None, pattern=HTTPS_URL)  # the source's own reference
+    shown_on: Literal["title", "cover", "about"]
+
+
+class Profile(BaseModel):
+    """Facts about the idol, each with its source (DESIGN 9.1, 9.2 7a)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sources: list[ProfileSource]
+    facts: list[Fact]
+
+    @model_validator(mode="after")
+    def _references(self) -> Profile:
+        ids = _unique("profile source id", [s.id for s in self.sources])
+        _unique("fact key", [f.key for f in self.facts])
+        for fact in self.facts:
+            if fact.source not in ids:
+                raise ValueError(f"fact {fact.key!r}: no profile source {fact.source!r}")
+        return self
+
+
+class Theme(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    color_source: str  # a profile source id
+    icon: str = Field(pattern=r"^[a-z0-9-]+$")  # the web app checks that it ships this icon
+
+
+def _unique(what: str, values: list[str]) -> set[str]:
+    seen: set[str] = set()
+    for value in values:
+        if value in seen:
+            raise ValueError(f"{what} {value!r} used twice")
+        seen.add(value)
+    return seen
+
+
 class Pack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -60,6 +136,17 @@ class Pack(BaseModel):
     role_weights: dict[Role, float]
     featured_boost: float
     sources: list[SourceConfig]
+    theme: Theme | None = None
+    profile: Profile | None = None
+
+    @model_validator(mode="after")
+    def _theme_source(self) -> Pack:
+        if self.theme is None:
+            return self
+        known = {s.id for s in self.profile.sources} if self.profile else set()
+        if self.theme.color_source not in known:
+            raise ValueError(f"theme color_source {self.theme.color_source!r}: no profile source")
+        return self
 
     def source(self, key: str) -> SourceConfig:
         for cfg in self.sources:

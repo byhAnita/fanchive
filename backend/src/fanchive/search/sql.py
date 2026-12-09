@@ -10,12 +10,22 @@ and a NULL inside a positive OR does no harm.
 
 from __future__ import annotations
 
-from sqlalchemy import ColumnElement, Integer, Select, func, not_, or_, select
+from sqlalchemy import ColumnElement, Integer, Select, cast, func, not_, or_, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 
 from fanchive.db.tables import DocumentRow
 from fanchive.search.query import SearchQuery
 
 DOCS = DocumentRow.__table__
+
+
+def media_count(media_type: str) -> ColumnElement[int]:
+    """How many of the document's media have this type, counted in Postgres.
+    The type is a constant of ours, never user input, so it is part of the path."""
+    path = f'$[*] ? (@.type == "{media_type}")'
+    matching = func.jsonb_path_query_array(DOCS.c.media, cast(path, JSONPATH))
+    return func.jsonb_array_length(matching)
+
 
 RESULT_COLUMNS = (
     DOCS.c.id,
@@ -30,6 +40,8 @@ RESULT_COLUMNS = (
     DOCS.c.role,
     DOCS.c.url,
     DOCS.c.archive_url,
+    media_count("image").label("image_count"),
+    media_count("video").label("video_count"),
 )
 
 

@@ -12,9 +12,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
 from fanchive.sources.base import ParseError, RawItem, source_class
-from fanchive.sources.sina_blog import SinaBlogConfig, parse_list
+from fanchive.sources.sina_blog import SinaBlogConfig, _images, parse_list
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "sina_blog"
 OLDEST = "4c6f81f6010007zq"  # 2007, lazy-loaded <img real_src=...>
@@ -101,7 +102,7 @@ def test_lazy_loaded_images_use_real_src(adapter):
         "http://s12.sinaimg.cn/orignal/4c6f81f603ea83237584b",
     ]
     assert not any("sg_trans.gif" in url for url in urls)
-    assert {m.type for m in doc.media} == {"image"}
+    assert [m.type for m in doc.media] == ["emoticon", "image", "image", "image"]
 
 
 def test_images_only_post_keeps_title_and_link_images(adapter):
@@ -180,3 +181,24 @@ def test_list_page_parsed_as_post_is_an_error_not_an_empty_post(adapter):
 def test_post_missing_a_required_part_is_an_error(adapter, parts):
     with pytest.raises(ParseError, match=OLDEST):
         adapter.parse(synthetic(*parts))
+
+
+# The four smiley prefixes measured on the saved run, and lookalikes that are photos
+# (DESIGN 9.2 7a, SOURCES.md).
+@pytest.mark.parametrize(
+    ("url", "media_type"),
+    [
+        ("http://blog.sina.com.cn/images/face/004.gif", "emoticon"),
+        ("http://my.blog.sina.com.cn/images/face/019.gif", "emoticon"),
+        ("http://blogimg.sinajs.cn/images/control/face/12.gif", "emoticon"),
+        ("http://simg.sinajs.cn/blog/images/face/031.gif", "emoticon"),
+        ("http://s5.sinaimg.cn/orignal/4c6f81f6b2005091f96c4", "image"),
+        ("http://album.sina.com.cn/pic/4c6f81f6020007c3", "image"),
+        ("http://notsina.com.cn/images/face/004.gif", "image"),
+        ("http://example.org/images/face/004.gif", "image"),
+        ("http://blog.sina.com.cn/photos/face/004.gif", "image"),
+    ],
+)
+def test_smileys_are_emoticons_and_photos_are_images(url, media_type):
+    body = BeautifulSoup(f'<div><img src="{url}"></div>', "lxml").div
+    assert [(m.url, m.type) for m in _images(body)] == [(url, media_type)]

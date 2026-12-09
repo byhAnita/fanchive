@@ -8,6 +8,51 @@ display_name:
   zh: 厉娜
   en: Li Na
 
+# Idol theme and profile facts for the web app (DESIGN 9.1 table, 9.2 7a).
+# Every fact comes from a listed source; nothing added from memory. fc wins over bk.
+# `en` only where the fact reads the same in English; otherwise the zh value shows.
+theme:
+  color: "#FF8D25"                   # 保护色, from the fan club post
+  color_source: fc
+  icon: snowflake
+
+profile:
+  sources:
+    - id: fc
+      name: { zh: 官方粉丝团微博, en: Official fan club (Weibo) }
+      tag: { zh: 粉丝团, en: Fan club }
+      url: https://weibo.com/8247893918/5373651860063814
+    - id: bk
+      name: { zh: 百度百科, en: Baidu Baike }
+      tag: { zh: 百科, en: Baike }
+      url: https://baike.baidu.com/item/%E5%8E%89%E5%A8%9C/2003055
+  facts:
+    - { key: name, label: { zh: 姓名, en: Name }, value: { zh: 厉娜 }, source: fc, shown_on: title }
+    - { key: english_name, label: { zh: 英文名, en: English name }, value: { zh: LiNa, en: LiNa }, source: fc, shown_on: title }
+    - { key: nickname, label: { zh: 小名, en: Nickname }, value: { zh: 小雪 }, source: fc, shown_on: cover }
+    - { key: birthday, label: { zh: 生日, en: Birthday }, value: { zh: 1983年2月23日, en: "1983-02-23" }, source: fc, shown_on: cover }
+    - { key: star_sign, label: { zh: 星座, en: Star sign }, value: { zh: 双鱼座 }, source: fc, shown_on: cover }
+    - { key: hobby, label: { zh: 爱好, en: Hobby }, value: { zh: 唱歌 }, source: fc, shown_on: cover }
+    - { key: fan_name, label: { zh: 粉丝名, en: Fan name }, value: { zh: 雪梨 }, source: fc, shown_on: cover }
+    - { key: weibo, label: { zh: 微博, en: Weibo }, value: { zh: "@厉娜" }, source: fc, shown_on: about }
+    - { key: residence, label: { zh: 居住地, en: Lives in }, value: { zh: 北京 }, source: fc, shown_on: about }
+    - { key: birthplace, label: { zh: 出生地, en: Birthplace }, value: { zh: 浙江省金华市磐安县 }, source: bk, shown_on: about }
+    - key: blood_type
+      label: { zh: 血型, en: Blood type }
+      value: { zh: A型 }
+      source: bk
+      ref: https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATPOKzPr1Yy_EP9WvuLWAUORzzqIPmGapB57gVZg-5Zky6v5qEUXIv5UtMYNAz7HzAlQ
+      shown_on: about
+    - key: height
+      label: { zh: 身高, en: Height }
+      value: { zh: 166 cm, en: 166 cm }
+      source: bk
+      ref: https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug
+      shown_on: about
+    - { key: gender, label: { zh: 性别, en: Gender }, value: { zh: 女 }, source: bk, shown_on: about }
+    - { key: ethnicity, label: { zh: 民族, en: Ethnicity }, value: { zh: 汉族 }, source: bk, shown_on: about }
+    - { key: nationality, label: { zh: 国籍, en: Nationality }, value: { zh: 中国 }, source: bk, shown_on: about }
+
 # The project is about 2005-2015. The demo takes her own two accounts whole,
 # so the range reaches the present (decided 2026-12-06, DESIGN "Demo scope").
 range:

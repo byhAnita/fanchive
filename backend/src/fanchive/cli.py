@@ -1,7 +1,8 @@
 """Command-line entry point: `fanchive <command>`.
 
-crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4) and serve (DESIGN 8.3)
-are here; snapshot follows in Phase 2 (docs/ROADMAP.md).
+crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4), serve (DESIGN 8.3),
+openapi and export-web (DESIGN 9.2 7a) are here; snapshot follows in Phase 2
+(docs/ROADMAP.md).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from fanchive.api.app import create_app
 from fanchive.api.settings import SettingsError, read_settings
 from fanchive.crawl import SourceSetupError, crawl
 from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
+from fanchive.export import openapi_document, web_pack, write
 from fanchive.fetch.http import Fetcher, FetchError, NotFound
 from fanchive.fetch.limiter import MIN_DELAY_FLOOR_S, RateLimiter
 from fanchive.fetch.store import RawStore, RunNotFound
@@ -71,6 +73,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = commands.add_parser("serve", help="run the API on $DATABASE_URL (uvicorn)")
     p_serve.add_argument("--host", default="127.0.0.1", help="default: 127.0.0.1 (this machine)")
     p_serve.add_argument("--port", type=int, default=8000)
+
+    p_openapi = commands.add_parser("openapi", help="write the API's OpenAPI JSON; no database")
+    p_openapi.add_argument("--out", type=Path, required=True, help="e.g. ../web/openapi.json")
+
+    p_export = commands.add_parser("export-web", help="write the pack's theme and profile JSON")
+    p_export.add_argument("--pack", type=Path, required=True, help="path to packs/<idol>.yaml")
+    p_export.add_argument(
+        "--out", type=Path, required=True, help="e.g. ../web/src/generated/pack.json"
+    )
     return parser
 
 
@@ -85,6 +96,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _search(args)
     if args.command == "serve":
         return _serve(args)
+    if args.command == "openapi":
+        write(args.out, openapi_document())
+        return 0
+    if args.command == "export-web":
+        return _export_web(args)
     return 0
 
 
@@ -196,6 +212,16 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"fanchive serve: {exc}", file=sys.stderr)
         return EXIT_USAGE
     uvicorn.run(create_app(engine, settings), host=args.host, port=args.port)
+    return 0
+
+
+def _export_web(args: argparse.Namespace) -> int:
+    try:
+        data = web_pack(load_pack(args.pack))
+    except PackError as exc:
+        print(f"fanchive export-web: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    write(args.out, data)
     return 0
 
 

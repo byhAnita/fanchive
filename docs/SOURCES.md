@@ -93,7 +93,7 @@ Media hosts in the dev database: blog 188 (`album.sina.com.cn` 80, `sN.sinaimg.c
 - **probed**: `pics*.baidu.com` refuses a foreign Referer with 403 (nginx-style page, server `JSP3/2.0.14`): hotlink protection. With no Referer over https the 2019 image loaded; the `token=` in its URL, from 2019, still works.
 - **probed**: `b.bdstatic.com` serves with a foreign Referer.
 - **unverified**: the cause of the 5 timeouts (both no-Referer http requests to Baidu, and two https handshakes). They may be network trouble on this machine or a slow path Baidu gives such requests; a browser test from Yuhan's phone would settle what a reader actually sees.
-- The blog's emoticons (`blog.sina.com.cn/images/face/`, `blogimg.sinajs.cn/images/control/face/`) are stored as `media` images; on our page they should not count as photos. Not changed yet.
+- The blog's emoticons are media of type `emoticon` from parser `sina_blog:2` (2026-12-09), so they never count as photos. Measured on the saved run: 39 of 188 media, under `blog.sina.com.cn/images/face/` 23, `blogimg.sinajs.cn/images/control/face/` 10, `simg.sinajs.cn/blog/images/face/` 4, `my.blog.sina.com.cn/images/face/` 2; the other 149 are photos (DESIGN 9.2 7a).
 
 ## Later sources (Phase 4)
 

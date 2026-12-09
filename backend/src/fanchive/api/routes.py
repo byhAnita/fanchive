@@ -10,14 +10,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import Engine
 
 from fanchive.api.catalog import get_document, list_sources, ping
-from fanchive.api.schemas import DocumentOut, Health, SourceOut
+from fanchive.api.schemas import DocumentOut, Health, ServiceUnavailable, SourceOut
 from fanchive.api.settings import ApiSettings
 from fanchive.search.query import SearchQuery
 from fanchive.search.service import SearchPage, search
 
 CACHE_PUBLIC = "public, max-age=60"  # data changes only when a load or import runs
 
-router = APIRouter(prefix="/api")
+# Every endpoint can answer 503 (app.py); declared here so the OpenAPI schema, and
+# the web app's types made from it, carry the body's shape.
+router = APIRouter(
+    prefix="/api",
+    responses={503: {"model": ServiceUnavailable, "description": "the service cannot answer"}},
+)
 
 
 def _engine(request: Request) -> Engine:
@@ -59,7 +64,7 @@ def read_sources(engine: EngineDep) -> list[SourceOut]:
     return list_sources(engine)
 
 
-@router.get("/health", responses={503: {"description": "the database does not answer"}})
+@router.get("/health")
 def health(engine: EngineDep) -> Health:
     ping(engine)  # no connection: OperationalError, 503 through the handler in app.py
     return Health(status="ok")

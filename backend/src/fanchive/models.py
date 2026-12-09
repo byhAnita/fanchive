@@ -14,7 +14,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 Role = Literal["idol", "official", "fanclub", "media", "fan", "unknown"]
 DatePrecision = Literal["exact", "day", "month", "year", "unknown"]
-MediaType = Literal["image", "video", "audio"]
+# emoticon: an inline smiley picture; kept, never counted as a photo (DESIGN 4.1)
+MediaType = Literal["image", "video", "audio", "emoticon"]
 
 
 class SourceConfig(BaseModel):

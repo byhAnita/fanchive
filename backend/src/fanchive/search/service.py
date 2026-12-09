@@ -43,6 +43,8 @@ class SearchResult(BaseModel):
     role: str
     url: str
     archive_url: str | None
+    image_count: int  # emoticons are not images (DESIGN 9.2 7a)
+    video_count: int
 
 
 class SearchPage(BaseModel):
@@ -113,4 +115,6 @@ def _result(row: Mapping[str, Any], q: SearchQuery) -> SearchResult:
         role=row["role"],
         url=row["url"],
         archive_url=row["archive_url"],
+        image_count=row["image_count"],
+        video_count=row["video_count"],
     )

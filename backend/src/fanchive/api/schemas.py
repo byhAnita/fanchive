@@ -46,6 +46,10 @@ class DocumentOut(BaseModel):
     is_featured: bool
     author_name: str | None  # null unless the role is one shown by name (DESIGN 5.3)
     media: list[MediaRef]
+    # Neighbours by (published_at, id) across all sources, for the earlier / later
+    # buttons (DESIGN 9.2 7a).
+    prev_id: uuid.UUID | None
+    next_id: uuid.UUID | None
 
 
 class YearCount(BaseModel):
@@ -66,3 +70,10 @@ class SourceOut(BaseModel):
 
 class Health(BaseModel):
     status: Literal["ok"]
+
+
+class ServiceUnavailable(BaseModel):
+    """Every 503 body. The PWA picks its message by `type`, never by `detail` text."""
+
+    detail: str
+    type: Literal["database_unavailable", "search_timeout"]

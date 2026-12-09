@@ -14,6 +14,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 
 from fanchive.api.routes import router
+from fanchive.api.schemas import ServiceUnavailable
 from fanchive.api.settings import ApiSettings
 from fanchive.search.service import BadQuery, SearchTimeout
 
@@ -53,14 +54,19 @@ async def _bad_query(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=422)
 
 
+def _unavailable(body: ServiceUnavailable) -> JSONResponse:
+    return JSONResponse(body.model_dump(), status_code=503)
+
+
 async def _search_timeout(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse({"detail": str(exc)}, status_code=503)
+    return _unavailable(ServiceUnavailable(detail=str(exc), type="search_timeout"))
 
 
 async def _database_down(request: Request, exc: Exception) -> JSONResponse:
     """No connection: 503, not a bare 500, and the driver's message stays in the log."""
     log.warning("database unavailable on %s: %s", request.url.path, exc)
-    return JSONResponse({"detail": "the database does not answer"}, status_code=503)
+    body = ServiceUnavailable(detail="the database does not answer", type="database_unavailable")
+    return _unavailable(body)
 
 
 async def _cache_control(

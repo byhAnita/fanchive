@@ -159,6 +159,7 @@ def test_a_search_over_the_timeout_is_503(db):
     assert response.status_code == 503
     assert elapsed < 1.5  # the configured 200 ms, not the 2 s default
     assert "took too long" in response.json()["detail"]
+    assert response.json()["type"] == "search_timeout"
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -167,7 +168,7 @@ def test_a_search_over_the_timeout_is_503(db):
 DOCUMENT_FIELDS = {
     "id", "title", "text", "text_withheld", "published_at", "date_precision", "platform",
     "source_key", "role", "lang", "url", "archive_url", "via", "is_featured", "author_name",
-    "media",
+    "media", "prev_id", "next_id",
 }  # fmt: skip
 
 
@@ -303,3 +304,64 @@ def test_no_cors_when_no_origin_is_configured(db):
     client = TestClient(create_app(db, ApiSettings()))
     response = client.get("/api/sources", headers={"Origin": PWA})
     assert "access-control-allow-origin" not in response.headers
+
+
+# --- media counts in search results (DESIGN 9.2 7a) ---
+
+
+def test_search_results_count_images_and_videos_but_not_emoticons(store, client):
+    store("blog:1")
+    media = [
+        MediaRef(type="image", url="https://example.org/1.jpg"),
+        MediaRef(type="emoticon", url="https://example.org/face.gif"),
+        MediaRef(type="image", url="https://example.org/2.jpg"),
+        MediaRef(type="video", url="https://example.org/v.mp4"),
+        MediaRef(type="emoticon", url="https://example.org/face2.gif"),
+    ]
+    store.doc("mixed", "abc", media=media)
+    store.doc("smileys", "abc", media=media[1:2], at=T0 + timedelta(days=1))
+    store.doc("none", "abc", at=T0 + timedelta(days=2))
+    body = client.get("/api/search", params={"all": "abc", "sort": "oldest"}).json()
+    counts = [(r["image_count"], r["video_count"]) for r in body["results"]]
+    assert counts == [(2, 1), (0, 0), (0, 0)]
+
+
+# --- earlier / later: prev_id and next_id (DESIGN 9.2 7a) ---
+
+
+def walk(client, start_id, direction):
+    """Follow prev_id or next_id from start_id to the end; the ids met, in order."""
+    seen, current = [], start_id
+    while current is not None:
+        assert current not in seen, "the chain came back to a document"
+        seen.append(current)
+        current = client.get(f"/api/documents/{current}").json()[direction]
+    return seen
+
+
+def test_prev_and_next_step_through_every_source_by_time_and_id(store, client):
+    store("blog:1")
+    store("mirror:1", platform="weibo")
+    later = T0 + timedelta(hours=1)
+    ids = {
+        "first": store.doc("first", at=T0 - timedelta(days=400)),
+        "mirror": store.doc("m", source="mirror:1", platform="weibo", at=T0),
+        "tie_a": store.doc("tie_a", at=later),
+        "tie_b": store.doc("tie_b", at=later),
+        "tie_c": store.doc("tie_c", source="mirror:1", platform="weibo", at=later),
+        "last": store.doc("last", at=later + timedelta(seconds=1)),
+    }
+    ties = sorted(str(ids[k]) for k in ("tie_a", "tie_b", "tie_c"))  # equal time: id order
+    expected = [str(ids["first"]), str(ids["mirror"]), *ties, str(ids["last"])]
+
+    assert walk(client, expected[0], "next_id") == expected
+    assert walk(client, expected[-1], "prev_id") == expected[::-1]
+    assert client.get(f"/api/documents/{expected[0]}").json()["prev_id"] is None
+    assert client.get(f"/api/documents/{expected[-1]}").json()["next_id"] is None
+
+
+def test_a_lone_document_has_no_neighbours(store, client):
+    store("blog:1")
+    doc_id = store.doc("only")
+    body = client.get(f"/api/documents/{doc_id}").json()
+    assert (body["prev_id"], body["next_id"]) == (None, None)

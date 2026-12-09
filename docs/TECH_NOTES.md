@@ -276,3 +276,32 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Cost:** it does not test the real connect timeout; `test_db_engine.py` covers that setting.
 
+## Display data and the API schema as committed, generated files with a drift test (2026-12-09)
+
+**What:** `fanchive export-web` writes the pack's display part (name, theme colour, profile facts with sources) to `web/src/generated/pack.json`; `fanchive openapi` writes the API's OpenAPI document to `web/openapi.json`. Both are committed. `tests/unit/test_export.py` builds both in memory and fails when the committed copy differs, with the command to regenerate in the message. The web app reads `pack.json` at build time and makes its TypeScript API types from `openapi.json` (7b).
+
+**Instead of:** an `/api/pack` endpoint the PWA calls on start; generating the files only inside the web build; types written by hand in the web app.
+
+**Why:** the theme colour has to be known before the first paint and in the web manifest, and the cover has to work offline; fetched at start, the page would flash the default colour and show a blank cover offline. Committing the files means the web app builds with no Python and no database, and a reviewer sees in the diff what reaches the browser. The test keeps the copy honest: a changed fact in `lina.yaml` or a renamed response field fails the backend suite until the file is regenerated, in the existing CI job, so 7a needed no CI change. 31 mutants on 7a went red, among them one that leaked the pack's source keys into the export and one that wrote with `write_text` (CRLF on Windows).
+
+**Cost:** a fact or colour change needs a rebuild and redeploy of the web app, not just a pack edit; one build serves one pack. Two more files to regenerate by hand when the API changes (the test says which command).
+
+## Previous and next document by row-value comparison (2026-12-09)
+
+**What:** for 更早 / 更晚 the document endpoint returns `prev_id` and `next_id`: `WHERE (published_at, id) > (:t, :id) ORDER BY published_at, id LIMIT 1`, and the mirror image for prev, across every source.
+
+**Instead of:** comparing `published_at` alone; numbering the documents and returning position plus or minus one; computing the whole ordered list per request.
+
+**Why:** two documents can share a timestamp (three do in the test). With time alone, `>` skips the others at the same second and `>=` returns the document itself, a loop. The pair (time, id) is a total order, so each step moves exactly one place. This is keyset ("seek") navigation: two index lookups, no offset, no stored position to keep current when a load adds rows. On the dev database the chain from the first post (2007-03-16) walks all 325 documents once each, and every `prev_id` points back. Mutants on each comparison and each tie-break order went red.
+
+**Cost:** an `id` is a random UUID, so the order among equal timestamps is arbitrary (but stable). Open for Phase 4: whether the chain should step only through `idol` rows once fan sources exist.
+
+## Emoticons as a media type, counted in SQL (2026-12-09)
+
+**What:** the blog parser types the platform's inline smileys `emoticon` (four URL prefixes, measured on the saved run: 39 of 188 blog media); search results carry `image_count` and `video_count`, counted in Postgres with `jsonb_path_query_array(media, '$[*] ? (@.type == "image")')`.
+
+**Instead of:** filtering smiley URLs out at query time; sending the whole media list with each search result and counting in the browser.
+
+**Why:** what a URL means is a fact about the platform, and the adapter is where platform facts live; a URL pattern in the search SQL would be the second place that knows Sina's paths. The reload went through the normal `load` (51 rows updated, a second reload 0), no migration. Counting in SQL keeps each result small; a post in the dev database has up to 11 media. On the dev database: 695 images, 43 videos, and 6 posts that held only smileys now show no photos.
+
+**Cost:** a new smiley host on some other platform is a parser change and a reload. The jsonpath string needs an explicit cast to Postgres's `jsonpath` type, or the driver sends it as `character varying` and Postgres finds no such function (seen: `UndefinedFunction` with the cast removed).

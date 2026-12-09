@@ -35,6 +35,13 @@ IMAGE_LINK_RE = re.compile(
     r"^https?://s\d+(?:\.sinaimg\.cn)?/(?:orignal|middle|bmiddle|small|mw\d+)/", re.I
 )
 PLACEHOLDER = "sg_trans.gif"
+# The blog's inline smileys, under four prefixes on the saved run (DESIGN 9.2 7a):
+# blog.sina.com.cn/images/face/, my.blog.sina.com.cn/images/face/,
+# blogimg.sinajs.cn/images/control/face/, simg.sinajs.cn/blog/images/face/.
+EMOTICON_RE = re.compile(
+    r"^https?://(?:[a-z0-9-]+\.)*(?:sina\.com\.cn|sinajs\.cn)/(?:[^/?#]+/)*images/(?:control/)?face/",
+    re.I,
+)
 HTML_SPACE_RE = re.compile(r"[ \t\r\n\f]+")  # what HTML collapses; not \xa0 or U+3000
 BLOCK_TAGS = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "blockquote"]
 LINE_STRIP = " \t\xa0\u3000"  # U+3000: ideographic (full-width) space
@@ -70,7 +77,7 @@ def parse_list(raw: RawItem) -> ListPage:
 class SinaBlogSource:
     type = "sina_blog"
     platform = "sina_blog"
-    parser_version = "sina_blog:1"
+    parser_version = "sina_blog:2"  # 2: emoticons
     config_model = SinaBlogConfig
 
     def __init__(self, cfg: SinaBlogConfig) -> None:
@@ -143,8 +150,9 @@ class SinaBlogSource:
 
 
 def _images(body: Tag) -> list[MediaRef]:
-    """Both image shapes as media, in page order. Image links are removed from the
-    body, because their text is the URL; <img> has no text and can stay."""
+    """Both image shapes as media, in page order, smileys typed `emoticon`. Image links
+    are removed from the body, because their text is the URL; <img> has no text and
+    can stay."""
     urls: list[str] = []
     for el in body.find_all(["img", "a"]):
         if el.name == "img":
@@ -155,7 +163,9 @@ def _images(body: Tag) -> list[MediaRef]:
             urls.append(str(el["href"]))
             el.decompose()
     unique = dict.fromkeys(urls)  # keeps order, drops repeats
-    return [MediaRef(type="image", url=url) for url in unique]
+    return [
+        MediaRef(type="emoticon" if EMOTICON_RE.match(url) else "image", url=url) for url in unique
+    ]
 
 
 def _block_text(body: Tag) -> str:

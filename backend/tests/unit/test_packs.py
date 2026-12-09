@@ -62,3 +62,59 @@ def test_yaml_tags_that_build_python_objects_are_refused(tmp_path):
     )
     with pytest.raises(PackError, match="not valid YAML"):
         load_pack(path)
+
+
+# --- theme and profile (DESIGN 9.1 table, 9.2 7a) ---
+
+FC_POST = "https://weibo.com/8247893918/5373651860063814"
+
+
+def test_the_real_pack_has_the_fan_club_colour_and_the_profile_table():
+    pack = load_pack(PACK)
+    assert (pack.theme.color, pack.theme.color_source) == ("#FF8D25", "fc")
+    sources = {s.id: s for s in pack.profile.sources}
+    assert sources["fc"].url == FC_POST
+    by_place: dict[str, list[str]] = {}
+    for fact in pack.profile.facts:
+        by_place.setdefault(fact.shown_on, []).append(fact.key)
+    assert by_place["title"] == ["name", "english_name"]
+    assert len(by_place["cover"]) == 5  # five short facts under the heading
+    # The cover shows only the fan club's facts; Baike-only facts go to About.
+    for fact in pack.profile.facts:
+        if fact.shown_on in ("title", "cover"):
+            assert fact.source == "fc", fact.key
+    refs = {f.key: f.ref for f in pack.profile.facts if f.ref}
+    assert set(refs) == {"blood_type", "height"}
+
+
+def test_a_pack_without_theme_and_profile_still_loads(tmp_path):
+    start = TEXT.index("theme:\n")
+    end = TEXT.index("# The project is about")
+    path = tmp_path / "pack.yaml"
+    path.write_text(TEXT[:start] + TEXT[end:], encoding="utf-8")
+    pack = load_pack(path)
+    assert (pack.theme, pack.profile) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "old, new, message",
+    [
+        ('"1983-02-23" }, source: fc', '"1983-02-23" }, source: xx', "no profile source"),
+        ("  color_source: fc", "  color_source: bk2", "color_source"),
+        ("{ key: hobby,", "{ key: nickname,", "fact key 'nickname' used twice"),
+        ("    - id: bk\n", "    - id: fc\n", "profile source id 'fc' used twice"),
+        ("      url: https://weibo.com/", "      url: http://weibo.com/", "pattern"),
+        ('  color: "#FF8D25"', '  color: "#FF8D2"', "pattern"),
+        ("fc, shown_on: title }\n    - { key: nick", "fc, shown_on: home }\n    - { key: nick",
+         "shown_on"),
+        ("  icon: snowflake", "  icon: snowflake\n  font: serif", "font"),
+        ("en: Hobby }", "}", "en"),
+    ],
+    ids=[
+        "fact source", "colour source", "fact key twice", "source id twice", "http",
+        "colour", "shown_on", "unknown theme key", "label without en",
+    ],
+)  # fmt: skip
+def test_broken_profiles_are_refused(tmp_path, old, new, message):
+    with pytest.raises(PackError, match=message):
+        load_pack(broken(tmp_path, old, new))

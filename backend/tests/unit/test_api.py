@@ -133,7 +133,10 @@ def test_unreachable_database_is_503(path):
     client = TestClient(create_app(refusing_engine()))
     response = client.get(path)
     assert response.status_code == 503
-    assert response.json() == {"detail": "the database does not answer"}
+    assert response.json() == {
+        "detail": "the database does not answer",
+        "type": "database_unavailable",
+    }
     assert response.headers["cache-control"] == "no-store"
 
 

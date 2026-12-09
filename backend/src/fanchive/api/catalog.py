@@ -9,7 +9,18 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import Date, Engine, Integer, cast, extract, func, literal_column, select
+from sqlalchemy import (
+    Connection,
+    Date,
+    Engine,
+    Integer,
+    cast,
+    extract,
+    func,
+    literal_column,
+    select,
+    tuple_,
+)
 
 from fanchive.api.schemas import DocumentOut, SourceOut, YearCount
 from fanchive.db.tables import DocumentRow, SourceRow
@@ -21,7 +32,7 @@ FULL_TEXT_ROLES = frozenset({"idol", "official"})  # full text shown; featured o
 _DOCUMENT_COLUMNS = [
     getattr(DocumentRow, name)
     for name in DocumentOut.model_fields
-    if name not in ("text_withheld",)  # computed below, not a column
+    if name not in ("text_withheld", "prev_id", "next_id")  # computed below, not columns
 ]
 
 
@@ -45,7 +56,26 @@ def get_document(engine: Engine, doc_id: uuid.UUID) -> DocumentOut | None:
             .mappings()
             .one_or_none()
         )
-    return None if row is None else public_document(row)
+        if row is None:
+            return None
+        neighbours = _neighbours(conn, row)
+    return public_document({**row, **neighbours})
+
+
+def _neighbours(conn: Connection, row: Mapping[str, Any]) -> dict[str, uuid.UUID | None]:
+    """The documents just before and after this one by (published_at, id), across all
+    sources. A row-value comparison, so equal times are ordered by id and the chain
+    never skips or repeats a document (DESIGN 9.2 7a)."""
+    key = tuple_(DocumentRow.published_at, DocumentRow.id)
+    here = tuple_(row["published_at"], row["id"])
+    prev = select(DocumentRow.id).where(key < here)
+    prev = prev.order_by(DocumentRow.published_at.desc(), DocumentRow.id.desc()).limit(1)
+    nxt = select(DocumentRow.id).where(key > here)
+    nxt = nxt.order_by(DocumentRow.published_at.asc(), DocumentRow.id.asc()).limit(1)
+    return {
+        "prev_id": conn.execute(prev).scalar_one_or_none(),
+        "next_id": conn.execute(nxt).scalar_one_or_none(),
+    }
 
 
 def list_sources(engine: Engine) -> list[SourceOut]:

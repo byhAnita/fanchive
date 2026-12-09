@@ -188,7 +188,7 @@ One row per piece of text: a Weibo post, a Tieba thread opener, one Tieba reply,
 | `fetched_at` | timestamptz | |
 | `parser_version` | text | so we know what to re-parse |
 
-`MediaRef`: `{ "type": "image"|"video"|"audio", "url": "...", "archive_url": null, "local_path": null, "caption": null }`.
+`MediaRef`: `{ "type": "image"|"video"|"audio"|"emoticon", "url": "...", "archive_url": null, "local_path": null, "caption": null }`. `emoticon` (added 2026-12-09, §9.2 7a): a platform's inline smiley picture, kept so the post can be shown as written, but never counted as a photo.
 
 The pydantic `Document` in `models.py` is what `parse()` returns, so it holds only what a parser can know (decided 2026-12-06, Phase 1 step 1):
 
@@ -407,14 +407,14 @@ Phase 1 step 6b, **decided 2026-12-07 (Yuhan's OK)**, including: `/api/entities`
 
 - **The query string is `SearchQuery` itself**: `Annotated[SearchQuery, Query()]` (FastAPI query-parameter models; probed on FastAPI 0.165.2, 2026-12-07). Lists are repeated parameters (`all=厉娜&all=北京`), names are the aliases (`all`, `any`, `not`, `from`, `to`), limits and messages are the ones the CLI already uses. One model, so the rules are written once.
 - **An unknown parameter is refused (422)**, through `extra="forbid"` (probed): a typo such as `?al=厉娜` would otherwise be ignored and list every document, the same widening §7.1 refuses for empty terms.
-- **Error shape.** Every refused query is 422 in FastAPI's shape, `{"detail": [{"loc": ["query", "regex"], "msg": "...", "type": "..."}]}`. A `BadQuery` from Postgres gets the same shape (`loc` `["query", "regex"]`, `type` `bad_regex`, Postgres's message), so the PWA shows every query error one way, next to its field. `SearchTimeout` is 503 with `{"detail": "..."}`. An unknown document id is 404; a malformed one is 422.
-- *(build)* **A database that does not answer is 503** on every endpoint, `{"detail": "the database does not answer"}`, through one handler for SQLAlchemy's `OperationalError`; the driver's message goes to the log, not to the client. Health uses the same handler instead of its own `try`.
+- **Error shape.** Every refused query is 422 in FastAPI's shape, `{"detail": [{"loc": ["query", "regex"], "msg": "...", "type": "..."}]}`. A `BadQuery` from Postgres gets the same shape (`loc` `["query", "regex"]`, `type` `bad_regex`, Postgres's message), so the PWA shows every query error one way, next to its field. `SearchTimeout` is 503 with `{"detail": "...", "type": "search_timeout"}` (`type` added 2026-12-09, §9.2 7a). An unknown document id is 404; a malformed one is 422.
+- *(build)* **A database that does not answer is 503** on every endpoint, `{"detail": "the database does not answer", "type": "database_unavailable"}`, through one handler for SQLAlchemy's `OperationalError`; the driver's message goes to the log, not to the client. Health uses the same handler instead of its own `try`.
 
 ### 8.2 Responses
 
 - **Explicit response models only** (DATAFLOW §5): a new column is never sent until a model names it.
-- **Search**: `SearchPage` (§7.4) as it is. Source names are not joined into each result: the PWA loads `/api/sources` once (the filter sheet needs it anyway) and maps `source_key` to a name.
-- **Document**: `id`, `title`, `text`, `published_at`, `date_precision`, `platform`, `source_key`, `role`, `lang`, `url`, `archive_url`, `via`, `is_featured`, `author_name`, `media`. Never sent: `text_norm`, `title_norm`, `author_hash`, `raw_path`, `content_hash`, `parser_version`, `fetched_at`, `engagement` (no screen uses it yet).
+- **Search**: `SearchPage` (§7.4), each result with `image_count` and `video_count` (7a). Source names are not joined into each result: the PWA loads `/api/sources` once (the filter sheet needs it anyway) and maps `source_key` to a name.
+- **Document**: `id`, `title`, `text`, `published_at`, `date_precision`, `platform`, `source_key`, `role`, `lang`, `url`, `archive_url`, `via`, `is_featured`, `author_name`, `media`, and (7a) `prev_id`, `next_id`. Never sent: `text_norm`, `title_norm`, `author_hash`, `raw_path`, `content_hash`, `parser_version`, `fetched_at`, `engagement` (no screen uses it yet).
 - **Privacy (§5.3) in the document endpoint**, from the start, because the API is the boundary that applies it: `author_name` only for `idol`, `official`, `fanclub` and `media`; full `text` only for `idol` and `official` or a featured document, otherwise `text` is null and `text_withheld` is true (the search snippet and the original link remain). Every demo row is `idol`, so tests insert made-up `fan` and `media` rows in `fanchive_test`. *(build)* The fan pseudonym of §5.3 is not sent yet: until the first fan source (Phase 4) a fan's `author_name` is just null.
 - **Sources**: `source_key`, `name` (`{zh, en}`), `platform`, `role`, `documents`, `first`, `last` (dates), `years` (`[{year, documents}]`, Asia/Shanghai calendar years, as the search filter counts them). Only sources that have been loaded (4.2).
 - **Health**: `{"status": "ok"}` after a `select 1`; 503 when the database does not answer.
@@ -484,7 +484,7 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
   | 生日 | 1983-02-23 | FC (BK agrees) | cover |
   | 星座 | 双鱼座 | FC (BK agrees) | cover |
   | 爱好 | 唱歌 | FC | cover |
-  | 粉丝名 | 雪梨 (pear emoji) | FC (BK agrees) | cover |
+  | 粉丝名 | 雪梨 | FC (BK agrees) | cover |
   | 保护色 | #FF8D25 | FC | the idol theme colour (11b) |
   | 微博 | @厉娜 | FC | About |
   | 居住地 | 北京 | FC | About |
@@ -493,7 +493,7 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
   | 身高 | 166 cm | BK, https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug | About |
   | 性别, 民族, 国籍 | 女, 汉族, 中国 | BK entry | About |
 
-  BK also cites two references for 星座 (https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKGCmv33Zn3HNIuku7zSW7dzzqIPmGapB4vrTsYx48MpsPRoGUTYoJ1hadcZ2cv4CkJE6-g and the 身高 one); FC is the source shown. Claude's choice: the cover shows only FC facts (the fans' own source), name and English name as the heading and five short facts under it; Baike-only facts go to About. They go into the pack as `theme:` and `profile:` (each fact with its source), which is a pack schema change (`Pack` forbids unknown keys) plus a way for the API to serve them: part of the PWA plan.
+  (Corrected 2026-12-09: the table first said "雪梨 (pear emoji)"; in the FC post as Yuhan pasted it, 🍐 is the mark before every line, so the fan name is 雪梨 alone.) BK also cites two references for 星座 (https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKGCmv33Zn3HNIuku7zSW7dzzqIPmGapB4vrTsYx48MpsPRoGUTYoJ1hadcZ2cv4CkJE6-g and the 身高 one); FC is the source shown. Claude's choice: the cover shows only FC facts (the fans' own source), name and English name as the heading and five short facts under it; Baike-only facts go to About. They go into the pack as `theme:` and `profile:` (each fact with its source), which is a pack schema change (`Pack` forbids unknown keys) plus a way for the API to serve them: part of the PWA plan.
 - **Images**: probe 2026-12-08 (`scripts/spike/media_probe.py`, details in SOURCES.md "Image probe"). The Sina blog images do not show: every one of the 3 returns Sina's grey "image unavailable" placeholder, with a foreign Referer, with none, and over https. Baidu `pics*.baidu.com` images (520 of the mirror's 589 media) refuse a foreign Referer (403), which is what a plain `<img>` on our site sends; with no Referer over https one image loaded, the other requests timed out. `b.bdstatic.com` (26) serves with a foreign Referer. So the blog shows the "N photos" fallback, and most mirror photos load only with `referrerpolicy="no-referrer"`. **Decided (Yuhan, 2026-12-08, Claude's recommendation): no `no-referrer`.** The 403 is Baidu's hotlink protection, a deliberate rule, and getting past it would need an ETHICS.md exception; it also worked once in four tries. So in v1 every photo post, blog and mirror, shows "N photos" plus a clear "see the photos in the original post" button, and no `<img>` points at a platform host. The 26 `b.bdstatic.com` images would load without getting past anything, but photos on 26 of 589 media would make the rest look broken: left for later, with the question of our own copies or the Phase 4 Weibo source.
 - **`httpx2`** (Yuhan left it to Claude): kept as a dev dependency. Starlette's `TestClient` deprecates `httpx` for it; it is dev-only and never shipped.
 
@@ -520,6 +520,36 @@ The PWA as sketch v2 draws it, plus the API and pack changes it needs. Four batc
 - **503 error type**: the body becomes `{"detail": "...", "type": "database_unavailable"}` or `"search_timeout"`, so the PWA picks its message by `type`, never by text.
 - **`fanchive openapi`** prints the OpenAPI JSON with no database; written to `web/openapi.json`, committed, drift-checked in CI like `pack.json`.
 - Tests: integration for counts (an emoticon-only post counts 0 photos), prev/next at both ends and on equal timestamps, the 503 types; unit for the pack models and the export. Every new test mutation-verified.
+
+**7a details (written 2026-12-09, before the code; built the same day).**
+
+- **Pack format.** Both keys optional in `Pack` (a pack is crawl config first); `export-web` refuses a pack without them.
+
+  ```yaml
+  theme:
+    color: "#FF8D25"        # #RRGGBB
+    color_source: fc        # a profile source id
+    icon: snowflake         # a name; the web app checks it ships the icon (7b test)
+  profile:
+    sources:
+      - id: fc
+        name: { zh: 官方粉丝团微博, en: Official fan club (Weibo) }
+        tag:  { zh: 粉丝团, en: Fan club }      # the short label on each fact
+        url: https://weibo.com/8247893918/5373651860063814
+    facts:
+      - key: birthday
+        label: { zh: 生日, en: Birthday }
+        value: { zh: 1983年2月23日, en: "1983-02-23" }
+        source: fc
+        shown_on: cover     # title | cover | about
+  ```
+
+  `shown_on: title` *(build)* marks the two facts that make the cover's heading (姓名, 英文名), so the web app never picks facts by key. zh values in FC's own wording (生日 1983年2月23日). Refused at load: a source or fact id used twice, a fact or `color_source` naming no listed source, a URL that is not `https://`. The icon is checked as a name only (`^[a-z0-9-]+$`): the list of icons lives once, in the web app.
+- **Emoticons** (measured 2026-12-09 on the saved blog run): 39 of the blog's 188 media are smileys under four prefixes, `blog.sina.com.cn/images/face/` 23, `blogimg.sinajs.cn/images/control/face/` 10, `simg.sinajs.cn/blog/images/face/` 4, `my.blog.sina.com.cn/images/face/` 2; the other 149 are photos. Rule: a host under `sina.com.cn` or `sinajs.cn` and a path with `images/face/` or `images/control/face/`. `parser_version` `sina_blog:2`.
+- **Counts** in the search SQL: `jsonb_array_length(jsonb_path_query_array(media, '$[*] ? (@.type == "image")'))`, the same for `video`. No `audio_count`: no source has audio.
+- **Prev / next**: `WHERE (published_at, id) > (:published_at, :id) ORDER BY published_at, id LIMIT 1`, and the mirror image for prev (a row-value comparison: the id breaks ties). Postgres orders `uuid` by its bytes, as Python does. Open for Phase 4: once fan sources exist, whether 更早 / 更晚 should step only through `idol` rows (today every row is `idol`).
+- **503 model**: `ServiceUnavailable {detail, type}` with `type` a `Literal`, declared on the router as every endpoint's 503 response, so `openapi.json` (and the web types made from it) carries the shape.
+- **Generated files**: `fanchive openapi --out ../web/openapi.json` (an app built with an engine that never connects: SQLAlchemy connects only on first use) and `fanchive export-web --pack ../packs/lina.yaml --out ../web/src/generated/pack.json`. UTF-8, LF, two-space indent, trailing newline. **The drift check is a pytest test** in the existing backend job: it builds both in memory and compares them with the committed files, so 7a changes no CI config; the 7b `web` job only reads them.
 
 **7b. `web/` skeleton and the static screens.**
 

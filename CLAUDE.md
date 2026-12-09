@@ -55,7 +55,10 @@ Context for Claude Code and Codex working in this repo.
 - Done (sketch v2, 2026-12-08): plain page on claude.ai (https://claude.ai/artifact/JgMVjifg2bBU3ozmJ91mhA, private) and six PNGs; built by a scratch script, not in the repo; proposals P1, P2 and the colour changes in DESIGN 9.1 "Sketch v2". Pushed through 043e50d on her OK.
 - Yuhan, 2026-12-09: yes to P1 (从头读起), P2 (更早/更晚) and the teal Weibo colour, and to every other sketch v2 proposal (DESIGN 9.1 "Decided"); OK'd pushing; `dev` pushed through d964ff6.
 - Decided (Yuhan, 2026-12-09): the PWA build plan, DESIGN 9.2 (batches 7a-7d; ROADMAP step 7), with all its asks: pack `theme:`/`profile:` schema change, the `web/` dependency list, no Tailwind, the CI web job (added in 7b), reloading the blog after the emoticon media type. OK'd pushing c924c4c and this commit.
-- Next action: batch 7a (backend changes), docs first.
+- Done (step 7a, 2026-12-09): DESIGN 9.2 "7a details" written first. Pack `theme:`/`profile:` (`packs.py` models, `packs/lina.yaml` = the DESIGN 9.1 table; fan name corrected to 雪梨, the 🍐 in the FC post is its bullet), `export.py` + `fanchive export-web` / `fanchive openapi`, committed `web/src/generated/pack.json` and `web/openapi.json` with a drift test (`tests/unit/test_export.py`, runs in the existing CI job: no CI change), media type `emoticon` (`sina_blog:2`, four URL prefixes), `image_count`/`video_count` in search results (jsonpath, needs the `jsonpath` cast), `prev_id`/`next_id` on documents (row-value comparison), 503 body `{detail, type}` declared on every route. Why each: `docs/TECH_NOTES.md`.
+- Verified (step 7a): ruff, ruff format; pytest 336 passed with `TEST_DATABASE_URL`; 31 of 31 mutants red; blog reloaded into the dev database on Yuhan's OK (51 updated, a second reload 51 unchanged); real data through the API: 695 images + 43 videos over 325 documents (blog 149 images, 39 emoticons), the next_id chain walks all 325 once from 2007-03-16 with every prev_id pointing back.
+- Known (step 7a): Docker Desktop lives in `%LOCALAPPDATA%/Programs/DockerDesktop`; a stray `inspect.py` in the session scratchpad shadowed the stdlib for scripts run from there (run scratch scripts from a subfolder).
+- Next action: push 7a (needs Yuhan's OK), then batch 7b (`web/` skeleton), docs first.
 
 ## Project
 
@@ -92,6 +95,8 @@ cd backend && uv run fanchive load --pack ../packs/lina.yaml --source lina_blog 
 cd backend && TEST_DATABASE_URL=... uv run pytest  # also runs tests/integration/ (name must end in _test)
 cd backend && uv run fanchive search --all 厉娜 --from 2008 --to 2009   # search $DATABASE_URL; also --any --not --regex --source --page
 cd backend && uv run fanchive serve    # API on 127.0.0.1:8000 from $DATABASE_URL; docs at /api/docs; reads API_CORS_ORIGINS, SEARCH_TIMEOUT_MS
+cd backend && uv run fanchive openapi --out ../web/openapi.json   # no database; committed, tests/unit/test_export.py fails when stale
+cd backend && uv run fanchive export-web --pack ../packs/lina.yaml --out ../web/src/generated/pack.json   # theme + profile for the web build; same drift test
 ```
 
 Planned (Phase 1): `cd web && npm install && npm run dev`.
