@@ -13,8 +13,9 @@ import styles from "./About.module.css";
 /** An unknown value shows as an em dash, never as 0 or blank. */
 const UNKNOWN = String.fromCharCode(0x2014);
 
-/** Contact: the public repo's issues (Yuhan's email is private; DESIGN 9.2 7b). */
+/** Contact: the public repo's issues, and Yuhan's email on her decision (DESIGN 9.2 7b). */
 export const CONTACT_URL = "https://github.com/byhAnita/fanchive/issues";
+export const CONTACT_EMAIL = "anitayh1119@gmail.com";
 
 function Profile({ pack }: { pack: WebPack }) {
   const lang = useLang();
@@ -139,6 +140,10 @@ export function About({ pack }: { pack: WebPack }) {
           <a href={CONTACT_URL} target="_blank" rel="noreferrer">
             {CONTACT_URL.replace("https://", "")}
           </a>
+        </p>
+        <p>
+          {t("about.contact.email")}{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </p>
       </section>
     </article>

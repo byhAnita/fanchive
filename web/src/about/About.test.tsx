@@ -4,7 +4,7 @@ import type { SourceOut } from "../api/client";
 import zh from "../i18n/zh.json";
 import { PACK } from "../pack";
 import { renderApp } from "../test/render";
-import { About, CONTACT_URL, oldestFirst } from "./About";
+import { About, CONTACT_EMAIL, CONTACT_URL, oldestFirst } from "./About";
 
 const SOURCES: SourceOut[] = [
   {
@@ -67,11 +67,13 @@ describe("About", () => {
     await waitFor(() => expect(screen.getByText(zh["strip.error"])).toBeDefined());
   });
 
-  it("gives the public contact, not a private address", () => {
+  it("gives both contacts: GitHub issues and Yuhan's email (her decision, DESIGN 9.2)", () => {
     stubSources([]);
     renderApp(<About pack={PACK} />);
-    const link = screen.getByRole("link", { name: CONTACT_URL.replace("https://", "") });
-    expect(link.getAttribute("href")).toBe("https://github.com/byhAnita/fanchive/issues");
+    const issues = screen.getByRole("link", { name: CONTACT_URL.replace("https://", "") });
+    expect(issues.getAttribute("href")).toBe("https://github.com/byhAnita/fanchive/issues");
+    const mail = screen.getByRole("link", { name: CONTACT_EMAIL });
+    expect(mail.getAttribute("href")).toBe("mailto:anitayh1119@gmail.com");
   });
 });
 

@@ -40,6 +40,7 @@
   "about.privacy.p2": "如果你希望删除某条内容，或者你是内容的作者、不希望它被收录，请通过下面的方式联系，我们会尽快处理。",
   "about.contact.title": "联系",
   "about.contact.body": "在 GitHub 上提交 issue：",
+  "about.contact.email": "或发邮件：",
   "notFound.body": "找不到这个页面。",
   "notFound.home": "回到首页",
   "search.label": "搜索",

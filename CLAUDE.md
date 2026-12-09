@@ -71,8 +71,10 @@ Context for Claude Code and Codex working in this repo.
 - Verified (7c): typecheck, lint, 234 vitest tests, `vite build`; 82 mutants, all red in the end (68 red first; 2 anchors missed because escapes had become literal non-ASCII characters, fixed; 1 dead `unknown` check removed; 1 equivalent, `\s` already covers U+3000, code simplified; 9 test gaps closed with new tests; 1 more for the sheet's source order); no non-ASCII in `web/src`; no CRLF; `check_tracked.sh`. Real app on the dev database (Vite + `fanchive serve`), Playwright driving the installed Edge at 390 px, light and dark: 2007 year view (25 posts, 2 pages, 2007 marked), search 忘 (5 hits marked), the 《忘》 photo post with the fallback box and 更早 / 更晚, the bad-regex state with Postgres's message, the filter sheet. Found by the screenshots: the sheet listed the mirror before the blog (API order); now oldest source first.
 - Not verified (7c): the offline state in a real browser (jsdom only); the filter sheet's scrolling on a real phone; Dynamic Type (7d).
 - Known (7c): the vitest "failed to find the current suite" failure came back five times, each a 30-60 s window right after files were written; cause still unknown, what was ruled out is in TECH_NOTES. Rerun after a minute. Search box default sort stays `newest` for keyword searches (as v1 drew it); every reading-in-order link carries `oldest`.
-- Open for Yuhan: the About zh texts and the new 7c zh texts (`web/src/i18n/zh.json`) before release; confirm the contact reading.
-- Next action: push the 7c commit (needs Yuhan's OK), then 7d (PWA manifest, service worker, the iPhone check), docs first.
+- Yuhan, 2026-12-09: OK'd pushing 703a604 (pushed); her zh review stays before release; keyword searches keep `newest` first; **the About page gives her email** next to GitHub issues, on her decision (DESIGN 9.2; the repo is public, so it is world-readable).
+- Done (contact, 2026-12-09): `CONTACT_EMAIL` in `about/About.tsx` as a `mailto:` link, `about.contact.email` in zh/en. Verified: typecheck, lint, 234 tests, build; 2 of 2 mutants red (plain href, paragraph removed).
+- Open for Yuhan: the About zh texts and the 7c zh texts (`web/src/i18n/zh.json`) before release.
+- Next action: 7d (PWA manifest, service worker, the iPhone check), docs first. Pushing the contact commit needs Yuhan's OK.
 
 ## Project
 
