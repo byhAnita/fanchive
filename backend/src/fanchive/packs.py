@@ -88,6 +88,8 @@ class Fact(BaseModel):
     source: str
     ref: str | None = Field(default=None, pattern=HTTPS_URL)  # the source's own reference
     shown_on: Literal["title", "cover", "about"]
+    # Shown before the label (DESIGN 9.3): idol-specific, so it lives in the pack.
+    emoji: str | None = Field(default=None, pattern=r"^[^\x00-\x7F]{1,8}$")
 
 
 class Profile(BaseModel):

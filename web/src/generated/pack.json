@@ -49,7 +49,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "title"
+        "shown_on": "title",
+        "emoji": null
       },
       {
         "key": "english_name",
@@ -63,7 +64,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "title"
+        "shown_on": "title",
+        "emoji": null
       },
       {
         "key": "nickname",
@@ -77,7 +79,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "cover"
+        "shown_on": "cover",
+        "emoji": "❄️"
       },
       {
         "key": "birthday",
@@ -91,7 +94,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "cover"
+        "shown_on": "cover",
+        "emoji": "🎂"
       },
       {
         "key": "star_sign",
@@ -105,7 +109,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "cover"
+        "shown_on": "cover",
+        "emoji": "♓"
       },
       {
         "key": "hobby",
@@ -119,7 +124,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "cover"
+        "shown_on": "cover",
+        "emoji": "🎤"
       },
       {
         "key": "fan_name",
@@ -133,7 +139,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "cover"
+        "shown_on": "cover",
+        "emoji": "🍐"
       },
       {
         "key": "weibo",
@@ -147,7 +154,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "residence",
@@ -161,7 +169,8 @@
         },
         "source": "fc",
         "ref": null,
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "birthplace",
@@ -175,7 +184,8 @@
         },
         "source": "bk",
         "ref": null,
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "blood_type",
@@ -189,7 +199,8 @@
         },
         "source": "bk",
         "ref": "https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATPOKzPr1Yy_EP9WvuLWAUORzzqIPmGapB57gVZg-5Zky6v5qEUXIv5UtMYNAz7HzAlQ",
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "height",
@@ -203,7 +214,8 @@
         },
         "source": "bk",
         "ref": "https://baike.baidu.com/reference/2003055/533aYdO6cr3_z3kATKeCmPr1Yy7MYtz_trbUVuFzzqIPmGapB4OrC9FitZk88fooGUTYpJlwL98bkOflC0pG5ug",
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "gender",
@@ -217,7 +229,8 @@
         },
         "source": "bk",
         "ref": null,
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "ethnicity",
@@ -231,7 +244,8 @@
         },
         "source": "bk",
         "ref": null,
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       },
       {
         "key": "nationality",
@@ -245,7 +259,8 @@
         },
         "source": "bk",
         "ref": null,
-        "shown_on": "about"
+        "shown_on": "about",
+        "emoji": null
       }
     ]
   }

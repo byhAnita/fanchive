@@ -5,36 +5,33 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: calc(0.25rem + env(safe-area-inset-top)) 0.75rem 0.25rem;
+  gap: var(--sp-2);
+  min-height: calc(48px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) var(--sp-3) 0;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
 
 .home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
 }
 
-.actions {
-  display: flex;
-  gap: 0.25rem;
+.mark {
+  width: 20px;
+  height: 20px;
+  color: var(--idol-mark);
 }
 
-.actions a,
-.actions button {
-  display: inline-flex;
+.actions {
+  display: flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border: 0;
-  background: none;
-  color: var(--idol-text);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
+  gap: var(--sp-2);
 }
 
 .main {

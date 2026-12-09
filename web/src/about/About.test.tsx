@@ -32,7 +32,7 @@ describe("About", () => {
     const { container } = renderApp(<About pack={PACK} />);
     const rows = [...container.querySelectorAll("dl > div")];
     expect(rows.map((r) => r.querySelector("dt")?.textContent)).toEqual(
-      PACK.profile.facts.map((f) => f.label.zh),
+      PACK.profile.facts.map((f) => (f.emoji ?? "") + f.label.zh),
     );
     rows.forEach((row, i) => {
       const fact = PACK.profile.facts[i]!;

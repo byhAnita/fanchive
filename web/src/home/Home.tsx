@@ -4,6 +4,7 @@ import { useT } from "../display/DisplayContext";
 import { PACK } from "../pack";
 import { SearchBar } from "../search/SearchBar";
 import { boxQuery, searchHref } from "../search/url";
+import { Glyph } from "../ui/Glyph";
 import { Cover } from "./Cover";
 import { YearStrip } from "./YearStrip";
 import { FROM_START_HREF } from "./strip";
@@ -16,15 +17,24 @@ export function Home() {
   return (
     <>
       <Cover pack={PACK} />
-      <section className={styles.section}>
+      <section className={styles.search}>
         <SearchBar initial="" onSearch={(text) => void navigate(searchHref(boxQuery(text)))} />
       </section>
       <section className={styles.section}>
-        <h2>{t("strip.title")}</h2>
+        <h2>
+          <Glyph name="years" />
+          <span>{t("strip.title")}</span>
+        </h2>
         <YearStrip sources={sources} />
         <Link className={styles.fromStart} to={FROM_START_HREF}>
-          <strong>{t("home.fromStart")}</strong>
-          <span>{t("home.fromStart.note")}</span>
+          <Glyph name="fromStart" />
+          <span className={styles.fromStartText}>
+            <strong>{t("home.fromStart")}</strong>
+            <span>{t("home.fromStart.note")}</span>
+          </span>
+          <span className={styles.chevron} aria-hidden="true">
+            {"\u203a"}
+          </span>
         </Link>
       </section>
     </>

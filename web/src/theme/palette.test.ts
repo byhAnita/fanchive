@@ -6,6 +6,7 @@ import { contrast, fitContrast, mix, parseHex } from "./contrast";
 import {
   MIN_COVER,
   MIN_FLAKE,
+  MIN_LINE,
   MIN_MARK,
   MIN_TEXT,
   PLATFORM_COLORS,
@@ -85,7 +86,8 @@ describe("scheme colours", () => {
     for (const scheme of SCHEME_NAMES) {
       describe(`${idol} ${scheme}`, () => {
         const c = schemeColors(idol, scheme);
-        const grounds = { bg: c.bg, surface: c.surface };
+        // the control tint is a ground too: chips and selected segments carry text (DESIGN 9.3)
+        const grounds = { bg: c.bg, surface: c.surface, tint: c.tint };
 
         it("makes every text colour pass on every ground", () => {
           const texts = {
@@ -97,7 +99,9 @@ describe("scheme colours", () => {
             ...c.sources,
           };
           for (const [name, color] of Object.entries(texts)) {
-            for (const [groundName, ground] of Object.entries(grounds)) {
+            // source colours are drawn on bg and surface only, never on a control tint
+            const on = name in c.sources ? { bg: c.bg, surface: c.surface } : grounds;
+            for (const [groundName, ground] of Object.entries(on)) {
               expect(contrast(color, ground), `${name} on ${groundName}`).toBeGreaterThanOrEqual(
                 MIN_TEXT,
               );
@@ -123,6 +127,22 @@ describe("scheme colours", () => {
 
         it("puts legible text on the pack colour fill", () => {
           expect(contrast(c.onIdol, c.idol)).toBeGreaterThanOrEqual(MIN_TEXT);
+        });
+
+        it("tints the control ground away from the page ground (DESIGN 9.3)", () => {
+          expect(c.tint).not.toBe(c.bg);
+          expect(c.tint).not.toBe(c.surface);
+        });
+
+        it("draws control borders that show on bg and surface, as faint as allowed", () => {
+          for (const ground of [c.bg, c.surface]) {
+            expect(contrast(c.lineAccent, ground)).toBeGreaterThanOrEqual(MIN_LINE);
+          }
+          // one more step toward the ground would no longer show on one of them
+          const fainter = mix(c.lineAccent, c.bg, 0.02);
+          expect(Math.min(contrast(fainter, c.bg), contrast(fainter, c.surface))).toBeLessThan(
+            MIN_LINE + 0.15,
+          );
         });
       });
     }

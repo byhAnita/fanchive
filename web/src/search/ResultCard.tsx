@@ -6,6 +6,8 @@ import { useLang, useT } from "../display/DisplayContext";
 import { shanghaiDate } from "./dates";
 import { sourceName } from "./filters";
 import { sourceColor } from "../theme/palette";
+import { Glyph } from "../ui/Glyph";
+import ui from "../ui/controls.module.css";
 import styles from "./ResultCard.module.css";
 
 const ELLIPSIS = "\u2026";
@@ -63,10 +65,16 @@ export function ResultCard({ result, sources, from }: Props) {
       {hasMedia && (
         <span className={styles.chips}>
           {result.image_count > 0 && (
-            <span className={styles.chip}>{t("card.photos", { n: result.image_count })}</span>
+            <span className={ui.chip}>
+              <Glyph name="photos" />
+              <span>{t("card.photos", { n: result.image_count })}</span>
+            </span>
           )}
           {result.video_count > 0 && (
-            <span className={styles.chip}>{t("card.videos", { n: result.video_count })}</span>
+            <span className={ui.chip}>
+              <Glyph name="videos" />
+              <span>{t("card.videos", { n: result.video_count })}</span>
+            </span>
           )}
         </span>
       )}

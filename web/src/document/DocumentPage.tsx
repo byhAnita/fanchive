@@ -12,6 +12,8 @@ import { ErrorCard } from "../layout/ErrorCard";
 import { shanghaiDate } from "../search/dates";
 import { safeHref, sourceName } from "../search/filters";
 import { sourceColor } from "../theme/palette";
+import { Glyph } from "../ui/Glyph";
+import ui from "../ui/controls.module.css";
 import styles from "./DocumentPage.module.css";
 
 /** Paragraphs at blank lines; single line breaks stay inside a paragraph. */
@@ -51,11 +53,12 @@ export function DocumentPage() {
 
   return (
     <article className={styles.page}>
-      <Link className={styles.back} to={back ?? "/"}>
+      <Link className={`${ui.secondary} ${styles.back}`} to={back ?? "/"}>
+        <span aria-hidden="true">{"\u2039"}</span>
         {back ? t("doc.back") : t("doc.home")}
       </Link>
       {state.status === "loading" && (
-        <div className={styles.skeleton} aria-busy="true" aria-label={t("results.loading")} />
+        <div className={`${ui.card} ${styles.skeleton}`} aria-busy="true" aria-label={t("results.loading")} />
       )}
       {state.status === "error" && (
         <ErrorCard problem={describeError(state.error, online, true)} onRetry={retry} />
@@ -114,16 +117,19 @@ function DocumentBody({ doc, back }: { doc: DocumentOut; back: string | null }) 
       {(images > 0 || videos > 0) && (
         <div className={styles.media}>
           <p className={styles.mediaCount}>
-            {[
-              images > 0 ? t("card.photos", { n: images }) : null,
-              videos > 0 ? t("card.videos", { n: videos }) : null,
-            ]
-              .filter((x) => x !== null)
-              .join(t("list.separator"))}
+            <Glyph name={images > 0 ? "photos" : "videos"} />
+            <span>
+              {[
+                images > 0 ? t("card.photos", { n: images }) : null,
+                videos > 0 ? t("card.videos", { n: videos }) : null,
+              ]
+                .filter((x) => x !== null)
+                .join(t("list.separator"))}
+            </span>
           </p>
           <p className={styles.mediaNote}>{t("doc.mediaNote")}</p>
           {original && (
-            <a href={original} target="_blank" rel="noreferrer">
+            <a className={ui.secondary} href={original} target="_blank" rel="noreferrer">
               {t("doc.seePhotos")}
             </a>
           )}
@@ -132,12 +138,13 @@ function DocumentBody({ doc, back }: { doc: DocumentOut; back: string | null }) 
 
       <div className={styles.links}>
         {original && (
-          <a className={styles.primary} href={original} target="_blank" rel="noreferrer">
+          <a className={ui.primary} href={original} target="_blank" rel="noreferrer">
+            <Glyph name="original" />
             {t("doc.original")}
           </a>
         )}
         {archive && (
-          <a className={styles.secondary} href={archive} target="_blank" rel="noreferrer">
+          <a className={ui.secondary} href={archive} target="_blank" rel="noreferrer">
             {t("doc.archive")}
           </a>
         )}
@@ -146,15 +153,17 @@ function DocumentBody({ doc, back }: { doc: DocumentOut; back: string | null }) 
 
       <nav className={styles.steps} aria-label={t("doc.nav")}>
         {doc.prev_id ? (
-          <Link to={`/d/${doc.prev_id}`} state={keep} rel="prev">
+          <Link className={ui.secondary} to={`/d/${doc.prev_id}`} state={keep} rel="prev">
+            <span aria-hidden="true">{"\u2190"}</span>
             {t("doc.earlier")}
           </Link>
         ) : (
           <span className={styles.end}>{t("doc.first")}</span>
         )}
         {doc.next_id ? (
-          <Link to={`/d/${doc.next_id}`} state={keep} rel="next">
+          <Link className={ui.secondary} to={`/d/${doc.next_id}`} state={keep} rel="next">
             {t("doc.later")}
+            <span aria-hidden="true">{"\u2192"}</span>
           </Link>
         ) : (
           <span className={styles.end}>{t("doc.last")}</span>

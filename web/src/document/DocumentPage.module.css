@@ -1,35 +1,46 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
 }
 
 .back {
   align-self: flex-start;
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: none;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-small);
 }
 
 .meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--sp-2);
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-small);
 }
 
+/* The source as a pill with the source's dot, as on the result cards. */
 .tag {
-  padding: 0.1rem 0.5rem;
-  border-left: 4px solid var(--src);
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   background: var(--surface);
   color: var(--src);
   font-weight: 600;
+}
+
+.tag::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--src);
 }
 
 .title {
@@ -56,14 +67,15 @@
 .media {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 1rem;
-  border-radius: 12px;
+  gap: 6px;
+  padding: var(--sp-4);
+  border-radius: var(--r-card);
   background: var(--surface);
 }
 
 .media {
-  border: 2px dashed var(--line);
+  border: 2px dashed var(--line-accent);
+  background: var(--tint);
 }
 
 .box p,
@@ -72,6 +84,9 @@
 }
 
 .mediaCount {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   font-weight: 600;
 }
 
@@ -81,36 +96,18 @@
 }
 
 .media a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
+  align-self: flex-start;
+  margin-top: var(--sp-1);
 }
 
 .links {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: var(--sp-2);
 }
 
-.primary,
-.secondary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.links a {
   min-height: 48px;
-  border-radius: 12px;
-  text-decoration: none;
-}
-
-.primary {
-  background: var(--idol);
-  color: var(--on-idol);
-  font-weight: 600;
-}
-
-.secondary {
-  border: 1px solid var(--line);
-  background: var(--surface);
 }
 
 .source {
@@ -122,35 +119,21 @@
 .steps {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-  padding-top: 0.75rem;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
   border-top: 1px solid var(--line);
 }
 
-.steps a,
 .end {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  border-radius: 12px;
-  text-align: center;
-}
-
-.steps a {
-  border: 1px solid var(--idol-mark);
-  background: var(--surface);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.end {
+  min-height: 44px;
   color: var(--muted);
   font-size: var(--fs-small);
+  text-align: center;
 }
 
 .skeleton {
   height: 12rem;
-  border-radius: 12px;
-  background: var(--surface);
 }

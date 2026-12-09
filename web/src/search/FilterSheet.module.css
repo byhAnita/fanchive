@@ -8,80 +8,55 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.close {
-  min-height: 44px;
-  padding: 0 0.5rem;
-  border: 0;
-  background: transparent;
-  color: var(--idol-text);
-  font: inherit;
+  min-height: 48px;
+  margin-bottom: var(--sp-2);
 }
 
 .body {
   overflow-y: auto;
+  padding: 2px;
 }
 
 .years {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--sp-3);
 }
 
 .year {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
 }
 
-.year select,
-.text input {
+.year select {
   flex: 1;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: max(16px, var(--fs-body));
 }
 
-.text input[aria-invalid] {
-  border: 2px solid var(--danger);
-}
-
-.check {
+.chips {
   display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 44px;
-}
-
-.check input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--idol-mark);
-}
-
-.checkLabel {
-  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 
 .checkCount {
   color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .text {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  margin: 0 0 1rem;
+  gap: 6px;
+  margin: 0 0 var(--sp-4);
 }
 
+/* Same as the fieldset legends above, so every group reads alike. */
 .textLabel {
+  color: var(--muted);
+  font-size: var(--fs-small);
   font-weight: 600;
 }
 
@@ -97,24 +72,7 @@
 .actions {
   display: grid;
   grid-template-columns: 1fr 2fr;
-  gap: 0.6rem;
-  padding-top: 0.75rem;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
   border-top: 1px solid var(--line);
-}
-
-.clearAll,
-.apply {
-  min-height: 48px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
-
-.apply {
-  border-color: var(--idol);
-  background: var(--idol);
-  color: var(--on-idol);
-  font-weight: 600;
 }

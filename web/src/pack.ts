@@ -26,6 +26,8 @@ export interface Fact {
   source: string;
   ref: string | null;
   shown_on: ShownOn;
+  /** Shown before the label on the cover and in About (DESIGN 9.3). */
+  emoji: string | null;
 }
 
 export interface WebPack {

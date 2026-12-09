@@ -26,7 +26,14 @@ function Profile({ pack }: { pack: WebPack }) {
         const source = sourceOf(pack, fact);
         return (
           <div key={fact.key} className={styles.fact}>
-            <dt>{fact.label[lang]}</dt>
+            <dt>
+              {fact.emoji !== null && (
+                <span className={styles.emoji} aria-hidden="true">
+                  {fact.emoji}
+                </span>
+              )}
+              {fact.label[lang]}
+            </dt>
             <dd>
               {factValue(fact, lang)}{" "}
               <a className={styles.tag} href={source.url} target="_blank" rel="noreferrer">

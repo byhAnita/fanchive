@@ -32,6 +32,14 @@ const TINT: Record<Scheme, { bg: number; surface: number; line: number; ink: num
   dark: { bg: 0.07, surface: 0.13, line: 0.2, ink: 0.06 },
 };
 
+/**
+ * The control ground (DESIGN 9.3): the page ground moved this far toward the
+ * pack colour. UI text and idol marks are fitted on it too.
+ */
+const TINT_FILL: Record<Scheme, number> = { light: 0.16, dark: 0.22 };
+/** Control borders: as faint as they can be and still show on bg and surface. */
+export const MIN_LINE = 1.8;
+
 /** How far the light cover may deepen toward black, at most. */
 const COVER_DEEPEN = 0.2;
 /** How far the dark cover's far end moves on toward the ground. */
@@ -111,6 +119,10 @@ export interface SchemeColors {
   unknownSource: string;
   /** Error text. */
   danger: string;
+  /** Control ground: chips, icon buttons, the selected segment. */
+  tint: string;
+  /** Control borders. */
+  lineAccent: string;
 }
 
 /**
@@ -123,9 +135,12 @@ export function schemeColors(
   platforms: Record<string, string> = PLATFORM_COLORS,
 ): SchemeColors {
   const { bg, surface, line, ink } = schemeGrounds(idol, scheme);
-  const grounds = [bg, surface];
+  const tint = mix(bg, idol, TINT_FILL[scheme]);
   const away = BASES[scheme].away;
-  const text = (color: string) => fitAll(color, grounds, away, MIN_TEXT);
+  // UI text can sit on a control's tint; source colours never do (tags and
+  // headings on bg and surface), so the sketch's teal and navy stay as decided.
+  const text = (color: string) => fitAll(color, [bg, surface, tint], away, MIN_TEXT);
+  const sourceText = (color: string) => fitAll(color, [bg, surface], away, MIN_TEXT);
 
   const onIdol = textOn(idol);
   const fill = fitAll(idol, [onIdol], onIdol === WHITE ? BLACK : WHITE, MIN_TEXT);
@@ -160,9 +175,23 @@ export function schemeColors(
     ? preferred
     : onCover;
 
+  // the pack colour where it shows on bg and surface, then faded toward the
+  // ground for as long as it still does
+  const pages = [bg, surface];
+  const showsOnPages = (c: string) => pages.every((g) => contrast(c, g) >= MIN_LINE);
+  const lineStart = fitAll(idol, pages, away, MIN_LINE);
+  let lineAccent = lineStart;
+  for (let step = 1; step <= 100; step++) {
+    const candidate = mix(lineStart, bg, step / 100);
+    if (!showsOnPages(candidate)) {
+      break;
+    }
+    lineAccent = candidate;
+  }
+
   const sources: Record<string, string> = {};
   for (const [platform, color] of Object.entries(platforms)) {
-    sources[platform] = text(color);
+    sources[platform] = sourceText(color);
   }
 
   return {
@@ -174,7 +203,7 @@ export function schemeColors(
     idol: fill,
     onIdol,
     idolText: text(idol),
-    idolMark: fitAll(idol, grounds, away, MIN_MARK),
+    idolMark: fitAll(idol, [bg, surface, tint], away, MIN_MARK),
     coverFrom,
     coverTo,
     onCover,
@@ -182,6 +211,8 @@ export function schemeColors(
     sources,
     unknownSource: text(UNKNOWN_PLATFORM),
     danger: text(ERROR_COLOR),
+    tint,
+    lineAccent,
   };
 }
 
@@ -208,6 +239,8 @@ export function schemeVariables(
     "--flake": c.flake,
     "--src-unknown": c.unknownSource,
     "--danger": c.danger,
+    "--tint": c.tint,
+    "--line-accent": c.lineAccent,
   };
   for (const [platform, color] of Object.entries(c.sources)) {
     if (!PLATFORM_NAME.test(platform) || platform === "unknown") {

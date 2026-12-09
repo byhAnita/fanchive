@@ -85,6 +85,15 @@ def test_the_real_pack_has_the_fan_club_colour_and_the_profile_table():
             assert fact.source == "fc", fact.key
     refs = {f.key: f.ref for f in pack.profile.facts if f.ref}
     assert set(refs) == {"blood_type", "height"}
+    # Every cover fact has its emoji; nothing else has one (DESIGN 9.3).
+    emoji = {f.key: f.emoji for f in pack.profile.facts if f.emoji}
+    assert emoji == {
+        "nickname": "\u2744\ufe0f",
+        "birthday": "\U0001f382",
+        "star_sign": "\u2653",
+        "hobby": "\U0001f3a4",
+        "fan_name": "\U0001f350",
+    }
 
 
 def test_a_pack_without_theme_and_profile_still_loads(tmp_path):
@@ -94,6 +103,9 @@ def test_a_pack_without_theme_and_profile_still_loads(tmp_path):
     path.write_text(TEXT[:start] + TEXT[end:], encoding="utf-8")
     pack = load_pack(path)
     assert (pack.theme, pack.profile) == (None, None)
+
+
+CAKE = "emoji: \U0001f382 }"  # the birthday fact's emoji, the only one in the pack
 
 
 @pytest.mark.parametrize(
@@ -109,10 +121,15 @@ def test_a_pack_without_theme_and_profile_still_loads(tmp_path):
          "shown_on"),
         ("  icon: snowflake", "  icon: snowflake\n  font: serif", "font"),
         ("en: Hobby }", "}", "en"),
+        (CAKE, "emoji: cake }", "emoji"),
+        (CAKE, 'emoji: "\U0001f382 x" }', "emoji"),
+        (CAKE, 'emoji: "" }', "emoji"),
+        (CAKE, "emoji: " + "\U0001f382" * 9 + " }", "emoji"),
     ],
     ids=[
         "fact source", "colour source", "fact key twice", "source id twice", "http",
-        "colour", "shown_on", "unknown theme key", "label without en",
+        "colour", "shown_on", "unknown theme key", "label without en", "ascii emoji",
+        "emoji with ascii", "empty emoji", "emoji too long",
     ],
 )  # fmt: skip
 def test_broken_profiles_are_refused(tmp_path, old, new, message):
