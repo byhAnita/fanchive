@@ -1,21 +1,26 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.85rem 1rem;
+  gap: 6px;
+  padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line);
   border-left: 4px solid var(--src);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--surface);
   color: var(--ink);
   text-decoration: none;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--idol-text);
+  outline-offset: 2px;
 }
 
 .meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
   color: var(--muted);
   font-size: var(--fs-small);
 }
@@ -42,22 +47,16 @@
 }
 
 .card mark {
-  border-radius: 2px;
+  padding: 0 1px;
+  border-radius: 3px;
   background: var(--idol);
   color: var(--on-idol);
 }
 
 .chips {
   display: flex;
-  gap: 0.4rem;
-}
-
-.chip {
-  padding: 0.1rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  font-size: var(--fs-small);
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .empty {

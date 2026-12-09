@@ -4,6 +4,7 @@ import { useT } from "../display/DisplayContext";
 import { canRetry } from "../api/errors";
 import type { Problem } from "../api/errors";
 import type { MessageKey } from "../i18n/messages";
+import ui from "../ui/controls.module.css";
 import styles from "./ErrorCard.module.css";
 
 const TEXT: Record<Exclude<Problem["kind"], "bad_query" | "unknown">, [MessageKey, MessageKey]> = {
@@ -33,11 +34,11 @@ export function ErrorCard({ problem, onRetry }: { problem: Problem; onRetry?: ()
     body = t(bodyKey);
   }
   return (
-    <div className={styles.card} role="alert">
+    <div className={`${ui.card} ${styles.card}`} role="alert">
       <p className={styles.title}>{title}</p>
       <p className={styles.body}>{body}</p>
       {onRetry && canRetry(problem) && (
-        <button type="button" className={styles.retry} onClick={onRetry}>
+        <button type="button" className={`${ui.secondary} ${styles.retry}`} onClick={onRetry}>
           {t("error.retry")}
         </button>
       )}

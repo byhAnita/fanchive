@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PACK, factsShownOn } from "../pack";
 import type { WebPack } from "../pack";
@@ -35,7 +35,23 @@ describe("Cover", () => {
   it("lists the cover facts and none of the about facts", () => {
     const { container } = renderApp(<Cover pack={renamedKeys(PACK)} />);
     const terms = [...container.querySelectorAll("dt")].map((dt) => dt.textContent);
-    expect(terms).toEqual(factsShownOn(PACK, "cover").map((f) => f.label.zh));
+    expect(terms).toEqual(factsShownOn(PACK, "cover").map((f) => (f.emoji ?? "") + f.label.zh));
+  });
+
+  it("puts each cover fact's pack emoji before its label, hidden from screen readers", () => {
+    const { container } = renderApp(<Cover pack={PACK} />);
+    const facts = factsShownOn(PACK, "cover");
+    expect(facts.every((f) => f.emoji !== null)).toBe(true);
+    const shown = [...container.querySelectorAll("dt")].map(
+      (dt) => dt.querySelector('[aria-hidden="true"]')?.textContent,
+    );
+    expect(shown).toEqual(facts.map((f) => f.emoji));
+    // a fact without one shows its label alone, with no empty marker
+    const facts0 = PACK.profile.facts.map((f) => ({ ...f, emoji: null }));
+    const bare = { ...PACK, profile: { ...PACK.profile, facts: facts0 } };
+    cleanup();
+    const again = renderApp(<Cover pack={bare} />);
+    expect(again.container.querySelectorAll('dt [aria-hidden="true"]').length).toBe(0);
   });
 
   it("shows English labels, and the zh value where the pack has no English", () => {
@@ -43,7 +59,7 @@ describe("Cover", () => {
     const values = [...container.querySelectorAll("dd")].map((dd) => dd.textContent);
     expect(values).toEqual(factsShownOn(PACK, "cover").map((f) => f.value.en ?? f.value.zh));
     const terms = [...container.querySelectorAll("dt")].map((dt) => dt.textContent);
-    expect(terms).toEqual(factsShownOn(PACK, "cover").map((f) => f.label.en));
+    expect(terms).toEqual(factsShownOn(PACK, "cover").map((f) => (f.emoji ?? "") + f.label.en));
   });
 
   it("links each source of the shown facts once", () => {

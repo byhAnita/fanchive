@@ -15,7 +15,7 @@
   width: 44px;
   min-height: 7rem;
   padding: 0.25rem 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   color: var(--ink);
   text-decoration: none;
   scroll-snap-align: start;
@@ -27,9 +27,9 @@
 }
 
 .year[aria-current] {
-  outline: 2px solid var(--idol-mark);
-  outline-offset: -2px;
-  background: var(--surface);
+  outline: 1px solid var(--idol-mark);
+  outline-offset: -1px;
+  background: var(--tint);
   font-weight: 600;
 }
 

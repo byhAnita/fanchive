@@ -648,7 +648,7 @@ The PWA as sketch v2 draws it, plus the API and pack changes it needs. Four batc
 
 **Decided (Yuhan, 2026-12-09):** the plan as written, the pack `theme:`/`profile:` schema change, the `web/` dependency list, no Tailwind, the CI `web` job (her OK covers adding it in 7b), the blog reload after the emoticon media type, and pushing.
 
-### 9.3 UI polish pass, 7e (proposal, waiting for Yuhan)
+### 9.3 UI polish pass, 7e (decided 2026-12-09)
 
 Yuhan, 2026-12-09, after the iPhone check: the controls work but the placement is "too loose, like a new frontend guy just finished the features"; she wants compact emoji controls (☀️/🌙 theme, A/A+ text size, 中/EN language), one colour family, uniform buttons and switches, with her rv-simulator (github.com/byhAnita/rv-simulator) as the reference. What that app does, read from its `App.jsx`: compact 28 px icon buttons in one row (each shows what a tap gives: 🌙 in day mode, A+ at standard size), a tinted background and a 1 px border from the same family on every control, pill chips with emoji + label, one gradient main button and outlined secondary ones, pill switches (42x24 track, 16 px knob) for on/off settings, emoji before each settings heading, a centred card panel (radius 18, soft shadow, blurred backdrop).
 
@@ -661,6 +661,32 @@ Proposed for Fanchive:
 5. **Tighter layout**: header 48 px; search field and button joined into one pill with 🔍 inside; cards share one radius, border and padding scale (4/8/12/16 px); the filter sheet keeps its bottom-sheet form (a long form) but takes the new controls.
 
 Build on `feat/ui-polish` (worth abandoning if she dislikes it). Checks: the existing tests move with the controls (labels, `aria-pressed`), new tests for the header buttons and the derived colours, mutation-verified; screenshots at 390 px light and dark before her phone check (a new tunnel needs her OK again).
+
+**Decided (Yuhan, 2026-12-09):** all of the above, including deleting the display sheet (and losing "follow system" after the first theme tap) and the per-fact emoji in the pack.
+
+**7e details (written 2026-12-09, before the code).**
+
+- **Header toggles.** `DisplayProvider` also tracks the system scheme (a `matchMedia` listener) and exposes the scheme in use, so the theme button knows what a tap gives while the theme is still `system`. Pure functions in `display/settings.ts`: `toggleTheme(scheme)` (dark gives `light`, light gives `dark`), `toggleText(text)`, `toggleLang(lang)`. Each button's `aria-label` names the action ("切换到深色"); no `aria-pressed`, since the label already changes (a button that changes both its label and a pressed state reads twice). The About button is a link with the same look. The language note of the old sheet is already in About ("帖子按原文显示，不翻译"), so nothing moves; the `display.*` strings go.
+- **Glyphs, one file.** `web/src/ui/glyphs.json` holds the emoji vocabulary (and the 中 label), keyed by concept; it is language-free, so it is not in `zh.json`/`en.json`. `ui/Glyph.tsx` draws one with `aria-hidden`, so the accessible name of a control is its words only. A test checks that every glyph key is used somewhere in `src/` and every used key exists (derived, not a hand list).
+- **Control family as one CSS module** *(changed from "components")*: `ui/controls.module.css` with `iconButton`, `chip`, `primary`, `secondary`, `segmented`, `field`. Fanchive's controls are `<button>`, `<a>`, router `<Link>`, radio and checkbox labels; one class list applied to each keeps their semantics, where a component per control would need a polymorphic `as` prop for each. `ui/sheet.module.css` takes the backdrop and sheet styles the filter sheet borrowed from `DisplaySheet.module.css`. Radii and spacing as variables in `global.css` (`--r-control` 10 px, `--r-card` 14 px, `--sp-1..4` 4/8/12/16 px).
+  - icon button: 36 px drawn, a pseudo-element widens the tap area to 44 px; tint ground, accent border.
+  - chip: pill, glyph + label; selectable chips (the filter sheet's source checkboxes) wrap a visually hidden checkbox, selected = `:has(input:checked)` with tint and the 3:1 `--idol-mark` border.
+  - primary: the cover gradient with `--on-cover` text (already 5:1 at both ends); one per screen: 搜索 (Home, results), 应用 (filter sheet), 看原文 (document).
+  - secondary: outlined pill on the card surface.
+  - segmented: a pill pair; selected = tint, `--idol-mark` border, bold; replaces the full orange fill of the sort switch.
+- **Colours.** `palette.ts` adds `--tint` (the ground mixed toward the pack colour: 16 % light, 22 % dark) and `--line-accent` (the pack colour faded toward the ground as far as it keeps 1.8:1 on bg and surface: visible, softer than a 3:1 mark). The tint becomes a third ground for every text colour, so ink, muted, idol text, source colours and danger pass 4.5:1 on it too (tested for every test pack colour). Hit marks in results keep the solid fill (the reader's eye finds them).
+- **Pack emoji.** `Fact.emoji`: optional, 1-8 characters, none ASCII (`^[^\x00-\x7F]{1,8}$`). `packs/lina.yaml` gives the five cover facts theirs; `pack.json` is regenerated (the drift test covers it). Cover and About show `emoji label`; a fact without one shows the label alone.
+- **Cover.** Facts become outlined pills on the gradient (outline in the cover text colour at low opacity, no new colour); the name gets the pack icon in the header.
+- **Where the glyphs go**: 🔍 inside the search pill, 📅 the year heading, 📖 从头读起, 🎛️ the filters button, 📷/🎬 the media chips and the document's media box, 🔗 看原文, ℹ️ About, 🌙/☀️ theme. Arrows on 返回 / 更早 / 更晚 are `\u` escapes in the code, not emoji.
+- **Tests.** The `DisplaySheet` tests move to the header (each toggle applies at once, is stored, and its label turns to the opposite action; the theme button while on `system` offers the opposite of the system scheme); palette tests gain the tint as a ground and the accent line minimum; backend tests for `emoji` (accepted, ASCII refused, too long refused); glyph usage test. Each new test mutation-verified.
+
+**7e as built (2026-12-09).** *(build)* notes against the details above:
+
+- Source colours are fitted on bg and surface only, not on the tint: fitting them on the tint darkened Yuhan's teal #1E7B72 to #1D776F, and they never sit on a tint. UI text and idol marks are fitted on all three. Light idol text is now #A15917 (was #B0611A); tint #FFE9D5 light / #533417 dark; accent line #FFA553 (1.88:1) / #704319 (2.02:1). All calculated by `palette.ts`.
+- The filter sheet's sort lists 最早在前 first, as the results page does; its text-field labels take the legend style.
+- The document page's source tag became a pill with the source's dot (as on the result cards); the 4 px left border on a pill read as a stray bracket in the screenshots.
+- Verified: backend ruff, format, pytest 340 passed (with the test database); 5 of 5 backend mutants red. Web typecheck, lint, 276 vitest tests, build; 23 of 23 mutants red; no non-ASCII in `web/src` code; no CRLF; `check_tracked.sh`. Screenshots at 390 px, light and dark, on the dev database through `vite preview` + `fanchive serve` (home, 2007 year view, search 忘, a document, About, the filter sheet).
+- Not verified: anything on the iPhone (emoji render in Apple's font there, Segoe on Windows in the screenshots); `:has()` needs iOS 15.4+.
 
 ## 10. Fact-check agent (Phase 3)
 

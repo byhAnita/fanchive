@@ -12,6 +12,14 @@
   --fs-body: calc(var(--text-scale) * 1rem);
   --fs-h2: calc(var(--text-scale) * 1.125rem);
   --fs-title: calc(var(--text-scale) * 1.5rem);
+
+  /* One radius and spacing scale for every control and card (DESIGN 9.3). */
+  --r-control: 10px;
+  --r-card: 14px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
 }
 
 :root[data-text="large"] {

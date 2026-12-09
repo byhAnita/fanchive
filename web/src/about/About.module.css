@@ -1,5 +1,5 @@
 .about {
-  padding: 1rem;
+  padding: var(--sp-4);
 }
 
 .about h1 {
@@ -36,12 +36,18 @@
   margin: 0;
 }
 
+.emoji {
+  margin-right: 4px;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
 .about .tag {
   display: inline-block;
-  padding: 0 0.4rem;
-  border: 1px solid var(--line);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line-accent);
   border-radius: 999px;
-  color: var(--muted);
+  background: var(--tint);
+  color: var(--ink);
   font-size: var(--fs-small);
   text-decoration: none;
 }

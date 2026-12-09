@@ -10,6 +10,7 @@ import { useOnline } from "../api/useOnline";
 import { useLang, useT } from "../display/DisplayContext";
 import { YearStrip } from "../home/YearStrip";
 import { ErrorCard } from "../layout/ErrorCard";
+import ui from "../ui/controls.module.css";
 import { FieldMessage } from "./FieldMessage";
 import { FilterSheet } from "./FilterSheet";
 import { filterChoices, sourceName } from "./filters";
@@ -42,7 +43,7 @@ function LinkProblems({ query, keys }: { query: SearchQuery; keys: string[] }) {
   const t = useT();
   return (
     <section className={styles.page}>
-      <div className={styles.notice} role="alert">
+      <div className={`${ui.card} ${styles.notice}`} role="alert">
         <p className={styles.noticeTitle}>{t("url.problems.title")}</p>
         <p>{t("url.problems.body", { keys: keys.join(", ") })}</p>
         <Link to={searchHref(query)}>{t("url.problems.fix")}</Link>
@@ -99,9 +100,9 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
       {year !== null && <YearStrip sources={sourcesState} current={year} />}
 
       {sheetErrors.length > 0 && (
-        <div className={styles.notice} role="alert">
+        <div className={`${ui.card} ${styles.notice}`} role="alert">
           <FieldMessage errors={sheetErrors} />
-          <button type="button" className={styles.edit} onClick={() => setSheetOpen(true)}>
+          <button type="button" className={`${ui.secondary} ${styles.edit}`} onClick={() => setSheetOpen(true)}>
             {t("error.edit")}
           </button>
         </div>
@@ -111,7 +112,7 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
       {state.status === "loading" && (
         <ol className={styles.list} aria-busy="true" aria-label={t("results.loading")}>
           {[0, 1, 2].map((i) => (
-            <li key={i} className={styles.skeleton}>
+            <li key={i} className={`${ui.card} ${styles.skeleton}`}>
               <span />
               <span />
               <span />
@@ -135,10 +136,11 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
                   </span>
                 ))}
             </p>
-            <nav className={styles.sort} aria-label={t("results.sort")}>
+            <nav className={ui.segmented} aria-label={t("results.sort")}>
               {(["oldest", "newest"] as const).map((sort) => (
                 <Link
                   key={sort}
+                  className={ui.segment}
                   to={searchHref({ ...query, sort, page: 1 })}
                   aria-current={query.sort === sort ? "true" : undefined}
                 >
@@ -148,13 +150,13 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
             </nav>
           </div>
           {state.data.total === 0 && (
-            <div className={styles.notice}>
+            <div className={`${ui.card} ${styles.notice}`}>
               <p className={styles.noticeTitle}>{t("results.empty.title")}</p>
               <p>{t("results.empty.body")}</p>
             </div>
           )}
           {state.data.total > 0 && state.data.results.length === 0 && (
-            <div className={styles.notice}>
+            <div className={`${ui.card} ${styles.notice}`}>
               <p>{t("results.pastEnd")}</p>
               <Link
                 to={searchHref({

@@ -1,7 +1,16 @@
 // @vitest-environment-options {"runScripts": "dangerously"}
 import { describe, expect, it } from "vitest";
 import indexHtml from "../../index.html?raw";
-import { DEFAULTS, STORAGE_KEY, applyDisplay, htmlAttributes, parseDisplay } from "./settings";
+import {
+  DEFAULTS,
+  STORAGE_KEY,
+  applyDisplay,
+  htmlAttributes,
+  parseDisplay,
+  toggleLang,
+  toggleText,
+  toggleTheme,
+} from "./settings";
 
 describe("parseDisplay", () => {
   it("gives the defaults for nothing stored or junk", () => {
@@ -129,5 +138,16 @@ describe("applyDisplay", () => {
     expect(root.getAttribute("data-scheme")).toBe("dark");
     expect(root.getAttribute("data-text")).toBe("large");
     expect(root.getAttribute("lang")).toBe("en");
+  });
+});
+
+describe("header toggles (DESIGN 9.3)", () => {
+  it("each gives the opposite of what is on screen", () => {
+    expect(toggleTheme("light")).toBe("dark");
+    expect(toggleTheme("dark")).toBe("light");
+    expect(toggleText("standard")).toBe("large");
+    expect(toggleText("large")).toBe("standard");
+    expect(toggleLang("zh")).toBe("en");
+    expect(toggleLang("en")).toBe("zh");
   });
 });

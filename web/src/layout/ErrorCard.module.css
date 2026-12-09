@@ -1,11 +1,7 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
+  gap: var(--sp-2);
 }
 
 .title {
@@ -21,11 +17,4 @@
 
 .retry {
   align-self: flex-start;
-  min-height: 44px;
-  padding: 0 1rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--idol-text);
-  font: inherit;
 }

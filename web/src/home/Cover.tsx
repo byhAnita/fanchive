@@ -1,6 +1,7 @@
-// The cover on top of Home (DESIGN 9.1 second round): idol colour band, snowflake
-// pattern, the `title` facts as the heading and the `cover` facts under it.
-// Facts are chosen by `shown_on`, never by key.
+// The cover on top of Home (DESIGN 9.1 second round, 9.3): idol colour band,
+// snowflake pattern, the `title` facts as the heading and the `cover` facts
+// under it as pills, each with its pack emoji. Facts are chosen by `shown_on`,
+// never by key.
 import { useLang, useT } from "../display/DisplayContext";
 import { iconFor } from "../icons";
 import { factValue, factsShownOn, sourceOf } from "../pack";
@@ -44,8 +45,15 @@ export function Cover({ pack }: { pack: WebPack }) {
       </h1>
       <dl className={styles.facts}>
         {facts.map((fact) => (
-          <div key={fact.key}>
-            <dt>{fact.label[lang]}</dt>
+          <div key={fact.key} className={styles.fact}>
+            <dt>
+              {fact.emoji !== null && (
+                <span className={styles.emoji} aria-hidden="true">
+                  {fact.emoji}
+                </span>
+              )}
+              {fact.label[lang]}
+            </dt>
             <dd>{factValue(fact, lang)}</dd>
           </div>
         ))}

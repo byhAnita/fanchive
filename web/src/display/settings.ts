@@ -83,3 +83,23 @@ export function saveDisplay(storage: Storage, display: Display): void {
     // Storage blocked: the choice holds for this visit only.
   }
 }
+
+/** The scheme on screen: the stored choice, or the system's while it is "system". */
+export type Scheme = HtmlAttributes["data-scheme"];
+
+/**
+ * What each header button gives (DESIGN 9.3): the opposite of what is on
+ * screen. The theme button works from the scheme shown, so its first tap
+ * while following the system leaves "system" for good.
+ */
+export function toggleTheme(scheme: Scheme): ThemeChoice {
+  return scheme === "dark" ? "light" : "dark";
+}
+
+export function toggleText(text: TextChoice): TextChoice {
+  return text === "large" ? "standard" : "large";
+}
+
+export function toggleLang(lang: Lang): Lang {
+  return lang === "en" ? "zh" : "en";
+}

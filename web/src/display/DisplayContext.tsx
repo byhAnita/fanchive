@@ -5,41 +5,48 @@ import type { MessageKey, Params } from "../i18n/messages";
 import {
   DARK_QUERY,
   applyDisplay,
+  htmlAttributes,
   loadDisplay,
   prefersDark,
   saveDisplay,
 } from "./settings";
-import type { Display, Lang } from "./settings";
+import type { Display, Lang, Scheme } from "./settings";
 
 interface DisplayState {
   display: Display;
   setDisplay: (next: Display) => void;
+  /** The scheme on screen, so the theme button can offer the other one. */
+  scheme: Scheme;
 }
 
 const DisplayContext = createContext<DisplayState | null>(null);
 
 export function DisplayProvider({ children }: { children: ReactNode }) {
   const [display, setState] = useState<Display>(() => loadDisplay(window.localStorage));
+  const [systemDark, setSystemDark] = useState(prefersDark);
 
   const setDisplay = useCallback((next: Display) => {
     saveDisplay(window.localStorage, next);
     setState(next);
   }, []);
 
-  // Re-apply on every change, and follow the system while the theme is "system".
+  // Track the system scheme; it decides the page while the theme is "system".
   useEffect(() => {
-    const root = document.documentElement;
-    applyDisplay(root, display, prefersDark());
-    if (display.theme !== "system" || typeof window.matchMedia !== "function") {
+    if (typeof window.matchMedia !== "function") {
       return;
     }
     const query = window.matchMedia(DARK_QUERY);
-    const follow = () => applyDisplay(root, display, query.matches);
+    const follow = () => setSystemDark(query.matches);
     query.addEventListener("change", follow);
     return () => query.removeEventListener("change", follow);
-  }, [display]);
+  }, []);
 
-  const value = useMemo(() => ({ display, setDisplay }), [display, setDisplay]);
+  useEffect(() => {
+    applyDisplay(document.documentElement, display, systemDark);
+  }, [display, systemDark]);
+
+  const scheme = htmlAttributes(display, systemDark)["data-scheme"];
+  const value = useMemo(() => ({ display, setDisplay, scheme }), [display, setDisplay, scheme]);
   return <DisplayContext value={value}>{children}</DisplayContext>;
 }
 

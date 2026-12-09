@@ -11,7 +11,8 @@ import type { Choice, FilterChoices } from "./filters";
 import type { SourceOut } from "../api/client";
 import { splitTerms } from "./url";
 import type { SearchQuery, Sort } from "./url";
-import sheet from "../layout/DisplaySheet.module.css";
+import ui from "../ui/controls.module.css";
+import sheet from "../ui/sheet.module.css";
 import styles from "./FilterSheet.module.css";
 
 interface Draft {
@@ -96,7 +97,11 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
   const yearSelect = (field: "from" | "to") => (
     <label className={styles.year}>
       {t(field === "from" ? "sheet.from" : "sheet.to")}
-      <select value={draft[field]} onChange={(e) => set({ [field]: e.target.value })}>
+      <select
+        className={ui.field}
+        value={draft[field]}
+        onChange={(e) => set({ [field]: e.target.value })}
+      >
         <option value="">{t("sheet.anyYear")}</option>
         {draft[field] !== "" && !years.includes(Number(draft[field])) && (
           <option value={draft[field]}>{draft[field]}</option>
@@ -119,23 +124,25 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
     list.length > 0 && (
       <fieldset className={sheet.group}>
         <legend>{t(legend)}</legend>
-        {list.map((choice) => (
-          <label key={choice.value} className={styles.check}>
-            <input
-              type="checkbox"
-              checked={draft[field].includes(choice.value)}
-              onChange={(e) =>
-                set({
-                  [field]: e.target.checked
-                    ? [...draft[field], choice.value]
-                    : draft[field].filter((v) => v !== choice.value),
-                })
-              }
-            />
-            <span className={styles.checkLabel}>{label(choice.value)}</span>
-            <span className={styles.checkCount}>{choice.documents}</span>
-          </label>
-        ))}
+        <div className={styles.chips}>
+          {list.map((choice) => (
+            <label key={choice.value} className={ui.toggleChip}>
+              <input
+                type="checkbox"
+                checked={draft[field].includes(choice.value)}
+                onChange={(e) =>
+                  set({
+                    [field]: e.target.checked
+                      ? [...draft[field], choice.value]
+                      : draft[field].filter((v) => v !== choice.value),
+                  })
+                }
+              />
+              <span>{label(choice.value)}</span>
+              <span className={styles.checkCount}>{choice.documents}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
     );
 
@@ -147,7 +154,7 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
         <input
           type="text"
           value={draft[field]}
-          className={field === "regex" ? styles.mono : undefined}
+          className={field === "regex" ? `${ui.field} ${styles.mono}` : ui.field}
           aria-invalid={fieldErrors.length > 0 || undefined}
           onChange={(e) => set({ [field]: e.target.value })}
         />
@@ -168,8 +175,9 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
       >
         <div className={styles.head}>
           <h2 id="filter-title">{t("sheet.title")}</h2>
-          <button type="button" className={styles.close} onClick={onClose}>
-            {t("sheet.close")}
+          <button type="button" className={ui.iconButton} onClick={onClose}>
+            <span className="visually-hidden">{t("sheet.close")}</span>
+            <span aria-hidden="true">{"\u00d7"}</span>
           </button>
         </div>
         <div className={styles.body}>
@@ -190,9 +198,9 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
           )}
           <fieldset className={sheet.group}>
             <legend>{t("results.sort")}</legend>
-            <div className={sheet.options}>
-              {(["newest", "oldest"] as const).map((sort) => (
-                <label key={sort} className={sheet.option}>
+            <div className={ui.segmented}>
+              {(["oldest", "newest"] as const).map((sort) => (
+                <label key={sort} className={ui.segment}>
                   <input
                     type="radio"
                     name="sort"
@@ -212,7 +220,7 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
         <div className={styles.actions}>
           <button
             type="button"
-            className={styles.clearAll}
+            className={ui.secondary}
             onClick={() =>
               set({ from: "", to: "", source: [], platform: [], role: [], any: "", not: "", regex: "" })
             }
@@ -221,7 +229,7 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
           </button>
           <button
             type="button"
-            className={styles.apply}
+            className={ui.primary}
             onClick={() => onApply(applyDraft(query, draft))}
           >
             {t("sheet.apply")}

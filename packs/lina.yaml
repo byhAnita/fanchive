@@ -29,11 +29,11 @@ profile:
   facts:
     - { key: name, label: { zh: 姓名, en: Name }, value: { zh: 厉娜 }, source: fc, shown_on: title }
     - { key: english_name, label: { zh: 英文名, en: English name }, value: { zh: LiNa, en: LiNa }, source: fc, shown_on: title }
-    - { key: nickname, label: { zh: 小名, en: Nickname }, value: { zh: 小雪 }, source: fc, shown_on: cover }
-    - { key: birthday, label: { zh: 生日, en: Birthday }, value: { zh: 1983年2月23日, en: "1983-02-23" }, source: fc, shown_on: cover }
-    - { key: star_sign, label: { zh: 星座, en: Star sign }, value: { zh: 双鱼座 }, source: fc, shown_on: cover }
-    - { key: hobby, label: { zh: 爱好, en: Hobby }, value: { zh: 唱歌 }, source: fc, shown_on: cover }
-    - { key: fan_name, label: { zh: 粉丝名, en: Fan name }, value: { zh: 雪梨 }, source: fc, shown_on: cover }
+    - { key: nickname, label: { zh: 小名, en: Nickname }, value: { zh: 小雪 }, source: fc, shown_on: cover, emoji: ❄️ }
+    - { key: birthday, label: { zh: 生日, en: Birthday }, value: { zh: 1983年2月23日, en: "1983-02-23" }, source: fc, shown_on: cover, emoji: 🎂 }
+    - { key: star_sign, label: { zh: 星座, en: Star sign }, value: { zh: 双鱼座 }, source: fc, shown_on: cover, emoji: ♓ }
+    - { key: hobby, label: { zh: 爱好, en: Hobby }, value: { zh: 唱歌 }, source: fc, shown_on: cover, emoji: 🎤 }
+    - { key: fan_name, label: { zh: 粉丝名, en: Fan name }, value: { zh: 雪梨 }, source: fc, shown_on: cover, emoji: 🍐 }
     - { key: weibo, label: { zh: 微博, en: Weibo }, value: { zh: "@厉娜" }, source: fc, shown_on: about }
     - { key: residence, label: { zh: 居住地, en: Lives in }, value: { zh: 北京 }, source: fc, shown_on: about }
     - { key: birthplace, label: { zh: 出生地, en: Birthplace }, value: { zh: 浙江省金华市磐安县 }, source: bk, shown_on: about }
