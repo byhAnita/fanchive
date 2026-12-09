@@ -505,6 +505,8 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
 - **Dark mode**: the idol colour is usable as text in dark (#FF8D25 on #121214: 8.1:1, calculated), so dark links use it directly; light links use #B85600. The source colours as bars on the dark ground: contrast **unverified**.
 - **Results for a year**: the strip stays on top with the year marked; an oldest/newest switch defaults to oldest; a line says how many posts and from which sources.
 
+**Decided (Yuhan, 2026-12-09):** P1, P2 and the teal Weibo colour yes, and every other sketch v2 proposal as drawn (dark links in #FF8D25, light links #B85600, the year results layout, the cover showing only fan-club facts). The build follows sketch v2; the plan is §9.2.
+
 ## 10. Fact-check agent (Phase 3)
 
 Flow for "verify a statement":
