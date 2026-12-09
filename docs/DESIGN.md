@@ -507,6 +507,38 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
 
 **Decided (Yuhan, 2026-12-09):** P1, P2 and the teal Weibo colour yes, and every other sketch v2 proposal as drawn (dark links in #FF8D25, light links #B85600, the year results layout, the cover showing only fan-club facts). The build follows sketch v2; the plan is §9.2.
 
+### 9.2 Build plan (proposed 2026-12-09, waiting for Yuhan's OK)
+
+The PWA as sketch v2 draws it, plus the API and pack changes it needs. Four batches, each code + tests + docs + one commit; each needs a push OK as usual.
+
+**7a. Backend changes (no database schema change).**
+
+- **Pack `theme:` and `profile:`** in `packs.py` (`Pack` forbids unknown keys, so this is a pack schema change) and `packs/lina.yaml`. `theme`: `color` (#FF8D25, source `fc`), `icon` (`snowflake`, one of the SVG icons the web app ships). `profile`: `sources` (`fc`, `bk`: name, URL) and `facts` (key, label `{zh, en}`, value `{zh, en?}`, source id, optional reference URL, `shown_on`: `cover` or `about`), exactly the §9.1 table. A fact whose source id is not listed is refused at load. English values: only where the fact is the same in both languages (the date, LiNa, 166 cm); the rest show the zh value in the en UI until Yuhan gives one. Claude adds no fact.
+- **How the PWA gets them: at build time, not from the API.** `fanchive export-web --pack ../packs/lina.yaml` writes `web/src/generated/pack.json` (display name, theme, profile; nothing else from the pack). The colour must be known before the first paint and in the web manifest, and the cover must work offline; an `/api/pack` call would give a flash of the default colour and a blank cover offline. The file is committed; CI regenerates it and fails on a difference (drift check, like the migration test). One deployment serves one pack, so a build per pack is no loss.
+- **Media counts in search results**: `SearchResult` gets `image_count` and `video_count`, counted in SQL from `documents.media`. **Emoticons stop counting as photos**: the blog parser gives them a new media type `emoticon` (hosts `blog.sina.com.cn/images/face/` and `blogimg.sinajs.cn/images/control/face/`, SOURCES.md); `parser_version` bumps; a reload updates the affected blog rows through the normal `load` (rows that differ are rewritten; no migration). The document page counts the same way.
+- **P2**: `DocumentOut` gets `prev_id` and `next_id`: the documents just before and after by `(published_at, id)` across all sources (the id breaks ties, so the chain never skips or loops). Two lookups on the existing `published_at` index.
+- **503 error type**: the body becomes `{"detail": "...", "type": "database_unavailable"}` or `"search_timeout"`, so the PWA picks its message by `type`, never by text.
+- **`fanchive openapi`** prints the OpenAPI JSON with no database; written to `web/openapi.json`, committed, drift-checked in CI like `pack.json`.
+- Tests: integration for counts (an emoticon-only post counts 0 photos), prev/next at both ends and on equal timestamps, the 503 types; unit for the pack models and the export. Every new test mutation-verified.
+
+**7b. `web/` skeleton and the static screens.**
+
+- **Stack**: React, Vite, TypeScript (strict), vitest + Testing Library + jsdom, ESLint with typescript-eslint, `react-router` (three routes), `vite-plugin-pwa` (7d), `openapi-typescript` (dev: TypeScript types from `web/openapi.json`, so a renamed API field is a compile error in the web app). **No Tailwind**, a choice for Yuhan to overrule: the theme is a dozen CSS variables switched by the pack colour, dark mode and text size, which plain CSS (CSS modules) does directly; Tailwind would add a build plugin and its own class vocabulary for that.
+- **Routes**: `/` Home (cover, search box, year strip, 从头读起), `/search?...` results, `/d/:id` document, `/about`. The search URL uses the API's own parameter names (`all`, `any`, `not`, `regex`, `from`, `to`, `source`, `sort`, `page`), so a shared link is the query and one module maps URL to request. The router's base comes from Vite's `import.meta.env.BASE_URL`, never from the hostname.
+- **i18n** as in rv-simulator (one module per language, no library), typed: `zh.ts` is the source, `en.ts` must have the same shape, so a missing English string is a compile error. zh by default.
+- **Display settings** (theme system/light/dark, text standard/large, language) in `localStorage`, applied by a short inline script in `index.html` before the first paint (no white flash). Sizes in `rem`, `font: -apple-system-body` for Dynamic Type (**unverified** on her iPhone until 7d).
+- **Screens this batch**: header (显示, 关于), cover, year strip from `/api/sources` (empty years merged into one break, derived from the data), About (facts with source tags, sources with per-year bars, privacy and takedown, contact).
+- **Dev**: the Vite dev server proxies `/api` to `fanchive serve` on 127.0.0.1:8000, so no CORS setup locally. The production API address is a build variable (`VITE_API_BASE`), set in Phase 2.
+- **CI** (`.github/workflows/ci.yml`, a red line: Yuhan's OK needed): a `web` job, `npm ci`, typecheck, lint, vitest, `vite build`, and the two drift checks.
+
+**7c. Search, document, errors.** Results list (cards with the source colour, date, title, snippet with highlights, the "N 张照片" chip), the year view (strip on top, oldest/newest switch defaulting to oldest, count line), the filter sheet (filters shown only with two or more values, Apply), pager with the page in the URL, the document page (full text, photo fallback box with 去原文看照片, 更早 / 更晚), and the v1 error states (422 next to its field, the zh line for a bad regex with Postgres's message small, 503 by `type`, offline). Unit tests on the pure parts: URL to query and back, year-strip gaps, error mapping.
+
+**7d. PWA and the phone check.** Manifest (name, `theme_color` from `pack.json`, snowflake icons), service worker that precaches the app shell only; `/api/*` always goes to the network, so search offline shows the offline state, while cover and About still work. Then Yuhan opens it on her iPhone over the local network (`vite --host`, reachable only on her Wi-Fi): Dynamic Type, dark-mode source-colour bars, install to home screen. Then the `v0.1.0` tag (the merge to `main` needs her OK).
+
+**New dependencies** (all in `web/package.json`, nothing global): react, react-dom, react-router, vite, @vitejs/plugin-react, typescript, vitest, @testing-library/react, jsdom, eslint, typescript-eslint, openapi-typescript, vite-plugin-pwa. Node 24.15 and npm 11.12 are already on this machine. No new backend dependency.
+
+**Not in v1**: highlights inside the document's full text (§9.1 item 8), Representative works, the fact-check page, images (§9.1 Images), per-IP rate limiting (Phase 2).
+
 ## 10. Fact-check agent (Phase 3)
 
 Flow for "verify a statement":

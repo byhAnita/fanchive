@@ -52,8 +52,10 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan answered DESIGN 9.1 (2026-12-08): see "Yuhan's answers" there. Plain-page copy of the sketch made because the canvas viewer fails on her iPhone.
 - Second round (2026-12-08): Yuhan agreed to all of Claude's proposals; decisions, page structure (cover on top of Home, Representative works later, fact-check, header with display settings and About), her profile facts with sources: DESIGN 9.1 "Second round". Image probe on her OK (`scripts/spike/media_probe.py`, 18 requests + 9 redirects): Sina blog images show only Sina's placeholder; Baidu `pics*` images 403 a foreign Referer, one loaded with none (SOURCES.md "Image probe").
 - Yuhan, 2026-12-08: no `no-referrer` for mirror photos (all photo posts show "N photos" plus the link in v1); profile facts now from her official fan club's Weibo post first, Baike second (DESIGN 9.1 table, "Shown on" column); OK'd pushing 47ae50e..this commit.
-- Done (sketch v2, 2026-12-08): plain page on claude.ai (https://claude.ai/artifact/JgMVjifg2bBU3ozmJ91mhA, private) and six PNGs; built by a scratch script, not in the repo; proposals P1, P2 and the colour changes in DESIGN 9.1 "Sketch v2". Pushed through 043e50d on her OK; this commit unpushed.
-- Next action: Yuhan answers the sketch v2 proposals; then the PWA plan for `web/` (includes the pack `theme:`/`profile:` schema change and the API changes: media counts in search hits, error type on 503, emoticons not counted as photos, and prev/next ids if P2 is accepted).
+- Done (sketch v2, 2026-12-08): plain page on claude.ai (https://claude.ai/artifact/JgMVjifg2bBU3ozmJ91mhA, private) and six PNGs; built by a scratch script, not in the repo; proposals P1, P2 and the colour changes in DESIGN 9.1 "Sketch v2". Pushed through 043e50d on her OK.
+- Yuhan, 2026-12-09: yes to P1 (从头读起), P2 (更早/更晚) and the teal Weibo colour, and to every other sketch v2 proposal (DESIGN 9.1 "Decided"); OK'd pushing; `dev` pushed through d964ff6.
+- Proposed (2026-12-09): the PWA build plan, DESIGN 9.2 (batches 7a-7d; ROADMAP step 7). Its asks: the plan itself, the pack `theme:`/`profile:` schema change, the `web/` dependency list, no Tailwind, the CI web job (CI config is a red line), reloading the blog after the emoticon media type. This commit unpushed.
+- Next action: Yuhan answers DESIGN 9.2; then batch 7a (backend changes), docs first.
 
 ## Project
 
