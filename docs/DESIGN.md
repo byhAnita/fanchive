@@ -507,7 +507,7 @@ Six phone screens (390 px wide), drawn with real data from the dev database: sea
 
 **Decided (Yuhan, 2026-12-09):** P1, P2 and the teal Weibo colour yes, and every other sketch v2 proposal as drawn (dark links in #FF8D25, light links #B85600, the year results layout, the cover showing only fan-club facts). The build follows sketch v2; the plan is §9.2.
 
-### 9.2 Build plan (proposed 2026-12-09, waiting for Yuhan's OK)
+### 9.2 Build plan (decided 2026-12-09)
 
 The PWA as sketch v2 draws it, plus the API and pack changes it needs. Four batches, each code + tests + docs + one commit; each needs a push OK as usual.
 
@@ -538,6 +538,8 @@ The PWA as sketch v2 draws it, plus the API and pack changes it needs. Four batc
 **New dependencies** (all in `web/package.json`, nothing global): react, react-dom, react-router, vite, @vitejs/plugin-react, typescript, vitest, @testing-library/react, jsdom, eslint, typescript-eslint, openapi-typescript, vite-plugin-pwa. Node 24.15 and npm 11.12 are already on this machine. No new backend dependency.
 
 **Not in v1**: highlights inside the document's full text (§9.1 item 8), Representative works, the fact-check page, images (§9.1 Images), per-IP rate limiting (Phase 2).
+
+**Decided (Yuhan, 2026-12-09):** the plan as written, the pack `theme:`/`profile:` schema change, the `web/` dependency list, no Tailwind, the CI `web` job (her OK covers adding it in 7b), the blog reload after the emoticon media type, and pushing.
 
 ## 10. Fact-check agent (Phase 3)
 
