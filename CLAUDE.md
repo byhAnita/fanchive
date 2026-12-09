@@ -78,7 +78,8 @@ Context for Claude Code and Codex working in this repo.
 - Not verified (7d): the update-on-next-launch behaviour (no second build served during the run); anything on the iPhone (Yuhan's step, DESIGN 7d has the commands); offline on the phone needs https (Phase 2).
 - Known (7d): `npm audit` 4 moderate in `glob`/`minimatch` under `workbox-build` (build time only; the offered fix is a downgrade); icon rendering needs Edge and `uv`, not run in CI; vitest setup failure twice more (TECH_NOTES).
 - Open for Yuhan: the iPhone check (Dynamic Type, dark-mode bars, home-screen icon, standalone launch); the About and 7c zh texts and the new app name 厉娜 Fanchive / home-screen label Fanchive before release; OK to push 2700efd (her email in About) and the 7d commit.
-- Next action: after her iPhone check and OK, push; then the `v0.1.0` release merge to `main` (needs her OK).
+- Pushed 2700efd and 072fee7 on Yuhan's OK, 2026-12-09. She OK'd a localhost.run tunnel for her iPhone check (option 2: uses the system `ssh`, nothing downloaded); checked through it: page, manifest, `sw.js`, `/api/health`, search 忘 (5). Commands under Commands. Close the tunnel and both servers after her check.
+- Next action: after her iPhone check, then the `v0.1.0` release merge to `main` (needs her OK).
 
 ## Project
 
@@ -125,6 +126,9 @@ cd web && npm run dev                  # http://localhost:5173 (IPv6 localhost, 
 cd web && npm run typecheck && npm run lint && npm test && npm run build   # same steps as the CI web job
 cd web && npm run preview              # serves dist/ (service worker on) at http://localhost:4173, same /api proxy
 cd web && npm run icons                # after a pack colour change: rewrites public/icons/ (needs Edge + uv; pwa.test.ts fails until run)
+# Phone check over https: Yuhan's OK each time (the archive is public while it runs). After `npm run build` and `fanchive serve`:
+cd web && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.lhr.life npx vite preview --host 127.0.0.1 --port 4173 --strictPort   # no config change; other hosts still 403
+ssh -o StrictHostKeyChecking=accept-new -T -R 80:127.0.0.1:4173 nokey@localhost.run   # prints https://<random>.lhr.life; Ctrl+C ends it
 ```
 
 ## Conventions
