@@ -73,8 +73,12 @@ Context for Claude Code and Codex working in this repo.
 - Known (7c): the vitest "failed to find the current suite" failure came back five times, each a 30-60 s window right after files were written; cause still unknown, what was ruled out is in TECH_NOTES. Rerun after a minute. Search box default sort stays `newest` for keyword searches (as v1 drew it); every reading-in-order link carries `oldest`.
 - Yuhan, 2026-12-09: OK'd pushing 703a604 (pushed); her zh review stays before release; keyword searches keep `newest` first; **the About page gives her email** next to GitHub issues, on her decision (DESIGN 9.2; the repo is public, so it is world-readable).
 - Done (contact, 2026-12-09): `CONTACT_EMAIL` in `about/About.tsx` as a `mailto:` link, `about.contact.email` in zh/en. Verified: typecheck, lint, 234 tests, build; 2 of 2 mutants red (plain href, paragraph removed).
-- Open for Yuhan: the About zh texts and the 7c zh texts (`web/src/i18n/zh.json`) before release.
-- Next action: 7d (PWA manifest, service worker, the iPhone check), docs first. Pushing the contact commit needs Yuhan's OK.
+- Done (step 7d, 2026-12-09): DESIGN 9.2 "7d details" written first. `vite-plugin-pwa` 2.0.0 (approved in the 7b plan): manifest and Workbox options from `pack.json` in `web/src/pwa/config.ts` (theme colour = derived light ground; precache the built shell; navigations fall back to `index.html` except `/api/`; no runtime caching; new version on the next launch); theme-color metas per system scheme and `apple-touch-icon`; icons from `pwa/icon.ts` (snowflake geometry shared in `icons/snowflake.ts`), rendered by `scripts/render_icons.py` (`npm run icons`) into `web/public/icons/` with `icons.json` (SVG hash); `vite preview` has the `/api` proxy. Why: `docs/TECH_NOTES.md` (two entries).
+- Verified (7d): typecheck, lint, 246 vitest tests, `vite build` (9 precache entries, no duplicates); 20 of 20 mutants red; real Edge via Playwright on `vite preview` + `fanchive serve`: worker active, offline the home page and About open, a new search and a document page show 现在离线, back online search works. Found by that run: a search repeated offline within 60 s still shows its answer from the browser's HTTP cache (API `max-age=60`); kept, documented (DESIGN 7d *(build)*).
+- Not verified (7d): the update-on-next-launch behaviour (no second build served during the run); anything on the iPhone (Yuhan's step, DESIGN 7d has the commands); offline on the phone needs https (Phase 2).
+- Known (7d): `npm audit` 4 moderate in `glob`/`minimatch` under `workbox-build` (build time only; the offered fix is a downgrade); icon rendering needs Edge and `uv`, not run in CI; vitest setup failure twice more (TECH_NOTES).
+- Open for Yuhan: the iPhone check (Dynamic Type, dark-mode bars, home-screen icon, standalone launch); the About and 7c zh texts and the new app name 厉娜 Fanchive / home-screen label Fanchive before release; OK to push 2700efd (her email in About) and the 7d commit.
+- Next action: after her iPhone check and OK, push; then the `v0.1.0` release merge to `main` (needs her OK).
 
 ## Project
 
@@ -119,6 +123,8 @@ cd backend && uv run fanchive export-web --pack ../packs/lina.yaml --out ../web/
 cd web && npm ci                       # Node 24; installs into web/node_modules only
 cd web && npm run dev                  # http://localhost:5173 (IPv6 localhost, not 127.0.0.1); proxies /api to fanchive serve on 127.0.0.1:8000
 cd web && npm run typecheck && npm run lint && npm test && npm run build   # same steps as the CI web job
+cd web && npm run preview              # serves dist/ (service worker on) at http://localhost:4173, same /api proxy
+cd web && npm run icons                # after a pack colour change: rewrites public/icons/ (needs Edge + uv; pwa.test.ts fails until run)
 ```
 
 ## Conventions
