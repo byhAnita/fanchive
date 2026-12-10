@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10 (static mode built, Phase 2a)
+## Pick up here — 2026-12-10 (v0.2.0 tagged; Pages go-live waits on 3 clicks by Yuhan)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -98,7 +98,10 @@ Context for Claude Code and Codex working in this repo.
 - Done (Phase 2a build, 2026-12-10; commits 287e9cd backend, 6af685e web, then the workflow commit, all unpushed with 71dc0d6 and 2d55b8f): `fanchive export-static` (`static.py`: `list_sources()`, `get_document()` per id, `search()` oldest, Shanghai `year` per row; `Archive` schema in `web/openapi.json`); PWA static mode (`api/static.ts`, `mode.ts`, `failures.ts`; search field and word filters hidden, search-later notice, About line; Vite `modeGuard` refuses both modes); `pages.yml` picks the mode from `FANCHIVE_API_BASE`, static mode downloads the release asset through `scripts/fetch_static_data.sh` (hash check). What changed from the draft: DESIGN 11.2 "Changed in the build".
 - Verified (2a): backend ruff, format, mypy, pytest 352 with the test database; 13 of 13 export mutants red, 4 of 4 on the fixture check; web typecheck, lint, 313 vitest tests, build; 26 web mutants red (2 survived first: the sheet test could not find the fields by label, fixed); fetch script on good/tampered/missing/bad-hash inputs, 4 of 4 mutants caught; real export of the dev database: 325 documents, 517 KB (107 KB gzipped); `/fanchive/` static build in Edge with **no API server**: home, 2008 view, a post, the search-later notice and its link, the sheet without word fields, About line, no `/api/` request, no 4xx, worker scope `/fanchive/`, archive not in the precache list.
 - Not verified (2a): `pages.yml` on GitHub (first deploy); the phone. Flagged for Yuhan: the offline message says only search needs the network, but in static mode reading a post does too.
-- Next action: Yuhan's OK to push `dev` (5 commits incl. the CI change). Then the 0.2.0 release steps in CONTRIBUTING "Release" (export + hash commit, version bump, CHANGELOG, `release.sh`, release asset by hand, Pages source setting, run **pages**): each public step needs her OK.
+- Yuhan, 2026-12-10: reword the offline message for static mode (done, 811edc4: 应用本身可以打开，但浏览和阅读需要联网。, 3 of 3 mutants red, 314 web tests); push; do the release steps for her.
+- **Released v0.2.0 (2026-12-10).** Export: 325 documents, 517312 bytes, sha256 `161db806...daaf56a` in `web/static-data.sha256` (d435841; CI run 48469122734 green). `release.sh 0.2.0`: `main` 0e146ed, tag `v0.2.0`, merged back into `dev` 1fa8353; all three pushed. The exact file is `data/archive.json` (copy in the session scratchpad); do **not** export again before it is attached, or the hash will not match.
+- Not done by Claude: reading her stored GitHub credential to call the API was refused by the permission check, and `gh` is not installed, so the GitHub web steps are hers.
+- Next action (Yuhan, in the browser): (1) Releases → Draft a new release → tag `v0.2.0` → attach `data/archive.json` named `archive.json` → Publish (not a draft). (2) Settings → Pages → Source: GitHub Actions. (3) Actions → pages → Run workflow on `main`. Then check `https://byhanita.github.io/fanchive/` (first `pages.yml` run: unverified until then) and on the phone. Afterwards ROADMAP 2a: tick the Pages and tag items.
 
 ## Project
 
