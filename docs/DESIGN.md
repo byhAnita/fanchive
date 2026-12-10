@@ -757,6 +757,45 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 
 **Order once chosen**: buy one month of A1 (2 GB) → `docker-compose.prod.yml` with Postgres, API, Caddy → snapshot import → reachability test from mainland China (people Yuhan knows there, plus an online multi-city HTTP check) → only then a year's plan, the Pages go-live and `v0.2.0`.
 
+### 11.2 Static mode: the PWA on Pages without a server (draft 2026-12-10, open for Yuhan)
+
+**Why.** The ¥24 aliyun Hong Kong plan (§11.1 A1) was sold out on 2026-12-10, and Yuhan asked (2026-12-10) to go live on GitHub Pages first, without a server and without search: reading by year and source, in time order, which is the core use (§1). The server (§11.1) and search come back in a later step; nothing here is thrown away then.
+
+**What the visitor gets**: the cover, the year strip, reading from the start (从头读起), the year view and the filter sheet's list filters (years, source, order), every post page with 更早 / 更晚, About. Not: the search box, keyword and regex search.
+
+**Size** (measured on the dev database, 2026-12-10, 325 documents): text 31.7 KB, titles 1.0 KB, media lists 144 KB (UTF-8, before JSON overhead). The whole archive fits in **one data file**, probably 200-300 KB, well under 100 KB compressed (both **estimates**; the export test prints the real size). One file means one request, then every screen works from memory. Splitting (one file per year) waits for a source that makes it large (Phase 4).
+
+**Technique: a snapshot of the API's own answers.** The browser does not get a second copy of the backend's logic; it gets the answers the API would have sent, written out once by the backend's own code.
+- `fanchive export-static --out FILE` (no server, reads `DATABASE_URL`) writes one JSON file, `archive.json`:
+  - `sources`: exactly `list_sources()` (`/api/sources`);
+  - `documents`: `get_document()` for every id, so the §5.3 privacy rules and the field whitelist (§8.2, "never sent") apply by construction, and `prev_id` / `next_id` are the API's;
+  - `rows`: one list row per document, made by `search()` with an empty query (§7.1 allows it), `sort=oldest`, paged through, so snippets, `image_count` and `video_count` are the API's; plus each row's Asia/Shanghai `year`, computed by the backend (the browser never decides which year a post at midnight belongs to);
+  - `version`, `exported_at`, and the API's OpenAPI version, so the PWA refuses a file it does not understand.
+- **Order is never recomputed in the browser.** `rows` is already in the API's `oldest` order (`published_at`, then `id`); `newest` is that list reversed, which is the API's `newest` order exactly (same key, no ties, §7.2). The browser only filters (year range, source, platform, role, lang: plain equality on fields the backend wrote) and slices pages. A test checks the reverse against `search(sort=newest)`.
+- Response models are reused, not redeclared: `archive.json` is a pydantic model built from `SourceOut`, `DocumentOut` and `SearchResult`, and its JSON Schema goes into `web/openapi.json` (as a component), so `generated/api.ts` types it and a renamed field is a type error in the PWA too. The existing drift test covers it.
+
+**In the PWA** (`web/src/api/`):
+- **One switch, at build time**: `VITE_API_BASE` set = API mode (as now); unset in a production build and `VITE_STATIC_DATA` set = static mode. Neither in production = the build fails (today an unset base would silently call `/api` on Pages and show errors on every screen). Dev keeps the proxy.
+- `client.ts` keeps its three functions. In static mode `fetchSources`, `fetchDocument` and `fetchSearch` answer from `archive.json` (fetched once, kept in memory); screens do not change. An unknown id is the same 404 state as now.
+- `fetchSearch` in static mode accepts only a query with no `all`/`any`/`not`/`regex`; anything else is a typed `SearchUnavailable` error, drawn by the existing error mapping (`api/errors.ts`) as "这个版本只能按年份和来源浏览，搜索稍后上线" (wording for Yuhan's review), with a link to the same years without the terms. That covers an old shared link with `?all=...`.
+- The search box on Home and the search bar on `/search` are hidden in static mode; the year strip, 从头读起 and the filter sheet stay. About says this version is browse-only.
+- **Offline**: unchanged rule (no runtime caching, 9.2 7d): the shell works offline, `archive.json` does not. Precaching it would put the whole archive on every visitor's phone, which is a takedown question first (below), so it waits for Yuhan.
+
+**Where the data comes from at deploy time.** The Pages workflow runs on GitHub, which has no database. Two ways; **recommended: (a)**.
+- (a) **A release asset, pinned by hash in the repo.** At release, `fanchive export-static` runs locally; Yuhan attaches `archive.json` to the GitHub Release of the tag (web UI; `gh` is not installed); the commit contains only `web/static-data.sha256`. `pages.yml` downloads the asset, refuses it unless its SHA-256 equals the committed one, puts it in `dist/`, then deploys. The reviewed commit decides which data goes out, and the data stays out of git history: a takedown is delete the asset, export again, new hash, redeploy.
+- (b) Commit `archive.json` into the repo. Simplest, no manual upload; but the full text enters git history for good, and removing it later means rewriting history (a red line, and forks keep it anyway). Rejected unless Yuhan prefers simple over takedowns.
+
+**Takedowns, stated honestly**: in static mode anyone can download the whole archive in one request, and a removed post stays in copies already downloaded. A server has the same problem one page at a time. ETHICS "Publishing" gets a line saying so.
+
+**Changes to existing decisions** (each needs Yuhan's OK):
+- §13 rejected "a static JSON export searched in the browser" because it is a second search implementation. Static mode has **no search**, and filtering is equality on backend-written fields, so that objection does not apply. In-browser keyword search stays a proposal (PROPOSALS.md), not part of this step.
+- `pages.yml` (**CI/CD change**): `FANCHIVE_API_BASE` becomes optional; without it the workflow needs the release asset and builds static mode. Still manual, still `main` + `v*` tag only.
+- ROADMAP Phase 2 splits: **2a** static mode on Pages, release `v0.2.0`; **2b** the server (§11.1) with search, `v0.3.0`. The §11.1 choices wait for 2b.
+
+**Tests** (mutation-verified as usual): backend: the export's documents equal `get_document()` for each id, its rows equal `search()` pages, `newest` = reversed `oldest`, no "never sent" field anywhere in the file (the OpenAPI guard walks the new component), a withheld fan row (test database) exported with `text` null. Web: static `fetchSearch` filters and pages like the API on a fixture made by the export (not hand-written), refuses terms with `SearchUnavailable`, unknown id 404; the build fails with neither switch; the search box absent in static mode. Workflow: the hash check run locally on a good and a tampered file. Then the real build in Edge under `/fanchive/` with no server running.
+
+**Not decided here**: the release asset's name; whether `archive.json` should be precached for offline reading (takedown trade-off, Yuhan's call).
+
 ## 12. Quality and CI
 
 - Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
@@ -767,6 +806,6 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 ## 13. Open questions
 
 - **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md). **Decided 2026-12-06 (Yuhan):** the demo stays as is, with the 2010–2018 gap; `weibo_user` becomes the first Phase 4 source instead of entering the demo.
-- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Options drafted in §11.1 (2026-12-10). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Options drafted in §11.1 (2026-12-10); static mode on Pages first, server later: §11.2 (draft 2026-12-10). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.
