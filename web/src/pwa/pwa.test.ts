@@ -24,12 +24,16 @@ const dark = schemeColors(pack.theme.color, "dark");
 describe("webManifest", () => {
   const manifest = webManifest(pack);
 
-  it("is named Fanchive, on the home screen too, and launches standalone at the root", () => {
+  it("is named Fanchive, on the home screen too, and launches standalone", () => {
     expect(manifest.name).toBe("Fanchive");
     expect(manifest.short_name).toBe("Fanchive");
-    expect(manifest.start_url).toBe("/");
-    expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
+  });
+
+  it("leaves start_url, scope and id to the plugin, which uses the base path", () => {
+    expect(manifest).not.toHaveProperty("start_url");
+    expect(manifest).not.toHaveProperty("scope");
+    expect(manifest).not.toHaveProperty("id");
   });
 
   it("takes its colours from the derived light ground, not the raw pack colour", () => {
@@ -41,7 +45,8 @@ describe("webManifest", () => {
   it("lists only icons that exist, with a 512 maskable one", () => {
     const icons = manifest.icons ?? [];
     for (const icon of icons) {
-      expect(PRESENT).toContain(icon.src.replace(/^\//, ""));
+      // relative, so it resolves under the base path (DESIGN 11)
+      expect(PRESENT).toContain(icon.src);
     }
     expect(icons.some((i) => i.purpose === "maskable" && i.sizes === "512x512")).toBe(true);
     expect(icons.some((i) => i.purpose === "any" && i.sizes === "192x192")).toBe(true);
@@ -81,17 +86,17 @@ describe("pwaOptions", () => {
 
 describe("pwaHeadTags", () => {
   it("gives each system scheme its own ground as the status-bar colour", () => {
-    const metas = pwaHeadTags(pack).filter((t) => t.tag === "meta");
+    const metas = pwaHeadTags(pack, "/").filter((t) => t.tag === "meta");
     expect(metas.map((t) => [t.attrs?.media, t.attrs?.content])).toEqual([
       ["(prefers-color-scheme: light)", light.bg],
       ["(prefers-color-scheme: dark)", dark.bg],
     ]);
   });
 
-  it("points iOS at the rendered 180 px icon", () => {
-    const link = pwaHeadTags(pack).find((t) => t.tag === "link");
+  it("points iOS at the rendered 180 px icon, under the base path", () => {
+    const link = pwaHeadTags(pack, "/fanchive/").find((t) => t.tag === "link");
     expect(link?.attrs?.rel).toBe("apple-touch-icon");
-    expect(link?.attrs?.href).toBe(`/${ICON_FILES.apple}`);
+    expect(link?.attrs?.href).toBe(`/fanchive/${ICON_FILES.apple}`);
     expect((record.files as Record<string, number>)["apple-touch-icon.png"]).toBe(180);
   });
 });

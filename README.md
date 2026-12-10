@@ -6,6 +6,18 @@ Read an idol's public posts in time order, and search them, from your phone. Fan
 
 > **Status: v0.1.0.** Phase 1 is done: the crawler, the search API and the web app work end to end on one machine. Nothing is hosted publicly yet; that is Phase 2. See the [roadmap](docs/ROADMAP.md).
 
+## Open the app
+
+**https://byhanita.github.io/fanchive/**: not online yet. It opens in Phase 2, together with the server that answers searches; until then the link shows GitHub's 404 page. To try it now, [run it locally](#run-it-locally).
+
+Quick guide, once it is open:
+
+- **Read in order**: tap a year, or **Read from the start**; **Earlier** / **Later** on every post.
+- **Search**: type in the box; **Filters** for more options.
+- **Install**: Safari → Share → **Add to Home Screen**.
+
+Full steps: [How to use the app](#how-to-use-the-app).
+
 ## The first archive: 厉娜
 
 厉娜 (Li Na, *Super Girl* 2006): 325 posts, all from her own accounts.
@@ -94,7 +106,7 @@ Why each technique beat the simple option: [TECH_NOTES.md](docs/TECH_NOTES.md).
 
 ## Coming next
 
-- Phase 2: public hosting (the app on a static host, the API on a small server).
+- Phase 2: public hosting (the app on GitHub Pages, the API on a small server). The deploy workflow and the release script are ready ([DESIGN §11](docs/DESIGN.md#11-deployment)).
 - Phase 3: semantic search, and a fact-check agent that answers only from the archive, with checked quotes, using your own LLM API key.
 - Phase 4: more sources, starting with her Weibo account directly, to fill the 2010 to 2018 gap.
 

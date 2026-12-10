@@ -36,14 +36,16 @@ git switch dev && git merge --no-ff feat/baidu-mirror
 git branch -d feat/baidu-mirror
 ```
 
-Release:
+Release (after the version bump and the CHANGELOG section are pushed to `dev` and CI is green on them):
 
 ```bash
-git switch main && git merge --no-ff dev -m "release: v0.1.0"
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin main v0.1.0
-git switch dev && git merge main && git push
+bash scripts/release.sh 0.2.0     # checks, then merges dev into main --no-ff, tags v0.2.0, merges main back into dev
+git push origin main v0.2.0 dev   # the script prints this; it never pushes itself
 ```
+
+The script refuses, with no override flag, when: not on `dev`; the tree is dirty; `dev` differs from `origin/dev` or `main` is behind `origin/main`; the version in `backend/pyproject.toml` or `web/package.json` differs; `CHANGELOG.md` has no `## 0.2.0 (date)` section; the tag exists; or the `ci` run on that exact commit did not succeed (DESIGN §11).
+
+Deploy the web app (Phase 2, once the API runs): Actions → **pages** → Run workflow on `main`. It deploys only a tagged commit on `main`.
 
 Hotfix:
 

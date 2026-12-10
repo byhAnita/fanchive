@@ -45,12 +45,12 @@ Order of work (proposed and OK'd by Yuhan 2026-12-06). One adapter end to end fi
 - [x] UI layout sketch, once the search API works end to end (postponed from Phase 0, decided 2026-12-06; v1 and v2, 2026-12-08)
 - [x] PWA: Search, Document, Sources, About; zh/en; filters in URL (2026-12-09)
 - [x] CI: lint, types, unit + integration tests, web build (2026-12-09; mypy strict on the backend package added 2026-12-10)
-- [ ] Tag `v0.1.0`
+- [x] Tag `v0.1.0` (2026-12-10)
 
 ## Phase 2: Demo deployment
 
 - [ ] Choose the VPS provider and region (discussion deferred to here)
-- [ ] PWA on Cloudflare Pages / GitHub Pages / Vercel (reachable from mainland China, sometimes slow)
+- [ ] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow). Prepared: `pages.yml` (manual, tagged `main` only), base-path build, `scripts/release.sh` (DESIGN §11). Left: Pages source and `FANCHIVE_API_BASE` in the repo settings, first run
 - [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
 - [ ] Snapshot export/import, backup
 - [ ] Rate limiting and caching

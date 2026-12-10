@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10 (after v0.1.0)
+## Pick up here — 2026-12-10 (Pages deploy prepared)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -89,7 +89,10 @@ Context for Claude Code and Codex working in this repo.
 - Verified (2026-12-10): ruff, format, `uv run mypy` (37 files clean; red on a planted error), pytest 341 passed with the test database; new registry test red on 3 of 3 mutants. **Not verified**: the mypy step on GitHub's CI (runs on the next push).
 - Yuhan, 2026-12-10: OK'd keeping the mypy CI step, deleting the fresh-clone container and volume (done: `docker compose down -v`), and releasing v0.1.0.
 - **Released v0.1.0 (2026-12-10).** `dev` 996b615 pushed; CI run 48432392097 green, both jobs, the mypy step included. `main` 7da9a4b = `git merge --no-ff dev` (tree identical to `dev`), annotated tag `v0.1.0`, both pushed; `main` merged back into `dev` (0a6a275). No GitHub Release page made (a public action: ask first).
-- Next action: Phase 2 (ROADMAP), starting with the VPS choice (decided earlier: at the start of Phase 2). Ask Yuhan before planning it.
+- Yuhan, 2026-12-10: asked for the GitHub Pages deploy, its URL and a quick guide in the README, and a release/deploy script. Told that Pages alone cannot search (the API is on her laptop), she chose **prepare now, go live together with the VPS API** (DESIGN 11 "PWA on GitHub Pages").
+- Done (Pages prep, 2026-12-10, uncommitted until checked): docs first (DESIGN 11, ROADMAP Phase 2, CONTRIBUTING "Release", README en/zh "Open the app" with `https://byhanita.github.io/fanchive/` marked not online yet). Base-path build (`web/src/pwa/config.ts`: manifest paths left to the plugin, relative icons, `apple-touch-icon` from the resolved base; `base.build.test.ts` builds under `/fanchive/`). `.github/workflows/pages.yml` (manual, `main` + `v*` tag + `FANCHIVE_API_BASE` https, no trailing slash). `scripts/release.sh` + `scripts/ci_status.sh` (never pushes). Why: TECH_NOTES (two entries).
+- Verified (Pages prep): web typecheck, lint, 280 tests, build; base-path tests 4 of 4 mutants red; `/fanchive/` build in Edge via `vite preview --base` + `fanchive serve` on the dev database: deep links to search (5 hits for 忘) and a post, About, worker scope `/fanchive/`, no 4xx; workflow guard snippets run locally (5 API addresses, tagged and untagged commit); `ci_status.sh` on real commits (996b615 green, short/bad sha refused); `release.sh` harness (scratchpad `pages/rel_test.sh`, local bare origin, CI stub): 12 refusals + success path pass, 15 mutants each red. CI on 78e06df was green (run 48432673982). **Not verified**: `pages.yml` on GitHub (first run at go-live); Git Bash rewrites `--base=/fanchive/` into a Windows path, so run it locally with `MSYS_NO_PATHCONV=1` (the Ubuntu runner is unaffected).
+- Next action: Yuhan's OK to commit and push this batch (adds a workflow file: CI/CD config). Then Phase 2, starting with the VPS choice. Ask Yuhan before planning it.
 
 ## Project
 
@@ -139,6 +142,13 @@ cd web && npm run icons                # after a pack colour change: rewrites pu
 # Phone check over https: Yuhan's OK each time (the archive is public while it runs). After `npm run build` and `fanchive serve`:
 cd web && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.lhr.life npx vite preview --host 127.0.0.1 --port 4173 --strictPort   # no config change; other hosts still 403
 ssh -o StrictHostKeyChecking=accept-new -T -R 80:127.0.0.1:4173 nokey@localhost.run   # prints https://<random>.lhr.life; Ctrl+C ends it
+```
+
+```bash
+bash scripts/release.sh 0.2.0          # on dev, pushed, CI green: checks, merge --no-ff into main, tag, merge back; never pushes
+bash scripts/ci_status.sh $(git rev-parse HEAD)   # exit 0 only if every ci run on that exact commit succeeded
+cd web && MSYS_NO_PATHCONV=1 npm run build -- --base=/fanchive/   # the Pages build locally (Git Bash needs MSYS_NO_PATHCONV)
+# Deploy (Phase 2, after the one-time setup in DESIGN 11): Actions -> pages -> Run workflow on main
 ```
 
 ## Conventions
