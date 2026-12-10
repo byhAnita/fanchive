@@ -49,13 +49,24 @@ Order of work (proposed and OK'd by Yuhan 2026-12-06). One adapter end to end fi
 
 ## Phase 2: Demo deployment
 
-- [ ] Choose the VPS provider and region (discussion deferred to here)
-- [ ] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow). Prepared: `pages.yml` (manual, tagged `main` only), base-path build, `scripts/release.sh` (DESIGN §11). Left: Pages source and `FANCHIVE_API_BASE` in the repo settings, first run
+Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with search after (DESIGN §11.2).
+
+### 2a: Static mode on Pages, `v0.2.0`
+
+- [ ] `fanchive export-static`: `archive.json` from the API's own functions, its schema in `web/openapi.json`
+- [ ] PWA static mode: build switch, client answers from `archive.json`, search hidden, `SearchUnavailable` notice
+- [ ] `pages.yml`: API base optional; without it, the release asset checked against `web/static-data.sha256`
+- [ ] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow). Prepared: `pages.yml` (manual, tagged `main` only), base-path build, `scripts/release.sh` (DESIGN §11). Left: Pages source in the repo settings, the release asset, first run
+- [ ] About page: credits, ethics, takedown contact (done in v0.1.0; add the browse-only line)
+- [ ] Tag `v0.2.0`
+
+### 2b: Server with search, `v0.3.0`
+
+- [ ] Choose the VPS provider and region (options: DESIGN §11.1)
 - [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
 - [ ] Snapshot export/import, backup
 - [ ] Rate limiting and caching
-- [ ] About page: credits, ethics, takedown contact
-- [ ] Tag `v0.2.0`
+- [ ] Tag `v0.3.0`
 
 ## Phase 3: Semantic search and fact-check agent
 

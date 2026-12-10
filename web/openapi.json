@@ -928,6 +928,147 @@
           "documents"
         ],
         "title": "YearCount"
+      },
+      "ArchiveRow": {
+        "description": "A list row as /api/search sends it, plus its Asia/Shanghai calendar year: the\nsame year the search filter counts, so the browser never computes one.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Segment"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "snippet": {
+            "$ref": "#/components/schemas/Snippet"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "date_precision": {
+            "title": "Date Precision",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "source_key": {
+            "title": "Source Key",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "archive_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Url"
+          },
+          "image_count": {
+            "title": "Image Count",
+            "type": "integer"
+          },
+          "video_count": {
+            "title": "Video Count",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "snippet",
+          "published_at",
+          "date_precision",
+          "platform",
+          "source_key",
+          "role",
+          "url",
+          "archive_url",
+          "image_count",
+          "video_count",
+          "year"
+        ],
+        "title": "ArchiveRow",
+        "type": "object"
+      },
+      "Archive": {
+        "properties": {
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "exported_at": {
+            "format": "date-time",
+            "title": "Exported At",
+            "type": "string"
+          },
+          "api_version": {
+            "title": "Api Version",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version",
+          "exported_at",
+          "api_version",
+          "sources",
+          "documents",
+          "rows"
+        ],
+        "title": "Archive",
+        "type": "object"
       }
     }
   }

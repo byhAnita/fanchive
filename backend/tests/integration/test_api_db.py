@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -10,7 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import insert, text
 
+from fanchive import cli, static
 from fanchive.api.app import create_app
+from fanchive.api.schemas import NEVER_SENT
 from fanchive.api.settings import ApiSettings
 from fanchive.db.tables import Base
 from fanchive.load import document_row
@@ -365,3 +369,98 @@ def test_a_lone_document_has_no_neighbours(store, client):
     doc_id = store.doc("only")
     body = client.get(f"/api/documents/{doc_id}").json()
     assert (body["prev_id"], body["next_id"]) == (None, None)
+
+
+# --- archive.json for static mode (DESIGN 11.2): the API's own answers, written once ---
+
+
+def archive_setup(store):
+    """Two sources, a withheld fan post, a tie in time, and a post on each side of
+    a Shanghai new year that falls on a different UTC day."""
+    store("blog:1")
+    store("fans:1", role="fan", platform="tieba", name={"zh": "\u5427", "en": "bar"})
+    tie = T0 + timedelta(hours=1)
+    store.doc("a", "\u5fd8", at=datetime(2008, 12, 31, 15, 59, 59, tzinfo=UTC))  # 2008 there
+    store.doc("b", at=datetime(2008, 12, 31, 16, 0, tzinfo=UTC))  # 2009-01-01 00:00 there
+    store.doc("c", at=tie)
+    store.doc("d", at=tie)
+    store.doc("f", "\u5168\u6587", source="fans:1", role="fan", platform="tieba", at=tie)
+    store.doc("g", at=T0 - timedelta(days=400), media=[MediaRef(type="image", url="https://i/1")])
+
+
+def api_pages(client, **params) -> list[dict]:
+    rows, page = [], 1
+    while True:
+        body = client.get("/api/search", params={**params, "page": page, "page_size": 50}).json()
+        rows += body["results"]
+        if len(rows) >= body["total"]:
+            return rows
+        page += 1
+
+
+def keys_anywhere(node) -> set[str]:
+    if isinstance(node, dict):
+        return set(node) | {k for v in node.values() for k in keys_anywhere(v)}
+    if isinstance(node, list):
+        return {k for v in node for k in keys_anywhere(v)}
+    return set()
+
+
+def test_archive_equals_the_api_answers(store, client, db, monkeypatch):
+    archive_setup(store)
+    monkeypatch.setattr(static, "MAX_PAGE_SIZE", 2)  # 6 documents: three pages read
+    data = static.build_archive(db).model_dump(mode="json")
+
+    assert data["version"] == 1
+    assert data["sources"] == client.get("/api/sources").json()
+    oldest = api_pages(client, sort="oldest")
+    assert [{k: v for k, v in r.items() if k != "year"} for r in data["rows"]] == oldest
+    assert [r["id"] for r in data["documents"]] == [r["id"] for r in oldest]
+    for doc in data["documents"]:
+        assert doc == client.get(f"/api/documents/{doc['id']}").json()
+    newest = [r["id"] for r in api_pages(client, sort="newest")]
+    assert [r["id"] for r in reversed(data["rows"])] == newest
+
+
+def test_archive_years_are_the_search_filter_years(store, client, db):
+    archive_setup(store)
+    rows = static.build_archive(db).rows
+    assert {r.year for r in rows} == {2007, 2008, 2009}
+    for year in (2007, 2008, 2009):
+        expected = [r["id"] for r in api_pages(client, sort="oldest", **{"from": year, "to": year})]
+        assert [str(r.id) for r in rows if r.year == year] == expected
+
+
+def test_archive_withholds_and_never_sends_what_the_api_does_not(store, db):
+    """Text withheld as on /api/documents; snippets are shown for every role (DESIGN 5.3)."""
+    archive_setup(store)
+    data = static.build_archive(db).model_dump(mode="json")
+    fan = [d for d in data["documents"] if d["role"] == "fan"]
+    assert len(fan) == 1
+    assert (fan[0]["text"], fan[0]["text_withheld"]) == (None, True)
+    assert keys_anywhere(data) & NEVER_SENT == set()
+
+
+def test_archive_refuses_counts_that_disagree(store, db, monkeypatch):
+    archive_setup(store)
+    real = static.list_sources
+
+    def one_short(engine):
+        sources = real(engine)
+        sources[0] = sources[0].model_copy(update={"documents": sources[0].documents - 1})
+        return sources
+
+    monkeypatch.setattr(static, "list_sources", one_short)
+    with pytest.raises(static.ExportError, match="disagree"):
+        static.build_archive(db)
+
+
+def test_export_static_cli_writes_the_file_and_its_hash(store, test_url, tmp_path, monkeypatch):
+    archive_setup(store)
+    monkeypatch.setenv("DATABASE_URL", test_url)
+    out, digest = tmp_path / "a" / "archive.json", tmp_path / "static-data.sha256"
+    assert cli.main(["export-static", "--out", str(out), "--sha256-out", str(digest)]) == 0
+    raw = out.read_bytes()
+    assert digest.read_bytes() == hashlib.sha256(raw).hexdigest().encode() + b"\n"
+    assert b"\r" not in raw and b"\n" not in raw  # compact
+    assert len(json.loads(raw)["rows"]) == 6

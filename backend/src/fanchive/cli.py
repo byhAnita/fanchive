@@ -1,8 +1,7 @@
 """Command-line entry point: `fanchive <command>`.
 
 crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4), serve (DESIGN 8.3),
-openapi and export-web (DESIGN 9.2 7a) are here; snapshot follows in Phase 2
-(docs/ROADMAP.md).
+openapi and export-web (DESIGN 9.2 7a), export-static (DESIGN 11.2) are here.
 """
 
 from __future__ import annotations
@@ -34,6 +33,7 @@ from fanchive.search.query import SearchQuery
 from fanchive.search.service import SearchError, SearchPage, search
 from fanchive.search.snippet import Segment
 from fanchive.sources.base import ParseError, Refused
+from fanchive.static import ExportError, archive_bytes, build_archive, sha256_hex
 
 EXIT_STOPPED = 1  # crawl: started and stopped, rerun to resume; load: the database refused
 EXIT_USAGE = 2  # nothing was fetched or written
@@ -82,6 +82,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_export.add_argument(
         "--out", type=Path, required=True, help="e.g. ../web/src/generated/pack.json"
     )
+
+    p_static = commands.add_parser(
+        "export-static", help="write archive.json for static mode from $DATABASE_URL"
+    )
+    p_static.add_argument("--out", type=Path, required=True, help="e.g. ../data/archive.json")
+    p_static.add_argument(
+        "--sha256-out",
+        type=Path,
+        help="also write the file's SHA-256, e.g. ../web/static-data.sha256",
+    )
     return parser
 
 
@@ -101,6 +111,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "export-web":
         return _export_web(args)
+    if args.command == "export-static":
+        return _export_static(args)
     return 0
 
 
@@ -222,6 +234,27 @@ def _export_web(args: argparse.Namespace) -> int:
         print(f"fanchive export-web: {exc}", file=sys.stderr)
         return EXIT_USAGE
     write(args.out, data)
+    return 0
+
+
+def _export_static(args: argparse.Namespace) -> int:
+    try:
+        engine = make_engine(database_url())
+    except NoDatabaseUrl as exc:
+        print(f"fanchive export-static: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        archive = build_archive(engine)
+    except (ExportError, SQLAlchemyError, SearchError) as exc:
+        print(f"fanchive export-static: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    data = archive_bytes(archive)
+    digest = sha256_hex(data)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_bytes(data)
+    if args.sha256_out is not None:
+        args.sha256_out.write_bytes(f"{digest}\n".encode("ascii"))
+    print(f"{len(archive.rows)} documents, {len(data)} bytes, sha256 {digest}")
     return 0
 
 

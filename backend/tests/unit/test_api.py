@@ -16,6 +16,7 @@ from fanchive.api.schemas import NEVER_SENT
 from fanchive.api.settings import ApiSettings, SettingsError, read_settings
 from fanchive.db.engine import make_engine
 from fanchive.db.tables import DocumentRow
+from fanchive.export import openapi_document
 
 # For settings and schema tests: make_engine() does not connect until a request needs it.
 CLOSED = "postgresql+psycopg://u:p@127.0.0.1:1/nothing_test"
@@ -82,7 +83,8 @@ def test_search_timeout_refused(value):
 
 
 def response_fields(schema: dict[str, Any]) -> set[str]:
-    """Every property name reachable from any response of any path."""
+    """Every property name reachable from any response of any path, and from
+    archive.json (static mode, DESIGN 11.2), which no path serves."""
     components = schema["components"]["schemas"]
     seen: set[str] = set()
     names: set[str] = set()
@@ -105,12 +107,13 @@ def response_fields(schema: dict[str, Any]) -> set[str]:
     for path in schema["paths"].values():
         for operation in path.values():
             walk(operation["responses"])
+    walk({"$ref": "#/components/schemas/Archive"})
     return names
 
 
 def test_no_response_carries_a_never_sent_field():
-    fields = response_fields(create_app(make_engine(CLOSED)).openapi())
-    assert {"snippet", "text_withheld", "years", "status"} <= fields  # the walk reaches them
+    fields = response_fields(openapi_document())
+    assert {"snippet", "text_withheld", "years", "status", "rows"} <= fields  # walk reaches them
     assert fields & NEVER_SENT == set()
 
 

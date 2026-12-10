@@ -757,7 +757,9 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 
 **Order once chosen**: buy one month of A1 (2 GB) → `docker-compose.prod.yml` with Postgres, API, Caddy → snapshot import → reachability test from mainland China (people Yuhan knows there, plus an online multi-city HTTP check) → only then a year's plan, the Pages go-live and `v0.2.0`.
 
-### 11.2 Static mode: the PWA on Pages without a server (draft 2026-12-10, open for Yuhan)
+### 11.2 Static mode: the PWA on Pages without a server (decided 2026-12-10)
+
+**Decided (Yuhan, 2026-12-10)**: data source (a), the release asset pinned by hash; the `pages.yml` change; the ROADMAP split 2a/2b; `archive.json` is **not** precached (the smaller takedown exposure); the notice wording as drafted. Asset name: `archive.json` (Claude's pick, was open).
 
 **Why.** The ¥24 aliyun Hong Kong plan (§11.1 A1) was sold out on 2026-12-10, and Yuhan asked (2026-12-10) to go live on GitHub Pages first, without a server and without search: reading by year and source, in time order, which is the core use (§1). The server (§11.1) and search come back in a later step; nothing here is thrown away then.
 
@@ -794,7 +796,7 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 
 **Tests** (mutation-verified as usual): backend: the export's documents equal `get_document()` for each id, its rows equal `search()` pages, `newest` = reversed `oldest`, no "never sent" field anywhere in the file (the OpenAPI guard walks the new component), a withheld fan row (test database) exported with `text` null. Web: static `fetchSearch` filters and pages like the API on a fixture made by the export (not hand-written), refuses terms with `SearchUnavailable`, unknown id 404; the build fails with neither switch; the search box absent in static mode. Workflow: the hash check run locally on a good and a tampered file. Then the real build in Edge under `/fanchive/` with no server running.
 
-**Not decided here**: the release asset's name; whether `archive.json` should be precached for offline reading (takedown trade-off, Yuhan's call).
+**Settled since the draft**: the asset is named `archive.json`; it is not precached (above).
 
 ## 12. Quality and CI
 
@@ -806,6 +808,6 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 ## 13. Open questions
 
 - **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md). **Decided 2026-12-06 (Yuhan):** the demo stays as is, with the 2010–2018 gap; `weibo_user` becomes the first Phase 4 source instead of entering the demo.
-- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Options drafted in §11.1 (2026-12-10); static mode on Pages first, server later: §11.2 (draft 2026-12-10). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Options drafted in §11.1 (2026-12-10); static mode on Pages first, server later: §11.2 (decided 2026-12-10). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.
