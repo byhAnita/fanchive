@@ -722,9 +722,89 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 
 - **Local dev**: `docker compose up` → Postgres + API (+ web dev server).
 - **PWA (decided 2026-12-06)**: static hosting on Cloudflare Pages, GitHub Pages or Vercel. Per the maintainer's own checks from mainland China, `*.pages.dev`, `*.github.io` and `*.vercel.app` are reachable there, though sometimes slow. Read the base path from Vite's `import.meta.env.BASE_URL`, never from the hostname: GitHub Pages serves under `/fanchive/`, the other two at `/`.
+- **PWA on GitHub Pages: prepared, not live (Yuhan, 2026-12-10).** Host: GitHub Pages, `https://byhanita.github.io/fanchive/` (Pages lower-cases the owner). Published only once the API runs on the VPS (Phase 2): the PWA alone would show the cover and About, and an error on every search, post page and year count.
+  - **Workflow** `.github/workflows/pages.yml`, started by hand only (`workflow_dispatch`, Actions tab → *pages* → *Run workflow* on `main`). It refuses to build unless: it runs on `main`; the commit carries a `v*` tag (only a release goes out); the repository variable `FANCHIVE_API_BASE` is set (the API's public https URL: a variable, not a secret, since every visitor's browser sees it). Then the same install → typecheck → lint → test → build as the CI web job, with `--base=/<repository name>/`, then `404.html` = `index.html` (Pages has no single-page fallback: a first visit to `/fanchive/d/123` gets the app with a 404 status; once the service worker runs, navigations are served from its shell), then upload and deploy. The deploy job alone gets `pages: write` and `id-token: write`.
+  - **Base path**: Vite's `--base` sets it, `import.meta.env.BASE_URL` reads it (router). The manifest leaves `start_url`, `scope` and `id` to vite-plugin-pwa, which defaults them to the base; icon paths are relative to the manifest; the `apple-touch-icon` link uses the resolved base. A test builds with `/fanchive/` and checks that every local URL in the built `index.html` and manifest stays under the base.
+  - **One-time setup at go-live (Yuhan's steps, Phase 2)**: Settings → Pages → Source: *GitHub Actions*; Settings → Secrets and variables → Actions → Variables: `FANCHIVE_API_BASE`; on the server `API_CORS_ORIGINS=https://byhanita.github.io`. **Static mode first (§11.2)**: no `FANCHIVE_API_BASE` at all; the release asset instead (CONTRIBUTING "Release").
+  - **Release script** `scripts/release.sh VERSION` (local; CONTRIBUTING "Release"). Refuses unless: on `dev`; clean tree; after `git fetch`, `dev` equals `origin/dev` (pushed, so CI ran on it) and `main` is not behind `origin/main`; `backend/pyproject.toml` and `web/package.json` both say VERSION; `CHANGELOG.md` has a `## VERSION (date)` section; tag `vVERSION` does not exist (checked after fetching origin's tags); every run of the `ci` workflow on exactly that commit concluded `success` (public GitHub API, `scripts/ci_status.sh`). Then `git merge --no-ff dev` into `main`, the annotated tag, `main` merged back into `dev`, and it prints the push command. **It never pushes**: pushing and deploying stay Yuhan's call each time. No override flag.
 - **API (decided 2026-12-06)**: a small VPS in Hong Kong, Japan or Singapore runs `docker-compose.prod.yml` (Postgres, API, Caddy for HTTPS). The PWA calls it cross-origin, so `API_CORS_ORIGINS` lists the PWA origin. Check reachability from mainland China before paying for a year.
 - **Data flow**: `fanchive snapshot export` (pg_dump of content tables) → copy to server → `fanchive snapshot import`. Keep the last N snapshots for rollback.
 - **Backups**: nightly pg_dump on the server.
+
+### 11.1 Phase 2 hosting options (draft 2026-12-10, open for Yuhan)
+
+Needs, from the demo's size (325 documents): 1-2 vCPU, 1-2 GB RAM, 20 GB+ disk, public IPv4, Docker; the users are fans in mainland China, so reachability from there decides. Yuhan has a mainland phone number and an aliyun (China site) account, which can buy Hong Kong regions too.
+
+**A. Server region and provider**
+
+| | Option | Price (third-party pages, checked 2026-12-10, **unverified** against the order page) | For | Against |
+|---|---|---|---|---|
+| A1 | **aliyun Lighthouse (轻量应用服务器), Hong Kong** *(recommended)* | 2 vCPU / 1 GB ¥24/month, 2 vCPU / 2 GB ¥34/month; monthly traffic package, no hourly billing; the ¥24/¥34 plans are released in a small daily batch at 00:00 UTC+8 | Her existing account; no ICP filing; usually good routes into mainland China | Traffic is a package, not unlimited (enough for this demo; overage per GB); cheap plans can be sold out for the day |
+| A2 | Tencent Cloud Lighthouse, Hong Kong | 2 vCPU / 2 GB about ¥25-45/month depending on promotion (standard price quoted as ¥38) | Same profile as A1; 5-day refund on one server | A new account and real-name check |
+| A3 | aliyun mainland China | Cheapest; new-user offers around ¥99/year (**unverified**) | Fastest inside China | **ICP 备案** before ports 80/443 serve a domain (Chinese-registrar domain, ID and face check, 1-3 weeks), then 公安备案 within 30 days; Yuhan named as the responsible person for republished content; Phase 3's public LLM feature would need a generative-AI service filing. Proposed: reject |
+| A4 | Vultr / DigitalOcean / Linode, Tokyo or Singapore | about $5-6/month | Hourly billing, good docs | Routes into mainland China often poor or unstable |
+
+**B. Where the PWA is served**
+
+- B1 *(recommended, keeps the 2026-12-10 decision)*: GitHub Pages, as prepared. Yuhan's own checks found `*.github.io` reachable from mainland China, sometimes slow.
+- B2 (fallback if the reachability test below finds Pages too slow): Caddy on the VPS also serves the built PWA, so the app and the API share one origin (no CORS). Costs a second deploy path for the web build; `release.sh` and `pages.yml` would need a sibling.
+
+**C. Address for HTTPS**
+
+Caddy gets its certificate from Let's Encrypt, which needs a host name pointing at the server.
+- C1 *(recommended)*: a domain of our own (about $10/year; settles the "Domain" open question in §13). Bought outside the mainland registrars, so no 实名 or filing step is tied to it. An `api.` subdomain points at the VPS.
+- C2: a wildcard DNS service such as `sslip.io` (`<ip>.sslip.io`), free, enough for a first test; shared Let's Encrypt rate limits, and the URL changes if the server's IP does.
+
+**Order once chosen**: buy one month of A1 (2 GB) → `docker-compose.prod.yml` with Postgres, API, Caddy → snapshot import → reachability test from mainland China (people Yuhan knows there, plus an online multi-city HTTP check) → only then a year's plan, the Pages go-live and `v0.2.0`.
+
+### 11.2 Static mode: the PWA on Pages without a server (decided 2026-12-10)
+
+**Decided (Yuhan, 2026-12-10)**: data source (a), the release asset pinned by hash; the `pages.yml` change; the ROADMAP split 2a/2b; `archive.json` is **not** precached (the smaller takedown exposure); the notice wording as drafted. Asset name: `archive.json` (Claude's pick, was open).
+
+**Why.** The ¥24 aliyun Hong Kong plan (§11.1 A1) was sold out on 2026-12-10, and Yuhan asked (2026-12-10) to go live on GitHub Pages first, without a server and without search: reading by year and source, in time order, which is the core use (§1). The server (§11.1) and search come back in a later step; nothing here is thrown away then.
+
+**What the visitor gets**: the cover, the year strip, reading from the start (从头读起), the year view and the filter sheet's list filters (years, source, order), every post page with 更早 / 更晚, About. Not: the search box, keyword and regex search.
+
+**Size** (measured on the dev database, 2026-12-10, 325 documents): text 31.7 KB, titles 1.0 KB, media lists 144 KB (UTF-8, before JSON overhead). The whole archive fits in **one data file**, probably 200-300 KB, well under 100 KB compressed (both **estimates**; the export test prints the real size). One file means one request, then every screen works from memory. Splitting (one file per year) waits for a source that makes it large (Phase 4).
+
+**Technique: a snapshot of the API's own answers.** The browser does not get a second copy of the backend's logic; it gets the answers the API would have sent, written out once by the backend's own code.
+- `fanchive export-static --out FILE` (no server, reads `DATABASE_URL`) writes one JSON file, `archive.json`:
+  - `sources`: exactly `list_sources()` (`/api/sources`);
+  - `documents`: `get_document()` for every id, so the §5.3 privacy rules and the field whitelist (§8.2, "never sent") apply by construction, and `prev_id` / `next_id` are the API's;
+  - `rows`: one list row per document, made by `search()` with an empty query (§7.1 allows it), `sort=oldest`, paged through, so snippets, `image_count` and `video_count` are the API's; plus each row's Asia/Shanghai `year`, computed by the backend (the browser never decides which year a post at midnight belongs to);
+  - `version`, `exported_at`, and the API's OpenAPI version, so the PWA refuses a file it does not understand.
+- **Order is never recomputed in the browser.** `rows` is already in the API's `oldest` order (`published_at`, then `id`); `newest` is that list reversed, which is the API's `newest` order exactly (same key, no ties, §7.2). The browser only filters (year range, source, platform, role, lang: plain equality on fields the backend wrote) and slices pages. A test checks the reverse against `search(sort=newest)`.
+- Response models are reused, not redeclared: `archive.json` is a pydantic model built from `SourceOut`, `DocumentOut` and `SearchResult`, and its JSON Schema goes into `web/openapi.json` (as a component), so `generated/api.ts` types it and a renamed field is a type error in the PWA too. The existing drift test covers it.
+
+**In the PWA** (`web/src/api/`):
+- **One switch, at build time**: `VITE_API_BASE` set = API mode (as now); unset in a production build and `VITE_STATIC_DATA` set = static mode. Neither in production = the build fails (today an unset base would silently call `/api` on Pages and show errors on every screen). Dev keeps the proxy.
+- `client.ts` keeps its three functions. In static mode `fetchSources`, `fetchDocument` and `fetchSearch` answer from `archive.json` (fetched once, kept in memory); screens do not change. An unknown id is the same 404 state as now.
+- `fetchSearch` in static mode accepts only a query with no `all`/`any`/`not`/`regex`; anything else is a typed `SearchUnavailable` error, drawn by the existing error mapping (`api/errors.ts`) as "这个版本只能按年份和来源浏览，搜索稍后上线" (wording for Yuhan's review), with a link to the same years without the terms. That covers an old shared link with `?all=...`.
+- The search box on Home and the search bar on `/search` are hidden in static mode; the year strip, 从头读起 and the filter sheet stay. About says this version is browse-only.
+- **Offline**: unchanged rule (no runtime caching, 9.2 7d): the shell works offline, `archive.json` does not. Precaching it would put the whole archive on every visitor's phone, which is a takedown question first (below), so it waits for Yuhan.
+
+**Where the data comes from at deploy time.** The Pages workflow runs on GitHub, which has no database. Two ways; **recommended: (a)**.
+- (a) **A release asset, pinned by hash in the repo.** At release, `fanchive export-static` runs locally; Yuhan attaches `archive.json` to the GitHub Release of the tag (web UI; `gh` is not installed); the commit contains only `web/static-data.sha256`. `pages.yml` downloads the asset, refuses it unless its SHA-256 equals the committed one, puts it in `dist/`, then deploys. The reviewed commit decides which data goes out, and the data stays out of git history: a takedown is delete the asset, export again, new hash, redeploy.
+- (b) Commit `archive.json` into the repo. Simplest, no manual upload; but the full text enters git history for good, and removing it later means rewriting history (a red line, and forks keep it anyway). Rejected unless Yuhan prefers simple over takedowns.
+
+**Takedowns, stated honestly**: in static mode anyone can download the whole archive in one request, and a removed post stays in copies already downloaded. A server has the same problem one page at a time. ETHICS "Publishing" gets a line saying so.
+
+**Changes to existing decisions** (each needs Yuhan's OK):
+- §13 rejected "a static JSON export searched in the browser" because it is a second search implementation. Static mode has **no search**, and filtering is equality on backend-written fields, so that objection does not apply. In-browser keyword search stays a proposal (PROPOSALS.md), not part of this step.
+- `pages.yml` (**CI/CD change**): `FANCHIVE_API_BASE` becomes optional; without it the workflow needs the release asset and builds static mode. Still manual, still `main` + `v*` tag only.
+- ROADMAP Phase 2 splits: **2a** static mode on Pages, release `v0.2.0`; **2b** the server (§11.1) with search, `v0.3.0`. The §11.1 choices wait for 2b.
+
+**Tests** (mutation-verified as usual): backend: the export's documents equal `get_document()` for each id, its rows equal `search()` pages, `newest` = reversed `oldest`, no "never sent" field anywhere in the file (the OpenAPI guard walks the new component), a withheld fan row (test database) exported with `text` null. Web: static `fetchSearch` filters and pages like the API on a fixture made by the export (not hand-written), refuses terms with `SearchUnavailable`, unknown id 404; the build fails with neither switch; the search box absent in static mode. Workflow: the hash check run locally on a good and a tampered file. Then the real build in Edge under `/fanchive/` with no server running.
+
+**Settled since the draft**: the asset is named `archive.json`; it is not precached (above).
+
+**Changed in the build** *(build, 2026-12-10)*:
+- **Size, measured**: 517 KB, 107 KB gzipped (the estimate above was low): documents 345 KB, of which media lists 136 KB; rows 172 KB, since snippets repeat each text's start. Pages serves it gzipped. Splitting still waits for Phase 4.
+- **"Neither switch fails the build" moved from Vite to `pages.yml`.** A local `npm run build` with neither variable is legitimate (preview through the `/api` proxy), and so is the CI web job's build. Vite refuses only a build with **both** set (`modeGuard` in `vite.config.ts`); `pages.yml` picks the mode from `FANCHIVE_API_BASE` (set and https = API mode, unset = static mode) and never builds without one.
+- **The hash check is a script**, `scripts/fetch_static_data.sh URL HASH_FILE OUT`, so it runs locally on good and tampered files. `pages.yml` copies the file into `dist/` after the build, so the service worker's precache list never contains it.
+- **Web fixture**: `web/src/api/fixtures/archive.json` is written by `scripts/fixtures/make_static_archive.py` (synthetic posts in the test database, then the real `build_archive`); a backend test validates it against `Archive`, so a renamed field fails there.
+- `fanchive export-static --sha256-out FILE` writes the hash file; the release steps are in CONTRIBUTING "Release".
+- **The offline message says what static mode loses** (Yuhan, 2026-12-10): API mode keeps 应用本身可以打开，但搜索需要联网。; static mode says 应用本身可以打开，但浏览和阅读需要联网。, since there every year view and post comes from `archive.json`, which is not cached. `ErrorCard` picks the body by `IS_STATIC`.
 
 ## 12. Quality and CI
 
@@ -736,6 +816,6 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 ## 13. Open questions
 
 - **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md). **Decided 2026-12-06 (Yuhan):** the demo stays as is, with the 2010–2018 gap; `weibo_user` becomes the first Phase 4 source instead of entering the demo.
-- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Options drafted in §11.1 (2026-12-10); static mode on Pages first, server later: §11.2 (decided 2026-12-10). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.

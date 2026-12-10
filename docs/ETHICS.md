@@ -25,6 +25,7 @@ These rules are part of the design. Not legal advice. When in doubt, collect les
 - Show snippets plus a link to the original or archived page; full text for the idol's own, official and featured content.
 - Credit curated sources (e.g. the mangou.dev 飞雪档案馆) and use them only with permission.
 - Keep a visible takedown contact and act on requests quickly.
+- Say plainly what a takedown can and cannot do: the static build (DESIGN §11.2) serves the whole archive as one file, so a removed post disappears from the site at the next deploy but stays in copies visitors already downloaded. The file is not cached for offline use, to keep those copies fewer.
 - Remember that GDPR may apply to the maintainer (EU-based) even for public posts.
 
 ## The agent

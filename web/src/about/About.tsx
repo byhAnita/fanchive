@@ -3,6 +3,7 @@
 import { Link } from "react-router";
 import { useSources } from "../api/client";
 import type { SourceOut } from "../api/client";
+import { IS_STATIC } from "../api/mode";
 import { useLang, useT } from "../display/DisplayContext";
 import { yearHref } from "../home/strip";
 import { factValue, sourceOf } from "../pack";
@@ -114,6 +115,7 @@ export function About({ pack }: { pack: WebPack }) {
         <h2>{t("about.guide.title")}</h2>
         <p>{t("about.guide.p1", { name: pack.display_name[lang] })}</p>
         <p>{t("about.guide.p2")}</p>
+        {IS_STATIC && <p>{t("error.searchLater.body")}</p>}
       </section>
 
       <section>

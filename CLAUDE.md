@@ -2,9 +2,9 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10
+## Pick up here — 2026-12-10 (static mode built, Phase 2a)
 
-- Written by: Claude Code. Branch `dev`; `main` holds only an empty root commit (GitHub shows it empty until the first release merge). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
+- Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
 - Done (Phase 0 skeleton, 2026-12-06): `backend/` uv package (src layout, console script `fanchive`, ruff + pytest), `docker-compose.yml` (Postgres 16, localhost only), `.github/workflows/ci.yml` (tracked-files guard, `uv sync --locked`, ruff, pytest), `scripts/check_tracked.sh`. Why each choice: `docs/TECH_NOTES.md`.
 - Verified: `uv run ruff check`, `ruff format --check`, `pytest` (1 passed) in `backend/`; the packaging test fails when the entry point is broken; `check_tracked.sh` fails on a tracked `data/` file, `.env`, `backend/.env.local` and `cookies-*.txt`, passes on `.env.example` (scratch clone); `docker compose config` passes with `.env.example` and fails loudly without values; `docker compose up -d --wait db` reaches healthy, `select version()` returns PostgreSQL 16.16, port bound to 127.0.0.1 only; first CI run on GitHub passed (fec66c5, actions run 47623614174).
@@ -87,8 +87,18 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-10: the zh wording (About, 7c screens) approved as is; app name = the project name, Fanchive (manifest `name` and `short_name`; the idol's name stays in the header and tab title); README en/zh rewritten with features, use guide, run-locally steps and tech stack (her request). Release prep (DESIGN 9.4): version 0.1.0 in `backend/pyproject.toml` (`uv.lock`, `web/openapi.json` regenerated) and `web/package.json`, `CHANGELOG.md`, ROADMAP Phase 1 ticked except mypy (open) and encoding detection (not needed for v0.1.0).
 - Yuhan, 2026-12-10: "do as your recommendation" on the open Phase 1 items and the not-verified list. Done (DESIGN 9.4 "Open items closed"): mypy strict on `backend/src/` (`[tool.mypy]`, pydantic plugin, `py.typed`; found the `Source` protocol gap, now `own_config()`), CI step in its **own commit dd4fc1b** (CI change: flagged to her, droppable before the push); encoding detection moved to Phase 4; mirror long posts/reposts checked on loaded data; README run from a fresh clone (found the `.env.example` password trap, URLs now built from `POSTGRES_*`); service-worker update on next launch verified in Edge. Audits: `npm audit --omit=dev` 0, `pip-audit` runtime and dev 0; history scan: no secrets.
 - Verified (2026-12-10): ruff, format, `uv run mypy` (37 files clean; red on a planted error), pytest 341 passed with the test database; new registry test red on 3 of 3 mutants. **Not verified**: the mypy step on GitHub's CI (runs on the next push).
-- Left on disk: the fresh-clone check's stopped container `fanchive-fresh-db-1` and its volume (deleting needs her OK: `cd <scratchpad>/fanchive-fresh && docker compose down -v`).
-- Next action: on Yuhan's OK, the release steps in CONTRIBUTING.md: `git switch main && git merge --no-ff dev -m "release: v0.1.0"`, `git tag -a v0.1.0 -m "v0.1.0"`, `git push origin main v0.1.0`, then merge `main` back into `dev` and push. `main` has only the empty root commit d96bf6b, which is also `dev`'s first commit, so the merge is an ordinary one.
+- Yuhan, 2026-12-10: OK'd keeping the mypy CI step, deleting the fresh-clone container and volume (done: `docker compose down -v`), and releasing v0.1.0.
+- **Released v0.1.0 (2026-12-10).** `dev` 996b615 pushed; CI run 48432392097 green, both jobs, the mypy step included. `main` 7da9a4b = `git merge --no-ff dev` (tree identical to `dev`), annotated tag `v0.1.0`, both pushed; `main` merged back into `dev` (0a6a275). No GitHub Release page made (a public action: ask first).
+- Yuhan, 2026-12-10: asked for the GitHub Pages deploy, its URL and a quick guide in the README, and a release/deploy script. Told that Pages alone cannot search (the API is on her laptop), she chose **prepare now, go live together with the VPS API** (DESIGN 11 "PWA on GitHub Pages").
+- Done (Pages prep, 2026-12-10; commits 3bc26e8 and 197a0bf, the workflow alone in the second, both unpushed): docs first (DESIGN 11, ROADMAP Phase 2, CONTRIBUTING "Release", README en/zh "Open the app" with `https://byhanita.github.io/fanchive/` marked not online yet). Base-path build (`web/src/pwa/config.ts`: manifest paths left to the plugin, relative icons, `apple-touch-icon` from the resolved base; `base.build.test.ts` builds under `/fanchive/`). `.github/workflows/pages.yml` (manual, `main` + `v*` tag + `FANCHIVE_API_BASE` https, no trailing slash). `scripts/release.sh` + `scripts/ci_status.sh` (never pushes). Why: TECH_NOTES (two entries).
+- Verified (Pages prep): web typecheck, lint, 280 tests, build; base-path tests 4 of 4 mutants red; `/fanchive/` build in Edge via `vite preview --base` + `fanchive serve` on the dev database: deep links to search (5 hits for 忘) and a post, About, worker scope `/fanchive/`, no 4xx; workflow guard snippets run locally (5 API addresses, tagged and untagged commit); `ci_status.sh` on real commits (996b615 green, short/bad sha refused); `release.sh` harness (scratchpad `pages/rel_test.sh`, local bare origin, CI stub): 12 refusals + success path pass, 15 mutants each red. CI on 78e06df was green (run 48432673982). **Not verified**: `pages.yml` on GitHub (first run at go-live); Git Bash rewrites `--base=/fanchive/` into a Windows path, so run it locally with `MSYS_NO_PATHCONV=1` (the Ubuntu runner is unaffected).
+- Yuhan, 2026-12-10: OK'd pushing the Pages prep batch with the workflow commit; `dev` pushed through this handoff commit. Next action: Phase 2, starting with the VPS choice. Ask Yuhan before planning it.
+- Drafted (2026-12-10, committed, not pushed): Phase 2 hosting options in DESIGN 11.1 (A1 aliyun Lighthouse HK recommended, mainland rejected for ICP filing; PWA stays on Pages; own domain). Prices from third-party pages, unverified. Next action: Yuhan picks A/B/C, then buy one month and write `docker-compose.prod.yml`.
+- Yuhan, 2026-12-10: static mode decided (DESIGN 11.2): data as a release asset pinned by hash (a), the `pages.yml` change, ROADMAP split 2a (`v0.2.0`, static) / 2b (`v0.3.0`, server + search), no precache of the archive, notice wording as drafted. ETHICS takedown line added.
+- Done (Phase 2a build, 2026-12-10; commits 287e9cd backend, 6af685e web, then the workflow commit, all unpushed with 71dc0d6 and 2d55b8f): `fanchive export-static` (`static.py`: `list_sources()`, `get_document()` per id, `search()` oldest, Shanghai `year` per row; `Archive` schema in `web/openapi.json`); PWA static mode (`api/static.ts`, `mode.ts`, `failures.ts`; search field and word filters hidden, search-later notice, About line; Vite `modeGuard` refuses both modes); `pages.yml` picks the mode from `FANCHIVE_API_BASE`, static mode downloads the release asset through `scripts/fetch_static_data.sh` (hash check). What changed from the draft: DESIGN 11.2 "Changed in the build".
+- Verified (2a): backend ruff, format, mypy, pytest 352 with the test database; 13 of 13 export mutants red, 4 of 4 on the fixture check; web typecheck, lint, 313 vitest tests, build; 26 web mutants red (2 survived first: the sheet test could not find the fields by label, fixed); fetch script on good/tampered/missing/bad-hash inputs, 4 of 4 mutants caught; real export of the dev database: 325 documents, 517 KB (107 KB gzipped); `/fanchive/` static build in Edge with **no API server**: home, 2008 view, a post, the search-later notice and its link, the sheet without word fields, About line, no `/api/` request, no 4xx, worker scope `/fanchive/`, archive not in the precache list.
+- Not verified (2a): `pages.yml` on GitHub (first deploy); the phone. Flagged for Yuhan: the offline message says only search needs the network, but in static mode reading a post does too.
+- Next action: Yuhan's OK to push `dev` (5 commits incl. the CI change). Then the 0.2.0 release steps in CONTRIBUTING "Release" (export + hash commit, version bump, CHANGELOG, `release.sh`, release asset by hand, Pages source setting, run **pages**): each public step needs her OK.
 
 ## Project
 
@@ -127,6 +137,8 @@ cd backend && uv run fanchive search --all 厉娜 --from 2008 --to 2009   # sear
 cd backend && uv run fanchive serve    # API on 127.0.0.1:8000 from $DATABASE_URL; docs at /api/docs; reads API_CORS_ORIGINS, SEARCH_TIMEOUT_MS
 cd backend && uv run fanchive openapi --out ../web/openapi.json   # no database; committed, tests/unit/test_export.py fails when stale
 cd backend && uv run fanchive export-web --pack ../packs/lina.yaml --out ../web/src/generated/pack.json   # theme + profile for the web build; same drift test
+cd backend && uv run fanchive export-static --out ../data/archive.json --sha256-out ../web/static-data.sha256   # static mode data (DESIGN 11.2); keep that exact file for the release asset
+cd backend && TEST_DATABASE_URL=... uv run python ../scripts/fixtures/make_static_archive.py   # rebuild web/src/api/fixtures/archive.json (empties the test database)
 ```
 
 ```bash
@@ -138,6 +150,15 @@ cd web && npm run icons                # after a pack colour change: rewrites pu
 # Phone check over https: Yuhan's OK each time (the archive is public while it runs). After `npm run build` and `fanchive serve`:
 cd web && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.lhr.life npx vite preview --host 127.0.0.1 --port 4173 --strictPort   # no config change; other hosts still 403
 ssh -o StrictHostKeyChecking=accept-new -T -R 80:127.0.0.1:4173 nokey@localhost.run   # prints https://<random>.lhr.life; Ctrl+C ends it
+```
+
+```bash
+bash scripts/release.sh 0.2.0          # on dev, pushed, CI green: checks, merge --no-ff into main, tag, merge back; never pushes
+bash scripts/ci_status.sh $(git rev-parse HEAD)   # exit 0 only if every ci run on that exact commit succeeded
+cd web && MSYS_NO_PATHCONV=1 npm run build -- --base=/fanchive/   # the Pages build locally (Git Bash needs MSYS_NO_PATHCONV)
+cd web && MSYS_NO_PATHCONV=1 VITE_STATIC_DATA=archive.json npm run build -- --base=/fanchive/ && cp ../data/archive.json dist/   # static mode locally, then `npx vite preview --base=/fanchive/` (no API needed)
+bash scripts/fetch_static_data.sh URL web/static-data.sha256 OUT   # what pages.yml runs: download, refuse unless the SHA-256 matches
+# Deploy (Phase 2, after the one-time setup in DESIGN 11): Actions -> pages -> Run workflow on main
 ```
 
 ## Conventions

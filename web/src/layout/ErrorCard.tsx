@@ -2,6 +2,7 @@
 // a refused query field, which is shown next to its field.
 import { useT } from "../display/DisplayContext";
 import { canRetry } from "../api/errors";
+import { IS_STATIC } from "../api/mode";
 import type { Problem } from "../api/errors";
 import type { MessageKey } from "../i18n/messages";
 import ui from "../ui/controls.module.css";
@@ -11,8 +12,14 @@ const TEXT: Record<Exclude<Problem["kind"], "bad_query" | "unknown">, [MessageKe
   database: ["error.database.title", "error.database.body"],
   timeout: ["error.timeout.title", "error.timeout.body"],
   not_found: ["error.notFound.title", "error.notFound.body"],
-  offline: ["error.offline.title", "error.offline.body"],
+  // Static mode: year views and posts come from archive.json, which is not
+  // cached, so offline loses reading too, not only search (DESIGN 11.2).
+  offline: [
+    "error.offline.title",
+    IS_STATIC ? "error.offline.bodyStatic" : "error.offline.body",
+  ],
   unreachable: ["error.unreachable.title", "error.unreachable.body"],
+  search_unavailable: ["error.searchLater.title", "error.searchLater.body"],
 };
 
 export function ErrorCard({ problem, onRetry }: { problem: Problem; onRetry?: () => void }) {

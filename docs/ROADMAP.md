@@ -45,17 +45,29 @@ Order of work (proposed and OK'd by Yuhan 2026-12-06). One adapter end to end fi
 - [x] UI layout sketch, once the search API works end to end (postponed from Phase 0, decided 2026-12-06; v1 and v2, 2026-12-08)
 - [x] PWA: Search, Document, Sources, About; zh/en; filters in URL (2026-12-09)
 - [x] CI: lint, types, unit + integration tests, web build (2026-12-09; mypy strict on the backend package added 2026-12-10)
-- [ ] Tag `v0.1.0`
+- [x] Tag `v0.1.0` (2026-12-10)
 
 ## Phase 2: Demo deployment
 
-- [ ] Choose the VPS provider and region (discussion deferred to here)
-- [ ] PWA on Cloudflare Pages / GitHub Pages / Vercel (reachable from mainland China, sometimes slow)
+Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with search after (DESIGN §11.2).
+
+### 2a: Static mode on Pages, `v0.2.0`
+
+- [x] `fanchive export-static`: `archive.json` from the API's own functions, its schema in `web/openapi.json`
+- [x] PWA static mode: build switch, client answers from `archive.json`, search hidden, `SearchUnavailable` notice
+- [x] `pages.yml`: API base optional; without it, the release asset checked against `web/static-data.sha256` (runs on GitHub at the first deploy: **unverified** until then)
+- [ ] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow). Prepared: `pages.yml` (manual, tagged `main` only), base-path build, `scripts/release.sh` (DESIGN §11). Left: Pages source in the repo settings, the release asset, first run
+- [x] About page: credits, ethics, takedown contact (done in v0.1.0; browse-only line added)
+- [x] Version bump to 0.2.0, CHANGELOG, export + `web/static-data.sha256` (325 documents, 517 312 bytes); release asset still by hand (CONTRIBUTING "Release")
+- [ ] Tag `v0.2.0`
+
+### 2b: Server with search, `v0.3.0`
+
+- [ ] Choose the VPS provider and region (options: DESIGN §11.1)
 - [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
 - [ ] Snapshot export/import, backup
 - [ ] Rate limiting and caching
-- [ ] About page: credits, ethics, takedown contact
-- [ ] Tag `v0.2.0`
+- [ ] Tag `v0.3.0`
 
 ## Phase 3: Semantic search and fact-check agent
 

@@ -1,0 +1,119 @@
+# Deploys the PWA to GitHub Pages (DESIGN 11). Started by hand only: Actions -> pages ->
+# Run workflow, on main. Refuses anything but a tagged release commit on main.
+# Two modes (DESIGN 11.2): with the repository variable FANCHIVE_API_BASE set, the app
+# calls that API; without it, static mode: the release's archive.json asset, refused
+# unless its SHA-256 equals web/static-data.sha256 in the tagged commit. No secrets:
+# the API address is a public URL, the release asset is public.
+# Actions are pinned to commit SHAs because a tag can be moved; the comment names the tag.
+name: pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a second run waits instead of cancelling a deploy halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Only main
+        if: github.ref != 'refs/heads/main'
+        working-directory: .
+        run: |
+          echo "::error::pages deploys only from main, not ${GITHUB_REF}"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags, for the release check below
+
+      - name: Only a tagged release
+        id: release
+        working-directory: .
+        run: |
+          tag=$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null) || {
+            echo "::error::HEAD $(git rev-parse --short HEAD) carries no v* tag: release first (scripts/release.sh)"
+            exit 1
+          }
+          echo "Deploying ${tag}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: API mode or static mode
+        id: mode
+        working-directory: .
+        env:
+          API_BASE: ${{ vars.FANCHIVE_API_BASE }}
+        run: |
+          # The client appends /api/... to it, so no trailing slash.
+          case "${API_BASE}" in
+            "") echo "No FANCHIVE_API_BASE: static mode (DESIGN 11.2)"; echo "mode=static" >> "$GITHUB_OUTPUT" ;;
+            */) echo "::error::FANCHIVE_API_BASE must not end in / (got '${API_BASE}')"; exit 1 ;;
+            https://?*) echo "API: ${API_BASE}"; echo "mode=api" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::repository variable FANCHIVE_API_BASE must be the API's https URL (got '${API_BASE}')"; exit 1 ;;
+          esac
+
+      - name: Static data, checked against the committed hash
+        if: steps.mode.outputs.mode == 'static'
+        working-directory: .
+        env:
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.release.outputs.tag }}/archive.json
+        run: bash scripts/fetch_static_data.sh "${URL}" web/static-data.sha256 "${RUNNER_TEMP}/archive.json"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build under /<repository>/
+        env:
+          VITE_API_BASE: ${{ steps.mode.outputs.mode == 'api' && vars.FANCHIVE_API_BASE || '' }}
+          VITE_STATIC_DATA: ${{ steps.mode.outputs.mode == 'static' && 'archive.json' || '' }}
+        run: npm run build -- --base="/${{ github.event.repository.name }}/"
+
+      # After the build, so the service worker does not precache it (DESIGN 11.2).
+      - name: Static data into the site
+        if: steps.mode.outputs.mode == 'static'
+        run: cp "${RUNNER_TEMP}/archive.json" dist/archive.json
+
+      # Pages has no single-page fallback: a first visit to a deep link gets 404.html.
+      - name: Deep links load the app
+        run: cp dist/index.html dist/404.html
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

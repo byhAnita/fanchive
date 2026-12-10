@@ -12,30 +12,33 @@ export interface PwaPack {
   theme: { color: string; icon: string };
 }
 
-/** Served paths of the rendered icons, under public/. */
+/** Paths of the rendered icons under public/, relative to the base path. */
 export const ICON_FILES = {
   small: "icons/icon-192.png",
   large: "icons/icon-512.png",
   apple: "icons/apple-touch-icon.png",
 } as const;
 
+/**
+ * No `id`, `start_url` or `scope`: vite-plugin-pwa sets them to Vite's base
+ * path, so the same manifest works at `/` and under `/fanchive/` on GitHub
+ * Pages (DESIGN 11). Icon paths are relative, which browsers resolve against
+ * the manifest's own URL, i.e. under the base.
+ */
 export function webManifest(pack: PwaPack): Partial<ManifestOptions> {
   const ground = schemeColors(pack.theme.color, "light").bg;
   return {
-    id: "/",
     name: APP_NAME,
     short_name: APP_NAME,
     lang: "zh-CN",
     dir: "ltr",
-    start_url: "/",
-    scope: "/",
     display: "standalone",
     theme_color: ground,
     background_color: ground,
     icons: [
-      { src: `/${ICON_FILES.small}`, sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: `/${ICON_FILES.large}`, sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: `/${ICON_FILES.large}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: ICON_FILES.small, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: ICON_FILES.large, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: ICON_FILES.large, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }
@@ -67,8 +70,12 @@ export function pwaOptions(pack: PwaPack): Partial<VitePWAOptions> {
   };
 }
 
-/** Status-bar colours per system scheme and the iOS home-screen icon. */
-export function pwaHeadTags(pack: PwaPack): HtmlTagDescriptor[] {
+/**
+ * Status-bar colours per system scheme and the iOS home-screen icon. `base` is
+ * Vite's resolved base path (ends in "/"): the icon link must not be relative,
+ * or a deep link like /d/123 would look for /d/icons/.
+ */
+export function pwaHeadTags(pack: PwaPack, base: string): HtmlTagDescriptor[] {
   const meta = (scheme: "light" | "dark"): HtmlTagDescriptor => ({
     tag: "meta",
     attrs: {
@@ -81,10 +88,17 @@ export function pwaHeadTags(pack: PwaPack): HtmlTagDescriptor[] {
   return [
     meta("light"),
     meta("dark"),
-    { tag: "link", attrs: { rel: "apple-touch-icon", href: `/${ICON_FILES.apple}` }, injectTo: "head" },
+    { tag: "link", attrs: { rel: "apple-touch-icon", href: `${base}${ICON_FILES.apple}` }, injectTo: "head" },
   ];
 }
 
 export function pwaHeadPlugin(pack: PwaPack): Plugin {
-  return { name: "fanchive-pwa-head", transformIndexHtml: () => pwaHeadTags(pack) };
+  let base = "/";
+  return {
+    name: "fanchive-pwa-head",
+    configResolved: (config) => {
+      base = config.base;
+    },
+    transformIndexHtml: () => pwaHeadTags(pack, base),
+  };
 }

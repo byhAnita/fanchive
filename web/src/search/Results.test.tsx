@@ -197,7 +197,9 @@ describe("Results errors", () => {
     Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
     try {
       renderRoute("/search?all=a");
-      expect((await screen.findByRole("alert")).textContent).toContain(zh["error.offline.title"]);
+      const text = (await screen.findByRole("alert")).textContent;
+      expect(text).toContain(zh["error.offline.title"]);
+      expect(text).toContain(zh["error.offline.body"]); // API mode: only search needs the network
     } finally {
       Object.defineProperty(Navigator.prototype, "onLine", onLine);
     }

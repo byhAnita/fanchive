@@ -6,6 +6,7 @@ import type { Loaded, SourceOut } from "../api/client";
 import { describeError } from "../api/errors";
 import type { FieldError } from "../api/errors";
 import { useLoad } from "../api/useLoad";
+import { IS_STATIC } from "../api/mode";
 import { useOnline } from "../api/useOnline";
 import { useLang, useT } from "../display/DisplayContext";
 import { YearStrip } from "../home/YearStrip";
@@ -16,7 +17,7 @@ import { FilterSheet } from "./FilterSheet";
 import { filterChoices, sourceName } from "./filters";
 import { Pager, pageCount } from "./Pager";
 import { ResultCard } from "./ResultCard";
-import { SearchBar } from "./SearchBar";
+import { FiltersButton, SearchBar } from "./SearchBar";
 import { parseSearch, plainYear, searchHref, searchParams, sheetActive, splitTerms } from "./url";
 import type { SearchQuery } from "./url";
 import styles from "./Results.module.css";
@@ -50,6 +51,11 @@ function LinkProblems({ query, keys }: { query: SearchQuery; keys: string[] }) {
       </div>
     </section>
   );
+}
+
+/** The same query with the words and the pattern taken out (static mode's notice). */
+export function withoutTerms(query: SearchQuery): SearchQuery {
+  return { ...query, all: [], any: [], not: [], regex: null, page: 1 };
 }
 
 /** Each source's documents in `year`, for the year view's count line. */
@@ -90,13 +96,19 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
   return (
     <section className={styles.page}>
       <h1 className="visually-hidden">{t("results.title")}</h1>
-      <SearchBar
-        initial={query.all.join(" ")}
-        onSearch={(text) => go({ ...query, all: splitTerms(text), page: 1 })}
-        onFilters={() => setSheetOpen(true)}
-        filtersOn={sheetActive(query)}
-        errors={barErrors}
-      />
+      {IS_STATIC ? (
+        <div className={styles.browseBar}>
+          <FiltersButton onClick={() => setSheetOpen(true)} on={sheetActive(query)} />
+        </div>
+      ) : (
+        <SearchBar
+          initial={query.all.join(" ")}
+          onSearch={(text) => go({ ...query, all: splitTerms(text), page: 1 })}
+          onFilters={() => setSheetOpen(true)}
+          filtersOn={sheetActive(query)}
+          errors={barErrors}
+        />
+      )}
       {year !== null && <YearStrip sources={sourcesState} current={year} />}
 
       {sheetErrors.length > 0 && (
@@ -108,6 +120,11 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
         </div>
       )}
       {problem && problem.kind !== "bad_query" && <ErrorCard problem={problem} onRetry={retry} />}
+      {problem?.kind === "search_unavailable" && (
+        <Link className={styles.browseLink} to={searchHref(withoutTerms(query))}>
+          {t("error.searchLater.browse")}
+        </Link>
+      )}
 
       {state.status === "loading" && (
         <ol className={styles.list} aria-busy="true" aria-label={t("results.loading")}>

@@ -13,6 +13,7 @@ from sqlalchemy import create_engine
 
 from fanchive.api.app import create_app
 from fanchive.packs import Pack, PackError
+from fanchive.static import archive_schemas
 
 
 def web_pack(pack: Pack) -> dict[str, Any]:
@@ -29,8 +30,15 @@ def web_pack(pack: Pack) -> dict[str, Any]:
 
 def openapi_document() -> dict[str, Any]:
     """The API's OpenAPI schema with no database: create_engine() does not connect,
-    and building the schema runs no endpoint."""
-    return create_app(create_engine("postgresql+psycopg://")).openapi()
+    and building the schema runs no endpoint. Static mode's archive.json is added as
+    components (DESIGN 11.2): no endpoint serves it, but the PWA reads it with the
+    same generated types. A model the API already declares keeps FastAPI's version
+    (it differs only in leaving out `default`; a test checks that)."""
+    spec = create_app(create_engine("postgresql+psycopg://")).openapi()
+    components = spec["components"]["schemas"]
+    for name, schema in archive_schemas().items():
+        components.setdefault(name, schema)
+    return spec
 
 
 def dumps(data: dict[str, Any]) -> str:

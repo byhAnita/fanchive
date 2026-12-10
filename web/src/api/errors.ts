@@ -1,6 +1,6 @@
 // What went wrong, in the app's terms (DESIGN 9.2 7c details, the error table).
 // The 503 kind comes from the body's `type`, never from its `detail` text.
-import { ApiError, NetworkError } from "./client";
+import { ApiError, NetworkError, SearchUnavailable } from "./failures";
 
 /** A refused query parameter, from FastAPI's 422 `detail[]`. */
 export interface FieldError {
@@ -19,6 +19,7 @@ export type Problem =
   | { kind: "not_found" }
   | { kind: "offline" }
   | { kind: "unreachable" }
+  | { kind: "search_unavailable" }
   | { kind: "unknown"; status: number | null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,6 +51,9 @@ function fieldErrors(body: unknown): FieldError[] | null {
  * id rather than a bad query (the document page).
  */
 export function describeError(error: unknown, online: boolean, notFoundOn422 = false): Problem {
+  if (error instanceof SearchUnavailable) {
+    return { kind: "search_unavailable" };
+  }
   if (error instanceof NetworkError) {
     return online ? { kind: "unreachable" } : { kind: "offline" };
   }

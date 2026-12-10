@@ -72,3 +72,13 @@
 .edit {
   align-self: flex-start;
 }
+
+/* Static mode (DESIGN 11.2): the filters button alone where the search bar was. */
+.browseBar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.browseLink {
+  align-self: flex-start;
+}

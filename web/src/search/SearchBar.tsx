@@ -53,20 +53,26 @@ export function SearchBar({ initial, onSearch, onFilters, filtersOn = false, err
             {t("search.submit")}
           </button>
         </div>
-        {onFilters && (
-          <button
-            type="button"
-            className={`${ui.secondary} ${styles.filters}`}
-            onClick={onFilters}
-            aria-label={filtersOn ? t("search.filtersOn") : t("search.filters")}
-          >
-            <Glyph name="filters" />
-            <span>{t("search.filters")}</span>
-            {filtersOn && <span className={styles.dot} aria-hidden="true" />}
-          </button>
-        )}
+        {onFilters && <FiltersButton onClick={onFilters} on={filtersOn} />}
       </div>
       {invalid && <FieldMessage id="search-error" errors={errors} />}
     </form>
+  );
+}
+
+/** The filters button; static mode shows it without the search field (DESIGN 11.2). */
+export function FiltersButton({ onClick, on }: { onClick: () => void; on: boolean }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className={`${ui.secondary} ${styles.filters}`}
+      onClick={onClick}
+      aria-label={on ? t("search.filtersOn") : t("search.filters")}
+    >
+      <Glyph name="filters" />
+      <span>{t("search.filters")}</span>
+      {on && <span className={styles.dot} aria-hidden="true" />}
+    </button>
   );
 }

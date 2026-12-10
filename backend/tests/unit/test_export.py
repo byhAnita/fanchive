@@ -3,13 +3,19 @@ what the code makes now (drift check), and the pack export carries display data 
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy import create_engine
 
+from fanchive.api.app import create_app
 from fanchive.cli import main
 from fanchive.export import dumps, openapi_document, web_pack, write
 from fanchive.packs import PackError, load_pack
+from fanchive.search.query import SearchQuery
+from fanchive.static import ARCHIVE_VERSION, Archive, archive_schemas, shanghai_year
 
 NAME = chr(0x5389) + chr(0x5A1C)  # the idol's name, built so the source stays ASCII
 ROOT = Path(__file__).resolve().parents[3]
@@ -82,3 +88,59 @@ def test_every_operation_declares_the_503_body():
         assert schema == {"$ref": ref}, path
     enum = spec["components"]["schemas"]["ServiceUnavailable"]["properties"]["type"]["enum"]
     assert set(enum) == {"database_unavailable", "search_timeout"}
+
+
+# --- archive.json schema (DESIGN 11.2) ---
+
+
+def without_defaults(node):
+    if isinstance(node, dict):
+        return {k: without_defaults(v) for k, v in node.items() if k != "default"}
+    if isinstance(node, list):
+        return [without_defaults(v) for v in node]
+    return node
+
+
+def test_archive_models_the_api_declares_agree_with_its_own():
+    """openapi_document() keeps FastAPI's schema for a shared model; the PWA reads
+    archive.json with it, so the two must describe the same thing."""
+    api = create_app(create_engine("postgresql+psycopg://")).openapi()["components"]["schemas"]
+    shared = set(archive_schemas()) & set(api)
+    assert {"DocumentOut", "SourceOut", "Snippet", "MediaRef"} <= shared
+    for name in shared:
+        assert without_defaults(archive_schemas()[name]) == without_defaults(api[name]), name
+
+
+def test_the_openapi_document_carries_the_archive():
+    schemas = openapi_document()["components"]["schemas"]
+    assert set(archive_schemas()) <= set(schemas)
+    assert schemas["Archive"]["properties"]["version"]["const"] == ARCHIVE_VERSION
+    assert "year" in schemas["ArchiveRow"]["required"]
+
+
+@pytest.mark.parametrize(
+    ("at", "year"),
+    [
+        (datetime(2008, 12, 31, 15, 59, 59, tzinfo=UTC), 2008),  # 23:59:59 in Shanghai
+        (datetime(2008, 12, 31, 16, 0, tzinfo=UTC), 2009),  # 00:00 on 1 January there
+    ],
+)
+def test_shanghai_year(at, year):
+    assert shanghai_year(at) == year
+    assert SearchQuery(**{"from": year}).published_from() <= at  # the filter's own bound
+    assert at < SearchQuery(**{"to": year}).published_before()
+
+
+def test_export_static_needs_a_database_url(tmp_path, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert main(["export-static", "--out", str(tmp_path / "a.json")]) == 2
+    assert not (tmp_path / "a.json").exists()
+
+
+def test_the_web_fixture_is_an_archive_this_backend_writes():
+    """web/src/api/fixtures/archive.json was made by the export
+    (scripts/fixtures/make_static_archive.py); a field renamed since fails here."""
+    raw = (ROOT / "web" / "src" / "api" / "fixtures" / "archive.json").read_bytes()
+    archive = Archive.model_validate_json(raw)
+    assert archive.model_dump(mode="json") == json.loads(raw)  # nothing extra, nothing dropped
+    assert [r.id for r in archive.rows] == [d.id for d in archive.documents]

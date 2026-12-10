@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router";
 import { useSources } from "../api/client";
+import { IS_STATIC } from "../api/mode";
 import { useT } from "../display/DisplayContext";
 import { PACK } from "../pack";
 import { SearchBar } from "../search/SearchBar";
@@ -17,9 +18,11 @@ export function Home() {
   return (
     <>
       <Cover pack={PACK} />
-      <section className={styles.search}>
-        <SearchBar initial="" onSearch={(text) => void navigate(searchHref(boxQuery(text)))} />
-      </section>
+      {!IS_STATIC && (
+        <section className={styles.search}>
+          <SearchBar initial="" onSearch={(text) => void navigate(searchHref(boxQuery(text)))} />
+        </section>
+      )}
       <section className={styles.section}>
         <h2>
           <Glyph name="years" />
