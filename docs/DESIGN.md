@@ -731,6 +731,32 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 - **Data flow**: `fanchive snapshot export` (pg_dump of content tables) → copy to server → `fanchive snapshot import`. Keep the last N snapshots for rollback.
 - **Backups**: nightly pg_dump on the server.
 
+### 11.1 Phase 2 hosting options (draft 2026-12-10, open for Yuhan)
+
+Needs, from the demo's size (325 documents): 1-2 vCPU, 1-2 GB RAM, 20 GB+ disk, public IPv4, Docker; the users are fans in mainland China, so reachability from there decides. Yuhan has a mainland phone number and an aliyun (China site) account, which can buy Hong Kong regions too.
+
+**A. Server region and provider**
+
+| | Option | Price (third-party pages, checked 2026-12-10, **unverified** against the order page) | For | Against |
+|---|---|---|---|---|
+| A1 | **aliyun Lighthouse (轻量应用服务器), Hong Kong** *(recommended)* | 2 vCPU / 1 GB ¥24/month, 2 vCPU / 2 GB ¥34/month; monthly traffic package, no hourly billing; the ¥24/¥34 plans are released in a small daily batch at 00:00 UTC+8 | Her existing account; no ICP filing; usually good routes into mainland China | Traffic is a package, not unlimited (enough for this demo; overage per GB); cheap plans can be sold out for the day |
+| A2 | Tencent Cloud Lighthouse, Hong Kong | 2 vCPU / 2 GB about ¥25-45/month depending on promotion (standard price quoted as ¥38) | Same profile as A1; 5-day refund on one server | A new account and real-name check |
+| A3 | aliyun mainland China | Cheapest; new-user offers around ¥99/year (**unverified**) | Fastest inside China | **ICP 备案** before ports 80/443 serve a domain (Chinese-registrar domain, ID and face check, 1-3 weeks), then 公安备案 within 30 days; Yuhan named as the responsible person for republished content; Phase 3's public LLM feature would need a generative-AI service filing. Proposed: reject |
+| A4 | Vultr / DigitalOcean / Linode, Tokyo or Singapore | about $5-6/month | Hourly billing, good docs | Routes into mainland China often poor or unstable |
+
+**B. Where the PWA is served**
+
+- B1 *(recommended, keeps the 2026-12-10 decision)*: GitHub Pages, as prepared. Yuhan's own checks found `*.github.io` reachable from mainland China, sometimes slow.
+- B2 (fallback if the reachability test below finds Pages too slow): Caddy on the VPS also serves the built PWA, so the app and the API share one origin (no CORS). Costs a second deploy path for the web build; `release.sh` and `pages.yml` would need a sibling.
+
+**C. Address for HTTPS**
+
+Caddy gets its certificate from Let's Encrypt, which needs a host name pointing at the server.
+- C1 *(recommended)*: a domain of our own (about $10/year; settles the "Domain" open question in §13). Bought outside the mainland registrars, so no 实名 or filing step is tied to it. An `api.` subdomain points at the VPS.
+- C2: a wildcard DNS service such as `sslip.io` (`<ip>.sslip.io`), free, enough for a first test; shared Let's Encrypt rate limits, and the URL changes if the server's IP does.
+
+**Order once chosen**: buy one month of A1 (2 GB) → `docker-compose.prod.yml` with Postgres, API, Caddy → snapshot import → reachability test from mainland China (people Yuhan knows there, plus an online multi-city HTTP check) → only then a year's plan, the Pages go-live and `v0.2.0`.
+
 ## 12. Quality and CI
 
 - Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
@@ -741,6 +767,6 @@ Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting ve
 ## 13. Open questions
 
 - **Baidu mirror coverage**: earliest item date; whether it holds the 2009–2015 posts at all. If it does not, a direct Weibo adapter moves up from Phase 4. **Answered 2026-12-06: it does not** (273 items, 2018-12-07 to 2026-12-02; SOURCES.md). **Decided 2026-12-06 (Yuhan):** the demo stays as is, with the 2010–2018 gap; `weibo_user` becomes the first Phase 4 source instead of entering the demo.
-- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
+- Which VPS provider and region (API hosting itself is decided: §11). To be discussed at the start of Phase 2, not before (decided 2026-12-06). Options drafted in §11.1 (2026-12-10). Rejected alternatives: a free PaaS tier (reachability from China unknown for each provider), and a static JSON export searched in the browser (a second search implementation that can disagree with the SQL one, and the Phase 3 agent still needs a server).
 - Later sources: official Weibo uid (for a direct adapter), studio/fan club accounts, media sites for 2006–2008, mangou.dev permission, how much of the Tieba bar beyond 精华.
 - Domain.
