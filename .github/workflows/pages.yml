@@ -1,6 +1,9 @@
 # Deploys the PWA to GitHub Pages (DESIGN 11). Started by hand only: Actions -> pages ->
-# Run workflow, on main. Refuses anything but a tagged release commit on main, and a
-# build with no API address. No secrets: FANCHIVE_API_BASE is a public URL (a variable).
+# Run workflow, on main. Refuses anything but a tagged release commit on main.
+# Two modes (DESIGN 11.2): with the repository variable FANCHIVE_API_BASE set, the app
+# calls that API; without it, static mode: the release's archive.json asset, refused
+# unless its SHA-256 equals web/static-data.sha256 in the tagged commit. No secrets:
+# the API address is a public URL, the release asset is public.
 # Actions are pinned to commit SHAs because a tag can be moved; the comment names the tag.
 name: pages
 
@@ -34,6 +37,7 @@ jobs:
           fetch-depth: 0 # tags, for the release check below
 
       - name: Only a tagged release
+        id: release
         working-directory: .
         run: |
           tag=$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null) || {
@@ -41,18 +45,28 @@ jobs:
             exit 1
           }
           echo "Deploying ${tag}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
-      - name: API address set
+      - name: API mode or static mode
+        id: mode
         working-directory: .
         env:
           API_BASE: ${{ vars.FANCHIVE_API_BASE }}
         run: |
           # The client appends /api/... to it, so no trailing slash.
           case "${API_BASE}" in
+            "") echo "No FANCHIVE_API_BASE: static mode (DESIGN 11.2)"; echo "mode=static" >> "$GITHUB_OUTPUT" ;;
             */) echo "::error::FANCHIVE_API_BASE must not end in / (got '${API_BASE}')"; exit 1 ;;
-            https://?*) echo "API: ${API_BASE}" ;;
+            https://?*) echo "API: ${API_BASE}"; echo "mode=api" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::repository variable FANCHIVE_API_BASE must be the API's https URL (got '${API_BASE}')"; exit 1 ;;
           esac
+
+      - name: Static data, checked against the committed hash
+        if: steps.mode.outputs.mode == 'static'
+        working-directory: .
+        env:
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.release.outputs.tag }}/archive.json
+        run: bash scripts/fetch_static_data.sh "${URL}" web/static-data.sha256 "${RUNNER_TEMP}/archive.json"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -74,8 +88,14 @@ jobs:
 
       - name: Build under /<repository>/
         env:
-          VITE_API_BASE: ${{ vars.FANCHIVE_API_BASE }}
+          VITE_API_BASE: ${{ steps.mode.outputs.mode == 'api' && vars.FANCHIVE_API_BASE || '' }}
+          VITE_STATIC_DATA: ${{ steps.mode.outputs.mode == 'static' && 'archive.json' || '' }}
         run: npm run build -- --base="/${{ github.event.repository.name }}/"
+
+      # After the build, so the service worker does not precache it (DESIGN 11.2).
+      - name: Static data into the site
+        if: steps.mode.outputs.mode == 'static'
+        run: cp "${RUNNER_TEMP}/archive.json" dist/archive.json
 
       # Pages has no single-page fallback: a first visit to a deep link gets 404.html.
       - name: Deep links load the app

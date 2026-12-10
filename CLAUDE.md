@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10 (Pages deploy prepared)
+## Pick up here — 2026-12-10 (static mode built, Phase 2a)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -94,7 +94,11 @@ Context for Claude Code and Codex working in this repo.
 - Verified (Pages prep): web typecheck, lint, 280 tests, build; base-path tests 4 of 4 mutants red; `/fanchive/` build in Edge via `vite preview --base` + `fanchive serve` on the dev database: deep links to search (5 hits for 忘) and a post, About, worker scope `/fanchive/`, no 4xx; workflow guard snippets run locally (5 API addresses, tagged and untagged commit); `ci_status.sh` on real commits (996b615 green, short/bad sha refused); `release.sh` harness (scratchpad `pages/rel_test.sh`, local bare origin, CI stub): 12 refusals + success path pass, 15 mutants each red. CI on 78e06df was green (run 48432673982). **Not verified**: `pages.yml` on GitHub (first run at go-live); Git Bash rewrites `--base=/fanchive/` into a Windows path, so run it locally with `MSYS_NO_PATHCONV=1` (the Ubuntu runner is unaffected).
 - Yuhan, 2026-12-10: OK'd pushing the Pages prep batch with the workflow commit; `dev` pushed through this handoff commit. Next action: Phase 2, starting with the VPS choice. Ask Yuhan before planning it.
 - Drafted (2026-12-10, committed, not pushed): Phase 2 hosting options in DESIGN 11.1 (A1 aliyun Lighthouse HK recommended, mainland rejected for ICP filing; PWA stays on Pages; own domain). Prices from third-party pages, unverified. Next action: Yuhan picks A/B/C, then buy one month and write `docker-compose.prod.yml`.
-- Drafted (2026-12-10, not pushed): DESIGN 11.2 static mode (Yuhan asked: Pages without a server, browse by year/source, no search, because the ¥24 HK plan was sold out). API snapshot `archive.json` from the backend's own functions; data as a release asset pinned by SHA-256 (recommended) or committed; `pages.yml` change and ROADMAP split 2a/2b need her OK. Measured: 325 docs, text 31.7 KB, media lists 144 KB. In-browser search: `docs/PROPOSALS.md`. Next action: Yuhan answers 11.2, then ETHICS line, ROADMAP, build.
+- Yuhan, 2026-12-10: static mode decided (DESIGN 11.2): data as a release asset pinned by hash (a), the `pages.yml` change, ROADMAP split 2a (`v0.2.0`, static) / 2b (`v0.3.0`, server + search), no precache of the archive, notice wording as drafted. ETHICS takedown line added.
+- Done (Phase 2a build, 2026-12-10; commits 287e9cd backend, 6af685e web, then the workflow commit, all unpushed with 71dc0d6 and 2d55b8f): `fanchive export-static` (`static.py`: `list_sources()`, `get_document()` per id, `search()` oldest, Shanghai `year` per row; `Archive` schema in `web/openapi.json`); PWA static mode (`api/static.ts`, `mode.ts`, `failures.ts`; search field and word filters hidden, search-later notice, About line; Vite `modeGuard` refuses both modes); `pages.yml` picks the mode from `FANCHIVE_API_BASE`, static mode downloads the release asset through `scripts/fetch_static_data.sh` (hash check). What changed from the draft: DESIGN 11.2 "Changed in the build".
+- Verified (2a): backend ruff, format, mypy, pytest 352 with the test database; 13 of 13 export mutants red, 4 of 4 on the fixture check; web typecheck, lint, 313 vitest tests, build; 26 web mutants red (2 survived first: the sheet test could not find the fields by label, fixed); fetch script on good/tampered/missing/bad-hash inputs, 4 of 4 mutants caught; real export of the dev database: 325 documents, 517 KB (107 KB gzipped); `/fanchive/` static build in Edge with **no API server**: home, 2008 view, a post, the search-later notice and its link, the sheet without word fields, About line, no `/api/` request, no 4xx, worker scope `/fanchive/`, archive not in the precache list.
+- Not verified (2a): `pages.yml` on GitHub (first deploy); the phone. Flagged for Yuhan: the offline message says only search needs the network, but in static mode reading a post does too.
+- Next action: Yuhan's OK to push `dev` (5 commits incl. the CI change). Then the 0.2.0 release steps in CONTRIBUTING "Release" (export + hash commit, version bump, CHANGELOG, `release.sh`, release asset by hand, Pages source setting, run **pages**): each public step needs her OK.
 
 ## Project
 
@@ -133,6 +137,8 @@ cd backend && uv run fanchive search --all 厉娜 --from 2008 --to 2009   # sear
 cd backend && uv run fanchive serve    # API on 127.0.0.1:8000 from $DATABASE_URL; docs at /api/docs; reads API_CORS_ORIGINS, SEARCH_TIMEOUT_MS
 cd backend && uv run fanchive openapi --out ../web/openapi.json   # no database; committed, tests/unit/test_export.py fails when stale
 cd backend && uv run fanchive export-web --pack ../packs/lina.yaml --out ../web/src/generated/pack.json   # theme + profile for the web build; same drift test
+cd backend && uv run fanchive export-static --out ../data/archive.json --sha256-out ../web/static-data.sha256   # static mode data (DESIGN 11.2); keep that exact file for the release asset
+cd backend && TEST_DATABASE_URL=... uv run python ../scripts/fixtures/make_static_archive.py   # rebuild web/src/api/fixtures/archive.json (empties the test database)
 ```
 
 ```bash
@@ -150,6 +156,8 @@ ssh -o StrictHostKeyChecking=accept-new -T -R 80:127.0.0.1:4173 nokey@localhost.
 bash scripts/release.sh 0.2.0          # on dev, pushed, CI green: checks, merge --no-ff into main, tag, merge back; never pushes
 bash scripts/ci_status.sh $(git rev-parse HEAD)   # exit 0 only if every ci run on that exact commit succeeded
 cd web && MSYS_NO_PATHCONV=1 npm run build -- --base=/fanchive/   # the Pages build locally (Git Bash needs MSYS_NO_PATHCONV)
+cd web && MSYS_NO_PATHCONV=1 VITE_STATIC_DATA=archive.json npm run build -- --base=/fanchive/ && cp ../data/archive.json dist/   # static mode locally, then `npx vite preview --base=/fanchive/` (no API needed)
+bash scripts/fetch_static_data.sh URL web/static-data.sha256 OUT   # what pages.yml runs: download, refuse unless the SHA-256 matches
 # Deploy (Phase 2, after the one-time setup in DESIGN 11): Actions -> pages -> Run workflow on main
 ```
 
