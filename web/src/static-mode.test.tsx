@@ -64,6 +64,21 @@ describe("static mode", () => {
     expect(screen.getByText(zh["sheet.years"])).toBeDefined();
   });
 
+  it("says offline that reading needs the network too, not only search", async () => {
+    forgetArchive();
+    stubApi({ "/archive.json": () => Promise.reject(new TypeError("Failed to fetch")) });
+    const onLine = Object.getOwnPropertyDescriptor(Navigator.prototype, "onLine")!;
+    Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
+    try {
+      renderRoute(`/d/${fixture.documents[0]!.id}`);
+      const text = (await screen.findByRole("alert")).textContent;
+      expect(text).toContain(zh["error.offline.title"]);
+      expect(text).toContain(zh["error.offline.bodyStatic"]);
+    } finally {
+      Object.defineProperty(Navigator.prototype, "onLine", onLine);
+    }
+  });
+
   it("says on About that this version browses only", async () => {
     serveArchive();
     renderRoute("/about");

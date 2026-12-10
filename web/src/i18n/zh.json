@@ -98,6 +98,7 @@
   "error.timeout.body": "通常是正则太宽泛。试试写得更具体，或加上年份、来源。",
   "error.offline.title": "现在离线",
   "error.offline.body": "应用本身可以打开，但搜索需要联网。",
+  "error.offline.bodyStatic": "应用本身可以打开，但浏览和阅读需要联网。",
   "error.unreachable.title": "连不上服务器",
   "error.unreachable.body": "请检查网络，稍后再试。",
   "error.searchLater.title": "暂时不能搜索",

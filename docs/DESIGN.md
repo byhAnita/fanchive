@@ -804,7 +804,7 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 - **The hash check is a script**, `scripts/fetch_static_data.sh URL HASH_FILE OUT`, so it runs locally on good and tampered files. `pages.yml` copies the file into `dist/` after the build, so the service worker's precache list never contains it.
 - **Web fixture**: `web/src/api/fixtures/archive.json` is written by `scripts/fixtures/make_static_archive.py` (synthetic posts in the test database, then the real `build_archive`); a backend test validates it against `Archive`, so a renamed field fails there.
 - `fanchive export-static --sha256-out FILE` writes the hash file; the release steps are in CONTRIBUTING "Release".
-- The offline message (现在离线: "the app opens, search needs the network") is not changed for static mode, where reading a post needs the network too. Flagged for Yuhan.
+- **The offline message says what static mode loses** (Yuhan, 2026-12-10): API mode keeps 应用本身可以打开，但搜索需要联网。; static mode says 应用本身可以打开，但浏览和阅读需要联网。, since there every year view and post comes from `archive.json`, which is not cached. `ErrorCard` picks the body by `IS_STATIC`.
 
 ## 12. Quality and CI
 
