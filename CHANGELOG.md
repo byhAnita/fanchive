@@ -2,6 +2,18 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
+## 0.2.0 (2026-12-10)
+
+Phase 2a of the [roadmap](docs/ROADMAP.md): the web app goes online on GitHub Pages in **static mode**, browse only, with no server ([DESIGN.md](docs/DESIGN.md) §11.2). Search comes with the server in 0.3.0.
+
+### Static mode
+
+- `fanchive export-static` writes the whole archive (325 posts) to one `archive.json` from the API's own answers, plus its SHA-256 hash.
+- The archive is attached to the GitHub Release; the Pages deploy downloads it and refuses it unless its hash matches `web/static-data.sha256` in the tagged commit.
+- The app reads years, sources, filters and posts from that file. The search box and word filters are hidden; an old search link says search comes later and offers the same years without the words. About says this version browses only.
+- The archive is not stored for offline use; offline, the app opens and says reading needs the network.
+- Takedown in static mode: export again and release a patch version ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
 ## 0.1.0 (2026-12-10)
 
 First release: Phase 1 of the [roadmap](docs/ROADMAP.md). Everything runs on one machine; nothing is hosted publicly yet.
