@@ -13,6 +13,7 @@ const TEXT: Record<Exclude<Problem["kind"], "bad_query" | "unknown">, [MessageKe
   not_found: ["error.notFound.title", "error.notFound.body"],
   offline: ["error.offline.title", "error.offline.body"],
   unreachable: ["error.unreachable.title", "error.unreachable.body"],
+  search_unavailable: ["error.searchLater.title", "error.searchLater.body"],
 };
 
 export function ErrorCard({ problem, onRetry }: { problem: Problem; onRetry?: () => void }) {

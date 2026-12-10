@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useLang, useT } from "../display/DisplayContext";
 import type { FieldError } from "../api/errors";
+import { IS_STATIC } from "../api/mode";
 import type { MessageKey } from "../i18n/messages";
 import { FieldMessage } from "./FieldMessage";
 import { sourceName } from "./filters";
@@ -213,9 +214,9 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
               ))}
             </div>
           </fieldset>
-          {textField("any", "sheet.any", "sheet.any.hint")}
-          {textField("not", "sheet.not", "sheet.not.hint")}
-          {textField("regex", "sheet.regex", "sheet.regex.hint")}
+          {!IS_STATIC && textField("any", "sheet.any", "sheet.any.hint")}
+          {!IS_STATIC && textField("not", "sheet.not", "sheet.not.hint")}
+          {!IS_STATIC && textField("regex", "sheet.regex", "sheet.regex.hint")}
         </div>
         <div className={styles.actions}>
           <button

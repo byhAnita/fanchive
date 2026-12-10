@@ -53,11 +53,12 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 ### 2a: Static mode on Pages, `v0.2.0`
 
-- [ ] `fanchive export-static`: `archive.json` from the API's own functions, its schema in `web/openapi.json`
-- [ ] PWA static mode: build switch, client answers from `archive.json`, search hidden, `SearchUnavailable` notice
-- [ ] `pages.yml`: API base optional; without it, the release asset checked against `web/static-data.sha256`
+- [x] `fanchive export-static`: `archive.json` from the API's own functions, its schema in `web/openapi.json`
+- [x] PWA static mode: build switch, client answers from `archive.json`, search hidden, `SearchUnavailable` notice
+- [x] `pages.yml`: API base optional; without it, the release asset checked against `web/static-data.sha256` (runs on GitHub at the first deploy: **unverified** until then)
 - [ ] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow). Prepared: `pages.yml` (manual, tagged `main` only), base-path build, `scripts/release.sh` (DESIGN §11). Left: Pages source in the repo settings, the release asset, first run
-- [ ] About page: credits, ethics, takedown contact (done in v0.1.0; add the browse-only line)
+- [x] About page: credits, ethics, takedown contact (done in v0.1.0; browse-only line added)
+- [ ] Version bump to 0.2.0, CHANGELOG, export + `web/static-data.sha256`, release asset (CONTRIBUTING "Release")
 - [ ] Tag `v0.2.0`
 
 ### 2b: Server with search, `v0.3.0`

@@ -45,7 +45,16 @@ git push origin main v0.2.0 dev   # the script prints this; it never pushes itse
 
 The script refuses, with no override flag, when: not on `dev`; the tree is dirty; `dev` differs from `origin/dev` or `main` is behind `origin/main`; the version in `backend/pyproject.toml` or `web/package.json` differs; `CHANGELOG.md` has no `## 0.2.0 (date)` section; the tag exists; or the `ci` run on that exact commit did not succeed (DESIGN §11).
 
-Deploy the web app (Phase 2, once the API runs): Actions → **pages** → Run workflow on `main`. It deploys only a tagged commit on `main`.
+Deploy the web app: Actions → **pages** → Run workflow on `main`. It deploys only a tagged commit on `main`.
+
+Static mode (DESIGN §11.2; no `FANCHIVE_API_BASE` variable) also needs the data, pinned by hash:
+
+1. Before the release, on `dev`: `cd backend && uv run fanchive export-static --out ../data/archive.json --sha256-out ../web/static-data.sha256`, then commit `web/static-data.sha256` with the version bump. `data/archive.json` stays local (git-ignored); **keep that exact file**: a new export has a new `exported_at`, so a new hash.
+2. Release and push as above.
+3. On GitHub: Releases → draft a new release for the tag `v0.2.0`, attach `data/archive.json` as `archive.json`, publish (a draft's assets cannot be downloaded by the workflow).
+4. Run the **pages** workflow. It downloads the asset and refuses it unless its SHA-256 equals `web/static-data.sha256` in the tagged commit (`scripts/fetch_static_data.sh`).
+
+Takedown in static mode: remove the post, export again, commit the new hash, release a patch version, attach the new file, deploy. Delete the old release's asset too.
 
 Hotfix:
 

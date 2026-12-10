@@ -461,3 +461,13 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Measured** (dev database, 325 documents): 517 KB, 107 KB gzipped (the draft's 200-300 KB estimate was low): documents 345 KB (of which media lists 136 KB), rows 172 KB (snippets repeat the start of each text).
 
 **Cost:** 1 + 2 x 325 + 7 queries per export (fine at this size, about a second). The export is not one transaction, so a `load` running at the same time is caught by a count check, not prevented. FastAPI leaves `default` out of output schemas and pydantic does not, so a model shared by the API and the archive keeps FastAPI's version; a test checks the two agree apart from `default`.
+
+## Deploy data as a release asset pinned by a committed hash (2026-12-10)
+
+**What:** the static site's data (`archive.json`) is not in git. The release commit holds only its SHA-256 (`web/static-data.sha256`, written by `fanchive export-static --sha256-out`); the file itself is attached to the GitHub Release of the tag. `pages.yml` downloads it and `scripts/fetch_static_data.sh` refuses it unless the hash matches, then the file is copied into the built site (after the build, so the service worker does not precache it). This is content addressing: the commit names the data by its hash, the bytes live elsewhere.
+
+**Instead of:** committing `archive.json` (simplest; but every post's full text would stay in git history and in every fork, and a takedown would mean rewriting public history), or downloading "the latest asset" with no check (whatever is attached at deploy time would go out, reviewed or not).
+
+**Why:** the reviewed, tagged commit decides exactly which bytes are published, and a takedown is an export, a new hash and a redeploy, with no history rewrite. The script was run locally on a good file (accepted, byte-identical copy), a tampered one (one space added: refused), a missing asset, a non-hex, a short and a missing hash file (each refused with its own message, no file left behind). 4 mutants, each caught by its own expectation: without the final compare a tampered file goes through, which is the one that matters; the three format checks only make the message clearer (the compare would refuse those inputs too).
+
+**Cost:** a manual upload step in each release (`gh` is not installed; web UI). The exact exported file must be kept until it is uploaded: a new export has a new `exported_at` and so a new hash. Copies already downloaded by visitors survive a takedown (ETHICS). The workflow side has not run on GitHub yet (**unverified** until the first deploy).
