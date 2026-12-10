@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10 (v0.2.0 tagged; Pages go-live waits on 3 clicks by Yuhan)
+## Pick up here — 2026-12-10 (v0.2.0 live on GitHub Pages, static mode; next: Phase 2b VPS)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -100,8 +100,11 @@ Context for Claude Code and Codex working in this repo.
 - Not verified (2a): `pages.yml` on GitHub (first deploy); the phone. Flagged for Yuhan: the offline message says only search needs the network, but in static mode reading a post does too.
 - Yuhan, 2026-12-10: reword the offline message for static mode (done, 811edc4: 应用本身可以打开，但浏览和阅读需要联网。, 3 of 3 mutants red, 314 web tests); push; do the release steps for her.
 - **Released v0.2.0 (2026-12-10).** Export: 325 documents, 517312 bytes, sha256 `161db806...daaf56a` in `web/static-data.sha256` (d435841; CI run 48469122734 green). `release.sh 0.2.0`: `main` 0e146ed, tag `v0.2.0`, merged back into `dev` 1fa8353; all three pushed. The exact file is `data/archive.json` (copy in the session scratchpad); do **not** export again before it is attached, or the hash will not match.
-- Not done by Claude: reading her stored GitHub credential to call the API was refused by the permission check, and `gh` is not installed, so the GitHub web steps are hers.
-- Next action (Yuhan, in the browser): (1) Releases → Draft a new release → tag `v0.2.0` → attach `data/archive.json` named `archive.json` → Publish (not a draft). (2) Settings → Pages → Source: GitHub Actions. (3) Actions → pages → Run workflow on `main`. Then check `https://byhanita.github.io/fanchive/` (first `pages.yml` run: unverified until then) and on the phone. Afterwards ROADMAP 2a: tick the Pages and tag items.
+- Yuhan, 2026-12-10: approved installing the GitHub CLI globally and having Claude do the release flow. `winget install GitHub.cli` (2.106.1, `C:/Program Files/GitHub CLI/gh.exe`; not on the Bash PATH of a shell opened before the install: call it by full path). She logged in by the device code (`gh auth login --web`; token scopes `repo`, `read:org`, `gist`, kept in the Windows keyring).
+- **Live 2026-12-10**: GitHub Release `v0.2.0` with `archive.json` (the public download passes `fetch_static_data.sh`); Pages enabled with source = GitHub Actions (`POST repos/.../pages build_type=workflow`); pages run 48647640709 green (every guard step, deep-link check, deploy). Checked on `https://byhanita.github.io/fanchive/`: `archive.json` sha256 = the pinned hash; headless Edge at 390 px: title 厉娜 - Fanchive, 2008 view 6 posts, a post page, service worker in control, no 4xx/5xx. Deep links answer 404 with the app body (Pages fallback, by design).
+- Not verified: the live site on Yuhan's phone and from mainland China.
+- Still a red line each time: `gh` now holds a token that can push, release and deploy; using it needs Yuhan's OK per action, as before.
+- Next action: Yuhan checks the site on her phone; then Phase 2b (DESIGN 11.1: pick the VPS, then `docker-compose.prod.yml`). Ask her before planning it.
 
 ## Project
 
