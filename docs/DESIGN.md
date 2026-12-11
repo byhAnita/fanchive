@@ -822,6 +822,14 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 
 **Every SSH session and every change on the server is Yuhan's OK** (acting outside this machine).
 
+**2b-1 done (2026-12-11, Yuhan's OK for the plan and the SSH sessions).** Changed in the build *(build)*:
+- The checkout on the server is `git archive` of a local commit piped over SSH into `/opt/fanchive` (`DEPLOYED_COMMIT` records which), not a clone at a tag: the deploy files were not pushed or tagged yet. From `v0.3.0` on: a clone at the tag.
+- The env file is `.env.prod` from `deploy/env.example` (the name `.env.prod.example` would be refused by `check_tracked.sh`).
+- Docker 29.10.2 + compose plugin from Docker's apt repository; `ubuntu` in the `docker` group; `unattended-upgrades` was already on.
+- SSH: Lightsail installed its own default key; Yuhan added `fanchive_lightsail.pub` through the browser console. Her key has a passphrase, so Claude's sessions go through an `ssh-agent` she unlocks (`SSH_AUTH_SOCK=~/.ssh/agent.sock`, 8 h).
+
+Verified from the laptop over the internet: Let's Encrypt certificate for `16-192-29-119.sslip.io` (until 2027-03-11); `/api/health` 200, search 忘 5 hits, about 0.06 s from Sweden; CORS header only for `https://byhanita.github.io`; HTTP 308 to HTTPS; `/` 404; 5432, 8000 and Caddy's 2019 closed from outside; database `alembic_version` 0002, 51 + 274 documents; about 130 MB RAM for the three containers. **Not verified**: IPv6 from outside (the laptop has no IPv6 route; on the server itself it answers 200); anything from mainland China (2b-2).
+
 ## 12. Quality and CI
 
 - Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.

@@ -64,7 +64,8 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 ### 2b: Server with search, `v0.3.0`
 
 - [ ] Choose the VPS provider and region (options: DESIGN §11.1). Started on AWS Lightsail Stockholm on the free plan (DESIGN §11.3); stay or move after the reachability test
-- [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
+- [x] API on a VPS: `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11.3; running 2026-12-11 at `https://16-192-29-119.sslip.io/api/`)
+- [ ] Reachability from mainland China (DESIGN §11.3 2b-2)
 - [ ] Snapshot export/import, backup
 - [ ] Rate limiting and caching
 - [ ] Tag `v0.3.0`

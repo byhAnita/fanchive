@@ -105,7 +105,10 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-11: checked the live site on her phone, good. Not verified: access from mainland China.
 - Still a red line each time: `gh` now holds a token that can push, release and deploy; using it needs Yuhan's OK per action, as before.
 - Yuhan, 2026-12-11: Phase 2b on her AWS free plan (credit ends 2027-06-10; free plan = Stockholm only). She created Lightsail `fanchive-1` (Ubuntu 24.04, 2 GB, static IP 16.192.29.119, firewall 22/80/443, key `~/.ssh/fanchive_lightsail`). Plan drafted: DESIGN 11.3 (batches 2b-1 to 2b-4), **open for her OK**. No SSH connection made yet; each one needs her OK.
-- Next action: Yuhan OKs DESIGN 11.3 and the first SSH session; then 2b-1 (Dockerfile, `docker-compose.prod.yml`, Caddy, laptop check first).
+- Yuhan, 2026-12-11: OK'd DESIGN 11.3 and the SSH sessions. **2b-1 done**: commit 59dd44f (`backend/Dockerfile`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/env.example`); checked on the laptop first (project `fanchiveprod`, removed after), then deployed to `/opt/fanchive` on the server with the dev database restored. Live API: `https://16-192-29-119.sslip.io/api/health`. Verified and not verified: DESIGN 11.3 "2b-1 done". The server's `.env.prod` (generated password) exists only there.
+- SSH: `export SSH_AUTH_SOCK=~/.ssh/agent.sock; ssh ubuntu@16.192.29.119` works only while Yuhan's agent is unlocked (she runs `ssh-add -t 8h ~/.ssh/fanchive_lightsail` in Git Bash; the key has a passphrase).
+- Unpushed on `dev`: 6fd5834, 452f17c, 59dd44f, and this docs commit.
+- Next action: 2b-2, the reachability test from mainland China (Yuhan: people she knows open `https://16-192-29-119.sslip.io/api/search?all=厉娜`; Claude: an online multi-city check, her OK first since it sends the URL to a third party). Then 2b-3 (rate limiting, backups).
 
 ## Project
 
@@ -166,6 +169,9 @@ cd web && MSYS_NO_PATHCONV=1 npm run build -- --base=/fanchive/   # the Pages bu
 cd web && MSYS_NO_PATHCONV=1 VITE_STATIC_DATA=archive.json npm run build -- --base=/fanchive/ && cp ../data/archive.json dist/   # static mode locally, then `npx vite preview --base=/fanchive/` (no API needed)
 bash scripts/fetch_static_data.sh URL web/static-data.sha256 OUT   # what pages.yml runs: download, refuse unless the SHA-256 matches
 # Deploy (Phase 2, after the one-time setup in DESIGN 11): Actions -> pages -> Run workflow on main
+# Server (DESIGN 11.3), Yuhan's OK per session; on the server in /opt/fanchive:
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build   # .env.prod only on the server (from deploy/env.example)
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error' < fanchive.dump   # dump made on the laptop with pg_dump -Fc --no-owner --no-privileges
 ```
 
 ## Conventions
