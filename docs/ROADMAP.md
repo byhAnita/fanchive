@@ -76,7 +76,7 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 Plan: DESIGN §10.1 (draft 2026-12-11, open for Yuhan).
 
-- [ ] 3-1 Eval sets first: about 30 search queries with relevant ids, 60 labeled claims (20 dev, 40 test) (drafted 2026-12-11: 31 queries, 60 claims; waiting for Yuhan's check)
+- [ ] 3-1 Eval sets first: about 30 search queries with relevant ids, 60 labeled claims (20 dev, 40 test) (done 2026-12-11: 31 queries, 60 claims, checked by Yuhan)
 - [ ] 3-2 pgvector (ADR) + embeddings, hybrid ranking (RRF); the model is chosen by measurement on the search set (small model on the server recommended; bge-m3 does not fit the 2 GB server)
 - [ ] 3-3 `/api/agent/verify` with BYOK, server-side citation check
 - [ ] 3-4 Agent page in the PWA
