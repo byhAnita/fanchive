@@ -49,9 +49,20 @@ def test_pooling_follows_each_model_card() -> None:
     pooling = {name: (s.pooling, s.dims, s.max_tokens) for name, s in SPECS.items()}
     assert pooling == {
         "e5-small": ("mean", 384, 512),
+        "e5-small-int8": ("mean", 384, 512),
         "minilm-l12": ("mean", 384, 128),
         "bge-m3": ("cls", 1024, 8192),
     }
+
+
+def test_the_int8_spec_is_e5_small_with_other_weights_only() -> None:
+    # Requirement: int8 must encode exactly like e5-small (same tokenizer, prefixes,
+    # pooling); only the weights file may differ, or the comparison means nothing.
+    fp32, int8 = SPECS["e5-small"], SPECS["e5-small-int8"]
+    assert (int8.repo, int8.revision, int8.tokenizer) == (fp32.repo, fp32.revision, fp32.tokenizer)
+    assert (int8.query_prefix, int8.passage_prefix) == (fp32.query_prefix, fp32.passage_prefix)
+    assert int8.onnx != fp32.onnx
+    assert {f.path for f in int8.files} == {int8.onnx, int8.tokenizer}
 
 
 # --- fetch ---

@@ -8,7 +8,7 @@ are never mistaken for vectors from the new ones (DESIGN 10.1, 3-2 details).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 Pooling = Literal["mean", "cls"]
@@ -124,4 +124,22 @@ BGE_M3 = ModelSpec(
     max_tokens=8192,
 )
 
-SPECS: dict[str, ModelSpec] = {spec.name: spec for spec in (E5_SMALL, MINILM_L12, BGE_M3)}
+# The same model with int8 weights, for the 2 GB server (DESIGN 10.1, 3-2b). Only the
+# weights file differs; its vectors are stored under their own name.
+E5_SMALL_INT8 = replace(
+    E5_SMALL,
+    name="e5-small-int8",
+    onnx="onnx/model_qint8_avx512_vnni.onnx",
+    files=(
+        ModelFile(
+            "onnx/model_qint8_avx512_vnni.onnx",
+            "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+            118346824,
+        ),
+        E5_SMALL.files[1],
+    ),
+)
+
+SPECS: dict[str, ModelSpec] = {
+    spec.name: spec for spec in (E5_SMALL, E5_SMALL_INT8, MINILM_L12, BGE_M3)
+}
