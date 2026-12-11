@@ -1,9 +1,10 @@
 """Text to unit vectors with an ONNX model (DESIGN 10.1, 3-2 details).
 
 Four steps, the same for every spec: add the spec's prefix, tokenise (cut at the
-token limit), run the model, pool its per-token vectors into one (the mean over
-real tokens, or the first token), and scale to length 1. With unit vectors,
-cosine distance is 1 - dot product.
+token limit; through `tokenizers` or `sentencepiece`, the spec says which), run
+the model, pool its per-token vectors into one (the mean over real tokens, or the
+first token), and scale to length 1. With unit vectors, cosine distance is
+1 - dot product.
 """
 
 from __future__ import annotations
@@ -22,6 +23,75 @@ from fanchive.embed.specs import Kind, ModelSpec
 
 BATCH = 16
 PAD_TOKENS = ("<pad>", "[PAD]")
+
+# XLM-R's ids around its sentencepiece model (DESIGN 10.1, step 1b): four specials
+# first, then every piece one place up; sentencepiece's own <unk> (0) becomes 3.
+XLMR_BOS, XLMR_PAD, XLMR_EOS, XLMR_UNK = 0, 1, 2, 3
+XLMR_OFFSET = 1
+
+
+@dataclass
+class Batch:
+    ids: NDArray[np.int64]  # [texts, tokens], padded to the longest row
+    mask: NDArray[np.int64]  # 1 for real tokens, 0 for padding
+    truncated: int  # texts cut at the token limit
+
+
+class TextTokenizer(Protocol):
+    def encode_batch(self, texts: Sequence[str]) -> Batch: ...
+
+
+class HfTokenizer:
+    """A tokenizer.json through the `tokenizers` package."""
+
+    def __init__(self, tokenizer: Tokenizer, max_tokens: int) -> None:
+        pad_id = next((i for t in PAD_TOKENS if (i := tokenizer.token_to_id(t)) is not None), 0)
+        tokenizer.enable_truncation(max_tokens)
+        tokenizer.enable_padding(pad_id=pad_id)
+        self._tok = tokenizer
+
+    def encode_batch(self, texts: Sequence[str]) -> Batch:
+        encodings = self._tok.encode_batch(list(texts))
+        return Batch(
+            ids=np.array([e.ids for e in encodings], dtype=np.int64),
+            mask=np.array([e.attention_mask for e in encodings], dtype=np.int64),
+            truncated=sum(bool(e.overflowing) for e in encodings),
+        )
+
+
+class SentencePieceModel(Protocol):
+    """The part of sentencepiece.SentencePieceProcessor we use."""
+
+    def encode(self, input: list[str]) -> list[list[int]]: ...
+
+    def unk_id(self) -> int: ...
+
+
+class XlmrSentencePiece:
+    """XLM-R's sentencepiece.bpe.model with the XLM-R id mapping. Same ids as the
+    repo's tokenizer.json, at a sixth of the memory (DESIGN 10.1, step 1 results)."""
+
+    def __init__(self, sp: SentencePieceModel, max_tokens: int) -> None:
+        self._sp = sp
+        self._room = max_tokens - 2  # <s> and </s> take two places
+
+    def encode_batch(self, texts: Sequence[str]) -> Batch:
+        unk = self._sp.unk_id()
+        rows: list[list[int]] = []
+        truncated = 0
+        for pieces in self._sp.encode(list(texts)):
+            ids = [XLMR_UNK if i == unk else i + XLMR_OFFSET for i in pieces]
+            if len(ids) > self._room:
+                ids = ids[: self._room]
+                truncated += 1
+            rows.append([XLMR_BOS, *ids, XLMR_EOS])
+        width = max((len(r) for r in rows), default=0)
+        ids_array = np.full((len(rows), width), XLMR_PAD, dtype=np.int64)
+        mask = np.zeros((len(rows), width), dtype=np.int64)
+        for n, row in enumerate(rows):
+            ids_array[n, : len(row)] = row
+            mask[n, : len(row)] = 1
+        return Batch(ids=ids_array, mask=mask, truncated=truncated)
 
 
 class OnnxSession(Protocol):
@@ -43,14 +113,11 @@ class Encoded:
 
 
 class Encoder:
-    def __init__(self, spec: ModelSpec, tokenizer: Tokenizer, session: OnnxSession) -> None:
+    def __init__(self, spec: ModelSpec, tokenizer: TextTokenizer, session: OnnxSession) -> None:
         self.spec = spec
         self._tok = tokenizer
         self._session = session
         self._input_names = {i.name for i in session.get_inputs()}
-        pad_id = next((i for t in PAD_TOKENS if (i := tokenizer.token_to_id(t)) is not None), 0)
-        tokenizer.enable_truncation(spec.max_tokens)
-        tokenizer.enable_padding(pad_id=pad_id)
 
     def encode(self, texts: Sequence[str], kind: Kind) -> Encoded:
         prefix = self.spec.prefix(kind)
@@ -58,10 +125,9 @@ class Encoder:
         truncated = 0
         for start in range(0, len(texts), BATCH):
             batch = [prefix + t for t in texts[start : start + BATCH]]
-            encodings = self._tok.encode_batch(batch)
-            truncated += sum(bool(e.overflowing) for e in encodings)
-            ids = np.array([e.ids for e in encodings], dtype=np.int64)
-            mask = np.array([e.attention_mask for e in encodings], dtype=np.int64)
+            tokens = self._tok.encode_batch(batch)
+            truncated += tokens.truncated
+            ids, mask = tokens.ids, tokens.mask
             feed = {"input_ids": ids, "attention_mask": mask}
             if "token_type_ids" in self._input_names:
                 feed["token_type_ids"] = np.zeros_like(ids)
@@ -102,6 +168,15 @@ def load_encoder(spec: ModelSpec, models_dir: Path) -> Encoder:
             f"{spec.name}: missing or incomplete {names}; run `fanchive models fetch {spec.name}`"
         )
     base = model_dir(models_dir, spec)
-    tokenizer = Tokenizer.from_file(str(base / spec.tokenizer))
+    tokenizer = load_tokenizer(spec, base / spec.tokenizer)
     session = ort.InferenceSession(str(base / spec.onnx), providers=["CPUExecutionProvider"])
     return Encoder(spec, tokenizer, session)
+
+
+def load_tokenizer(spec: ModelSpec, path: Path) -> TextTokenizer:
+    """The tokenizer file the spec names, read the way its `tokenizer_kind` says."""
+    if spec.tokenizer_kind == "xlmr-sentencepiece":
+        import sentencepiece as spm
+
+        return XlmrSentencePiece(spm.SentencePieceProcessor(model_file=str(path)), spec.max_tokens)
+    return HfTokenizer(Tokenizer.from_file(str(path)), spec.max_tokens)

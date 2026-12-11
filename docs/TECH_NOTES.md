@@ -520,7 +520,17 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Why:** the steps that decide quality are in plain sight and tested with a tiny tokenizer and a fake session; the same code runs all three models. Checked against bge-m3's own `sentence_embedding` output: our CLS pooling differs by at most 7e-9. e5 needs `query: ` / `passage: ` in front of the text (its model card); leaving them out is a silent quality loss, so a test pins them.
 
-**Cost:** fp32 e5-small takes about 0.75 GiB in memory after loading, 1.1 GiB at the peak while loading (laptop, Windows): too close for the 2 GB server. The int8 file is the next measurement. `tokenizers` brings `huggingface-hub`, `fsspec`, `hf-xet` and `tqdm` with it, unused by us. `onnxruntime` ships no type information: a mypy override for that module only.
+**Cost:** fp32 e5-small takes about 0.75 GiB in memory after loading, 1.1 GiB at the peak while loading (laptop, Windows): too close for the 2 GB server. The int8 file is the next measurement (it lost 0.05 recall; the fix turned out to be the tokenizer, next entry). `tokenizers` brings `huggingface-hub`, `fsspec`, `hf-xet` and `tqdm` with it, unused by us. `onnxruntime` ships no type information: a mypy override for that module only.
+
+## e5-small's tokenizer from its sentencepiece file, not tokenizer.json (2026-12-11)
+
+**What:** e5-small (an XLM-R model) tokenises through `onnx/sentencepiece.bpe.model` and the `sentencepiece` package, with the XLM-R id mapping done in our code (`XlmrSentencePiece` in `embed/encoder.py`, about 30 lines: `<s>` 0, `<pad>` 1, `</s>` 2, `<unk>` 3, every other piece one place up; cut at 510 pieces, wrap, pad). The spec field `tokenizer_kind` says which reader a spec uses; MiniLM and bge-m3 stay on `tokenizer.json`.
+
+**Instead of:** the repo's `tokenizer.json` through `tokenizers` (what 3-2 used), or the int8 weights file.
+
+**Why:** measured on the laptop, loading `tokenizer.json` costs 251 MiB (a 250k-word vocabulary held as Rust strings and maps); the sentencepiece file costs 41 MiB. e5-small after loading went from 776 to **561 MiB** with the same weights, so no quality is lost: the ids are the same on every dev-database document and every eval line, and the vectors equal the stored ones (max difference 0 over 324 documents). The int8 weights saved more memory (443 MiB) but lost 0.05 recall@10. The models test (`pytest -m models`) keeps `tokenizer.json` as a reference and checks ids and vectors against it.
+
+**Cost:** one more runtime dependency (`sentencepiece`, wheels for Windows and manylinux x86-64). The id mapping is ours to get right: a wrong offset still runs and gives plausible but worse vectors, which is why the models test compares against the reference instead of checking that search "still works". `tokenizer.json` stays in the spec's files (17 MB on disk, never loaded outside the test). The loading peak is unchanged (about 920 MiB on Windows): it comes from ONNX Runtime reading the 470 MB weights file, and no session option lowered it.
 
 ## Hybrid ranking by reciprocal rank fusion (2026-12-11)
 

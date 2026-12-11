@@ -13,6 +13,9 @@ from typing import Literal
 
 Pooling = Literal["mean", "cls"]
 Kind = Literal["query", "passage"]
+# "hf": a tokenizer.json through `tokenizers`. "xlmr-sentencepiece": XLM-R's
+# sentencepiece.bpe.model with the XLM-R id mapping (DESIGN 10.1, step 1b).
+TokenizerKind = Literal["hf", "xlmr-sentencepiece"]
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,10 @@ class ModelSpec:
     max_tokens: int
     query_prefix: str = ""
     passage_prefix: str = ""
+    tokenizer_kind: TokenizerKind = "hf"
+    # A tokenizer.json the encoder never loads; the models test checks that the
+    # tokenizer above gives the same ids. None when there is nothing to compare.
+    reference_tokenizer: str | None = None
 
     def url(self, file: ModelFile) -> str:
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{file.path}"
@@ -48,12 +55,21 @@ E5_SMALL = ModelSpec(
     repo="intfloat/multilingual-e5-small",
     revision="614241f622f53c4eeff9890bdc4f31cfecc418b3",
     onnx="onnx/model.onnx",
-    tokenizer="onnx/tokenizer.json",
+    # tokenizer.json costs 251 MiB loaded, this file 41 MiB, same ids (DESIGN 10.1,
+    # 3-2b step 1 results); the name stays e5-small because the vectors do not change.
+    tokenizer="onnx/sentencepiece.bpe.model",
+    tokenizer_kind="xlmr-sentencepiece",
+    reference_tokenizer="onnx/tokenizer.json",
     files=(
         ModelFile(
             "onnx/model.onnx",
             "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
             470268510,
+        ),
+        ModelFile(
+            "onnx/sentencepiece.bpe.model",
+            "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+            5069051,
         ),
         ModelFile(
             "onnx/tokenizer.json",
@@ -136,7 +152,7 @@ E5_SMALL_INT8 = replace(
             "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
             118346824,
         ),
-        E5_SMALL.files[1],
+        *E5_SMALL.files[1:],
     ),
 )
 
