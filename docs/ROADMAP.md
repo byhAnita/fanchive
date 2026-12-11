@@ -74,10 +74,13 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 ## Phase 3: Semantic search and fact-check agent
 
-- [ ] pgvector + bge-m3 embeddings, hybrid ranking (RRF)
-- [ ] `/api/agent/verify` with BYOK, server-side citation check
-- [ ] Agent page in the PWA
-- [ ] Eval set of 50–100 labeled claims; report accuracy and citation precision
+Plan: DESIGN §10.1 (draft 2026-12-11, open for Yuhan).
+
+- [ ] 3-1 Eval sets first: about 30 search queries with relevant ids, 60 labeled claims (20 dev, 40 test)
+- [ ] 3-2 pgvector (ADR) + embeddings, hybrid ranking (RRF); the model is chosen by measurement on the search set (small model on the server recommended; bge-m3 does not fit the 2 GB server)
+- [ ] 3-3 `/api/agent/verify` with BYOK, server-side citation check
+- [ ] 3-4 Agent page in the PWA
+- [ ] 3-5 Eval run: accuracy and citation precision, retrieval against the whole-archive baseline
 - [ ] Write-up (blog post or thesis chapter)
 
 ## Phase 4: More sources

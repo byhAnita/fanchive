@@ -386,7 +386,7 @@ Phase 1 step 6a (Yuhan's OK 2026-12-07, with title search and without alias expa
 1. **Titles are searched.** Only blog posts have one (51 of 325), and 8 of them are photo posts with empty text: without the title, 《忘》 is found by nothing but a filter. Migration 0002 adds `title_norm` (4.1, 4.3): `normalize(title)`, null exactly when `title` is null, same length as `title`.
 2. **No alias expansion in 6a.** The pack's nicknames are marked unconfirmed, and 小雪 is also a solar term she wrote about ("小雪在小雪唱了首歌"): expanding 厉娜 to 小雪 would return that post for the wrong reason, and every post about the weather. Later: an explicit option, with the aliases from `/api/entities`.
 
-Later (Phase 3): pgvector + bge-m3 embeddings (zh/en), hybrid ranking with reciprocal rank fusion. Add **pg_bigm** if keyword search gets slow: Chinese names are often 2 characters, which pg_trgm handles poorly, and pg_bigm is not in the stock Postgres image, so it needs a custom image and an ADR.
+Later (Phase 3): embeddings in pgvector, hybrid ranking with reciprocal rank fusion; the model is chosen by measurement (plan: §10.1). Add **pg_bigm** if keyword search gets slow: Chinese names are often 2 characters, which pg_trgm handles poorly, and pg_bigm is not in the stock Postgres image, so it needs a custom image and an ADR.
 
 ## 8. API (MVP)
 
@@ -717,6 +717,65 @@ BYOK: the user's key is sent per request in a header, used once, never stored or
 Guardrails: answer only from the archive; decline to judge private disputes between people; say "not in the archive" rather than guessing.
 
 Evaluation: a labeled set of 50–100 claims (`eval/claims.jsonl`), reporting verdict accuracy and citation precision per model. This is the part to write up.
+
+### 10.1 Phase 3 plan (draft 2026-12-11, open for Yuhan)
+
+**Measured first** (dev database, 2026-12-11, 325 documents; title and text together):
+
+| Source | Documents | Median length | 90th percentile | Longest | Under 10 characters | All text |
+|---|---|---|---|---|---|---|
+| Weibo (mirror) | 274 | 15 | 48 | 149 | 92 | 6,326 |
+| Sina blog | 51 | 57 | 226 | 645 | 7 | 5,703 |
+
+What follows from that:
+
+- **No chunking.** One vector per document (title + text) is enough; the longest is 645 characters. Photo posts with no title and no text get no vector.
+- **Semantic search may not help much here.** A third of the Weibo posts are under 10 characters (greetings, one-liners); there is little meaning to embed. Whether hybrid search beats the keyword search we already have is a **measurement**, not an assumption: an eval set comes first, and the vector side ships only if it wins on that set.
+- **The whole archive fits in one prompt.** About 12,000 characters, an estimated 10-15k tokens (Chinese runs about 1 token per 1-1.5 characters; **estimate**, to be counted with the provider's tokenizer). So for the agent, "put everything in the prompt" is a real baseline today, and retrieval must earn its place against it. Retrieval is still built, because Phase 4 sources (Weibo 2009-2018, Tieba, media) will not fit.
+- **Embedding the whole corpus costs almost nothing**, whatever the model. The live question is only the **query** side: each search's text has to be embedded at request time, on the 2 GB server.
+
+**Embedding model: the choice to make.** Model sizes from the model cards, **unverified** until 3-2 downloads them.
+
+| Option | Where queries are embedded | Fits the 2 GB server | Notes |
+|---|---|---|---|
+| A. Hosted API (for example bge-m3 on SiliconFlow, or Qwen's embedding API) | provider | yes, nothing to load | a server-side key (our secret, a red line to add); every search sends the query text to a third party; a cost per query (prices **unverified**); search fails when the provider does |
+| **B. Small multilingual model on the server** (for example `multilingual-e5-small`, about 118M parameters, through ONNX Runtime) | our server | **likely**, a few hundred MB (**calculation from parameter count**, to be measured with `docker stats`) | no key, no per-query cost, queries stay on our server; weaker than bge-m3 on paper |
+| C. bge-m3 on a bigger instance | our server | needs 4 GB or more (about 568M parameters, ~2.3 GB of weights in fp32) | best model on paper; a paid instance change (price **unverified**) |
+
+**Recommendation: B, decided by measurement.** In 3-2 the documents are embedded on the laptop by both bge-m3 and the small model, and both are scored on the search eval set. If bge-m3 wins by a wide margin, C or A comes back to you with the numbers. A zh-only model (`bge-small-zh`) is ruled out because the PWA is zh/en and an English query should find Chinese posts.
+
+**pgvector** keeps principle 3 (one database). It needs the `pgvector/pgvector:pg16` image instead of `postgres:16` on the laptop, in CI and on the server, so it gets an ADR (`docs/adr/0002-pgvector.md`, as CLAUDE.md requires for infrastructure) and a migration (`0003`: `embedding vector(N)` plus the model id that made it). At 325 rows an exact scan is fine; no index until a measurement asks for one.
+
+**Batches** (each one: docs first, then code, tests, commit; your OK before the next):
+
+1. **3-1 Eval sets, before any model code.**
+   - *Search set*: about 30 queries, zh and en, mixing exact words, paraphrases ("她第一次去北京" for a post that never says 第一次) and English. For each query, the relevant document ids. Claude drafts from the archive; **you check every judgement**.
+   - *Claim set*: 60 claims, about a third each `supported`, `contradicted`, `not_enough_evidence`, each with the gold document ids. Labels mean "according to the archive", not "true in real life". Claude drafts them from real posts (never from outside knowledge about 厉娜); **you check every label**. Split 20 dev (for tuning prompts) and 40 test (held out, run only for reported numbers), so the reported numbers are not tuned to.
+   - Files `eval/search.jsonl`, `eval/claims.jsonl`, with a schema test that every gold id exists in the loaded data.
+2. **3-2 Embeddings and hybrid search.**
+   - ADR, image change, migration 0003, `fanchive embed` (fills vectors for rows whose text or model changed; same idempotence rule as `load`).
+   - Search gains a `semantic` sort for free-text queries: the keyword list (documents matching any query term, by matched-term count) and the vector list (cosine, top 50) fused by **reciprocal rank fusion** (`1/(60 + rank)` summed over the two lists). Filters (years, sources) apply to both lists. The existing keyword and regex search stays exactly as it is.
+   - `fanchive eval search` prints recall@10 and nDCG@10 for keyword, vector and hybrid, for each model. Numbers, no pass/fail verdict.
+   - Your call after the numbers: ship hybrid, and with which model.
+3. **3-3 The agent API**, `POST /api/agent/verify`.
+   - One provider-agnostic service layer (`agent/llm.py`, OpenAI-compatible client). The provider is chosen from a **fixed list in the server config** (base URL and allowed models), never a URL from the request: a user-supplied URL would let anyone make our server call any address (SSRF).
+   - The key comes in `Authorization: Bearer`. It is used for one request, never stored, never logged. Caddy's access log hides that header by default (**to verify**: a canary key is sent, then every log on the server is searched for it).
+   - Retrieval: hybrid search on the claim, top 8, plus year hints taken from the claim by rules. No separate LLM call to extract entities until the eval shows it helps (one call per verify, not two).
+   - Prompt: rules in a fixed system part; archive documents in a delimited data part, marked as data, never instructions. The rendered prompt is snapshot-tested against a golden file.
+   - Answer schema in generation order: quotes with document ids first, then the verdict, then a short reason, so the verdict is written after the evidence.
+   - **Citation check on the server** (§10 step 4): `normalize(quote)` must occur in the cited document's `text_norm`; failing quotes are dropped; with no quote left, the verdict becomes `not_enough_evidence`.
+   - Logged per call: provider, the model id the provider *reports*, input and output tokens, latency, cost (shown as `—` when the price is unknown). The claim text is **not** logged on the server (user content; GDPR).
+   - Limits: its own rate-limit bucket (for example 5 a minute per visitor) and at most 4 agent calls at once, so slow LLM calls cannot use up the worker threads that search needs. CORS allows `POST` and `Authorization` on this route only. `no-store`.
+4. **3-4 The agent page in the PWA.** Claim box, provider picker, key field (kept in memory only by default; "remember on this device" in `localStorage` only if you want that option), verdict with quotes linked to their posts, a line saying where the key goes (DATAFLOW §4). Hidden in static mode.
+5. **3-5 Eval run and write-up.** `fanchive eval claims --provider ... --split test`: verdict accuracy, a per-class confusion table, citation precision (quotes that pass the check *and* come from a gold document), how many quotes the check dropped, tokens, latency and cost per model; retrieval top-8 against the whole-archive baseline. Runs locally with your key, never in CI; each run spends your credits, so each run is your call. The write-up uses these numbers.
+
+**What I need from you:**
+
+- OK on this plan and the batch order.
+- The embedding choice: B with the measurement (recommended), or A or C now.
+- Which LLM providers you have keys for (for the eval, and for the server's provider list).
+- Your time for 3-1: checking about 30 search judgements and 60 claim labels.
+- Each red line as it comes: the ADR and image change (laptop, CI, server), migration 0003, new dependencies (the ONNX embedding package and the `openai` client), the server deploy.
 
 ## 11. Deployment
 
