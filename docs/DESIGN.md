@@ -752,6 +752,14 @@ What follows from that:
    - *Search set*: about 30 queries, zh and en, mixing exact words, paraphrases ("她第一次去北京" for a post that never says 第一次) and English. For each query, the relevant document ids. Claude drafts from the archive; **you check every judgement**.
    - *Claim set*: 60 claims, about a third each `supported`, `contradicted`, `not_enough_evidence`, each with the gold document ids. Labels mean "according to the archive", not "true in real life". Claude drafts them from real posts (never from outside knowledge about 厉娜); **you check every label**. Split 20 dev (for tuning prompts) and 40 test (held out, run only for reported numbers), so the reported numbers are not tuned to.
    - Files `eval/search.jsonl`, `eval/claims.jsonl`, with a schema test that every gold id exists in the loaded data.
+   - **3-1 details** (written before the files):
+     - Document key: `<source_key>/<external_id>`, e.g. `sina_blog:1282376182/4c6f81f6010007zq`. Not the row `id`: that is a UUID made at insert, different in every database (laptop, test, server). `source_key` contains a colon; neither part contains `/`.
+     - `eval/search.jsonl`, one object per line: `id` (`s01`...), `lang` (`zh`/`en`), `kind` (`exact`: the query's words occur in the relevant posts; `variant`: traditional characters or full-width forms; `paraphrase`: same language, other words; `english`: an English query for Chinese posts), `query`, `relevant` (keys, at least one), `note`, `checked`.
+     - `eval/claims.jsonl`: `id` (`c01`...), `split` (`dev`/`test`), `lang`, `claim`, `label` (`supported`, `contradicted`, `not_enough_evidence`), `gold` (keys of the posts that settle it: at least one for `supported` and `contradicted`, none for `not_enough_evidence`), `near` (posts on the topic that do not settle it: the traps), `note`, `checked`.
+     - `checked` is `false` until Yuhan has read that line and agrees; she flips it (or corrects the line). 3-5 refuses to run on a file with an unchecked line.
+     - Counts: 20 claims per label; dev 7 supported, 7 contradicted, 6 not-enough-evidence, test the rest. No post is gold for both a dev and a test claim, so prompt tuning on dev cannot learn the test answers.
+     - Left out on purpose: the posts about money lent to a friend (2026-11-16), the harassment denial (2026-11-30) and the one on having children (2020-06-07). They are about her private life and disputes; a fact-check demo should not make claims about them.
+     - Checks: a unit test (in CI, no database) loads both files through the same loader the eval will use and checks the format, the counts and the split rule. Whether every key exists needs the real data, which CI does not have: `fanchive eval check` asks `$DATABASE_URL` and exits 1 on a missing key (run on the laptop; its query is covered by an integration test).
 2. **3-2 Embeddings and hybrid search.**
    - ADR, image change, migration 0003, `fanchive embed` (fills vectors for rows whose text or model changed; same idempotence rule as `load`).
    - Search gains a `semantic` sort for free-text queries: the keyword list (documents matching any query term, by matched-term count) and the vector list (cosine, top 50) fused by **reciprocal rank fusion** (`1/(60 + rank)` summed over the two lists). Filters (years, sources) apply to both lists. The existing keyword and regex search stays exactly as it is.
@@ -773,7 +781,7 @@ What follows from that:
 
 - OK on this plan and the batch order.
 - ~~The embedding choice~~: B (Yuhan, 2026-12-11).
-- Which LLM providers you have keys for (for the eval, and for the server's provider list).
+- ~~Which LLM providers you have keys for~~: **DeepSeek only for Phase 3** (Yuhan, 2026-12-11). The server's provider list starts with one entry; more providers, as in rv-simulator, are a later feature. The service layer stays OpenAI-compatible so adding one is a config entry, not code.
 - Your time for 3-1: checking about 30 search judgements and 60 claim labels.
 - Each red line as it comes: the ADR and image change (laptop, CI, server), migration 0003, new dependencies (the ONNX embedding package and the `openai` client), the server deploy.
 

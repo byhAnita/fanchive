@@ -1,7 +1,8 @@
 """Command-line entry point: `fanchive <command>`.
 
 crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4), serve (DESIGN 8.3),
-openapi and export-web (DESIGN 9.2 7a), export-static (DESIGN 11.2) are here.
+openapi and export-web (DESIGN 9.2 7a), export-static (DESIGN 11.2),
+eval check (DESIGN 10.1, 3-1) are here.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from fanchive.api.app import create_app
 from fanchive.api.settings import SettingsError, read_settings
 from fanchive.crawl import SourceSetupError, crawl
 from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
+from fanchive.evalsets import EvalSetError, all_keys, load_claims, load_search, missing_keys
 from fanchive.export import openapi_document, web_pack, write
 from fanchive.fetch.http import Fetcher, FetchError, NotFound
 from fanchive.fetch.limiter import MIN_DELAY_FLOOR_S, RateLimiter
@@ -97,6 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="also write the file's SHA-256, e.g. ../web/static-data.sha256",
     )
+
+    p_eval = commands.add_parser("eval", help="the Phase 3 eval sets (DESIGN 10.1)")
+    eval_commands = p_eval.add_subparsers(dest="eval_command", required=True)
+    p_check = eval_commands.add_parser(
+        "check", help="load both sets and check every document key against $DATABASE_URL"
+    )
+    p_check.add_argument("--dir", type=Path, required=True, help="e.g. ../eval")
     return parser
 
 
@@ -118,6 +127,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _export_web(args)
     if args.command == "export-static":
         return _export_static(args)
+    if args.command == "eval":
+        return _eval_check(args)
     return 0
 
 
@@ -264,6 +275,30 @@ def _export_static(args: argparse.Namespace) -> int:
         args.sha256_out.write_bytes(f"{digest}\n".encode("ascii"))
     print(f"{len(archive.rows)} documents, {len(data)} bytes, sha256 {digest}")
     return 0
+
+
+def _eval_check(args: argparse.Namespace) -> int:
+    try:
+        search_cases = load_search(args.dir)
+        claim_cases = load_claims(args.dir)
+        engine = make_engine(database_url())
+    except (EvalSetError, NoDatabaseUrl, OSError) as exc:
+        print(f"fanchive eval check: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    keys = all_keys(search_cases, claim_cases)
+    try:
+        missing = missing_keys(engine, keys)
+    except SQLAlchemyError as exc:
+        print(f"fanchive eval check: the database refused: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    unchecked = sum(not case.checked for case in [*search_cases, *claim_cases])
+    print(
+        f"{len(search_cases)} queries, {len(claim_cases)} claims, {len(keys)} posts named, "
+        f"{len(missing)} missing, {unchecked} lines not yet checked by Yuhan"
+    )
+    for key in missing:
+        print(f"missing: {key}")
+    return EXIT_STOPPED if missing else 0
 
 
 def _messages(exc: ValidationError) -> str:

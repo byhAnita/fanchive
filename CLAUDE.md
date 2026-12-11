@@ -116,7 +116,10 @@ Context for Claude Code and Codex working in this repo.
 - Not verified: the live app on a phone and from mainland China; the first nightly cron backup (after 2026-12-12 03:15 UTC: `tail ~/backups/backup.log` on the server). 429 zh text approved by Yuhan, 2026-12-11 (搜索太频繁了，请等几秒再试。 = the card's title and body; no code change).
 - Yuhan, 2026-12-11: Phase 3 next. Drafted (committed, not pushed): the Phase 3 plan in DESIGN 10.1, from measured document lengths (Weibo median 15 characters, whole archive about 12,000). Recommends eval sets first, then a small multilingual embedding model on the server, chosen by measurement (bge-m3 does not fit 2 GB).
 - Yuhan, 2026-12-11: embedding option B (small multilingual model on the server; bge-m3 is scored on the laptop only as a comparison); OK'd pushing the plan.
-- Next action: 3-1 (eval sets). Still open from DESIGN 10.1: which LLM providers she has keys for.
+- Yuhan, 2026-12-11: **DeepSeek only** for Phase 3 (more providers later, as in rv-simulator); DESIGN 10.1.
+- Drafted (3-1, 2026-12-11, committed, not pushed): DESIGN 10.1 "3-1 details" first. `eval/search.jsonl` (31 queries), `eval/claims.jsonl` (60 claims, 20 per label, dev 7/7/6, test 40), drafted by Claude from the archive only, every line `checked: false`; `evalsets.py` (loader, `split_leaks`, `missing_keys`), `fanchive eval check --dir ../eval`. Three posts on private disputes and choices left out on purpose.
+- Verified (3-1): ruff, format, mypy, pytest 425 with the test database; 18 of 18 mutants red (2 survived first, test strengthened; one test bug found on the way: a baseline red test made the first mutant run meaningless); `fanchive eval check` on the dev database: 88 posts named, 0 missing; no non-ASCII in Python source; no CRLF. Keyword search on the set: exact/variant 41 of 45 relevant found, paraphrase/English 2 of 44 (TECH_NOTES).
+- Next action: Yuhan checks the 91 lines (flip `checked`, or correct the line; c47 生日 asks her a question in its note). Then 3-2 (embeddings), which starts with red lines: the pgvector ADR and image change, migration 0003, new dependencies.
 
 ## Project
 
@@ -142,6 +145,7 @@ docker compose up -d --wait db         # Postgres 16 on 127.0.0.1:5432
 cd backend && uv sync                  # install into backend/.venv
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
+cd backend && uv run fanchive eval check --dir ../eval   # load both eval sets, check every post key against $DATABASE_URL
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
 uv run --no-project python scripts/fixtures/trim_baidu_mirror.py   # rebuild mirror fixtures from data/raw/baidu_mirror/spike/
 cd backend && uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # 53 requests, ~2.5 min; resumes an unfinished run, --new-run for a fresh one
