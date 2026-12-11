@@ -65,7 +65,7 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 - [ ] Choose the VPS provider and region (options: DESIGN §11.1). Started on AWS Lightsail Stockholm on the free plan (DESIGN §11.3); stay or move after the reachability test
 - [x] API on a VPS: `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11.3; running 2026-12-11 at `https://16-192-29-119.sslip.io/api/`)
-- [ ] Reachability from mainland China (DESIGN §11.3 2b-2)
+- [ ] Reachability from mainland China (DESIGN §11.3 2b-2): online check 2026-12-11, 12 of 12 probes 200, round trip about 0.2 s; waiting for people Yuhan knows, then her stay/move call
 - [ ] Snapshot export/import, backup
 - [ ] Rate limiting and caching
 - [ ] Tag `v0.3.0`
