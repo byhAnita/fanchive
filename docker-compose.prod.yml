@@ -1,0 +1,78 @@
+# The server: Postgres, the API and Caddy (DESIGN 11.3). Only Caddy is reachable from outside.
+# Values come from an env file that lives only on the server (copy deploy/env.example):
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    # No ports: the database is reachable only from the api container.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    # Trust X-Forwarded-For only from Caddy's fixed addresses (below), so the rate
+    # limit sees the real client (DESIGN 11.3, 2b-3 details).
+    command:
+      - fanchive
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --forwarded-allow-ips
+      - 172.30.0.10,fd00:fa::10
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:?set API_CORS_ORIGINS}
+      SEARCH_TIMEOUT_MS: ${SEARCH_TIMEOUT_MS:-2000}
+      SEARCH_RATE_PER_MINUTE: ${SEARCH_RATE_PER_MINUTE:-30}
+      SEARCH_BURST: ${SEARCH_BURST:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      API_HOST: ${API_HOST:?set API_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+        ipv6_address: fd00:fa::10
+    depends_on:
+      - api
+
+# IPv6 on the network: without it Docker's userland proxy forwards IPv6 clients and
+# Caddy sees them all as the gateway address (measured 2026-12-11, DESIGN 11.3).
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+        - subnet: fd00:fa::/64
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

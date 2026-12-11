@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Fanchive API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/search": {
@@ -225,6 +225,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many searches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequests"
                 }
               }
             }
@@ -870,6 +880,26 @@
           "years"
         ],
         "title": "SourceOut"
+      },
+      "TooManyRequests": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "type": {
+            "type": "string",
+            "const": "rate_limited",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "type"
+        ],
+        "title": "TooManyRequests",
+        "description": "The 429 body (DESIGN 11.3, 2b-3): the 503 body's shape with its own `type`.\n`Retry-After` carries the wait in whole seconds."
       },
       "ValidationError": {
         "properties": {

@@ -16,6 +16,7 @@ export type Problem =
   | { kind: "bad_query"; fields: FieldError[] }
   | { kind: "database" }
   | { kind: "timeout" }
+  | { kind: "rate_limited" }
   | { kind: "not_found" }
   | { kind: "offline" }
   | { kind: "unreachable" }
@@ -75,10 +76,18 @@ export function describeError(error: unknown, online: boolean, notFoundOn422 = f
       return { kind: "timeout" };
     }
   }
+  if (error.status === 429 && isRecord(error.body) && error.body.type === "rate_limited") {
+    return { kind: "rate_limited" };
+  }
   return { kind: "unknown", status: error.status };
 }
 
 /** Whether trying the same call again can help. */
 export function canRetry(problem: Problem): boolean {
-  return problem.kind === "database" || problem.kind === "unreachable" || problem.kind === "unknown";
+  return (
+    problem.kind === "database" ||
+    problem.kind === "unreachable" ||
+    problem.kind === "rate_limited" ||
+    problem.kind === "unknown"
+  );
 }

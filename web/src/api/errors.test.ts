@@ -38,6 +38,13 @@ describe("describeError", () => {
     expect(describeError(api(503, null), true)).toEqual({ kind: "unknown", status: 503 });
   });
 
+  it("is rate limited on a 429 with its type (DESIGN 11.3), unknown otherwise", () => {
+    expect(describeError(api(429, { detail: "?", type: "rate_limited" }), true)).toEqual({ kind: "rate_limited" });
+    expect(describeError(api(429, { detail: "rate_limited" }), true)).toEqual({ kind: "unknown", status: 429 });
+    expect(describeError(api(503, { detail: "?", type: "rate_limited" }), true)).toEqual({ kind: "unknown", status: 503 });
+    expect(canRetry({ kind: "rate_limited" })).toBe(true);
+  });
+
   it("is not found on 404, and on 422 where an id was asked for", () => {
     expect(describeError(api(404, { detail: "Not Found" }), true)).toEqual({ kind: "not_found" });
     expect(describeError(api(422, { detail: [{ loc: ["path", "doc_id"], msg: "m", type: "uuid_parsing" }] }), true, true)).toEqual({

@@ -55,19 +55,22 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 - [x] `fanchive export-static`: `archive.json` from the API's own functions, its schema in `web/openapi.json`
 - [x] PWA static mode: build switch, client answers from `archive.json`, search hidden, `SearchUnavailable` notice
-- [x] `pages.yml`: API base optional; without it, the release asset checked against `web/static-data.sha256` (runs on GitHub at the first deploy: **unverified** until then)
-- [ ] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow). Prepared: `pages.yml` (manual, tagged `main` only), base-path build, `scripts/release.sh` (DESIGN §11). Left: Pages source in the repo settings, the release asset, first run
+- [x] `pages.yml`: API base optional; without it, the release asset checked against `web/static-data.sha256` (passed on the first deploy, 2026-12-10)
+- [x] PWA on GitHub Pages, `https://byhanita.github.io/fanchive/` (chosen 2026-12-10; reachable from mainland China, sometimes slow): **live 2026-12-10**, static mode, pages run 48647640709 green; release asset attached and Pages source set with `gh` (DESIGN §11)
 - [x] About page: credits, ethics, takedown contact (done in v0.1.0; browse-only line added)
-- [x] Version bump to 0.2.0, CHANGELOG, export + `web/static-data.sha256` (325 documents, 517 312 bytes); release asset still by hand (CONTRIBUTING "Release")
-- [ ] Tag `v0.2.0`
+- [x] Version bump to 0.2.0, CHANGELOG, export + `web/static-data.sha256` (325 documents, 517 312 bytes); release asset attached (CONTRIBUTING "Release")
+- [x] Tag `v0.2.0` (`main` 0e146ed, GitHub Release with `archive.json`)
 
 ### 2b: Server with search, `v0.3.0`
 
-- [ ] Choose the VPS provider and region (options: DESIGN §11.1)
-- [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
-- [ ] Snapshot export/import, backup
-- [ ] Rate limiting and caching
-- [ ] Tag `v0.3.0`
+- [x] Choose the VPS provider and region (options: DESIGN §11.1): AWS Lightsail Stockholm on the free plan (DESIGN §11.3); Yuhan decided to stay, 2026-12-11
+- [x] API on a VPS: `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11.3; running 2026-12-11 at `https://16-192-29-119.sslip.io/api/`)
+- [x] Reachability from mainland China (DESIGN §11.3 2b-2): online check 2026-12-11, 12 of 12 probes 200, round trip about 0.2 s; a friend of Yuhan's in China: very fast
+- [x] Nightly backup on the server, 7 kept, restore checked (DESIGN §11.3 2b-3)
+- [ ] Snapshot export/import (a `pg_dump` + `pg_restore` by hand works for now: Commands in `CLAUDE.md`)
+- [x] Rate limiting (per IPv4 address / IPv6 /64 on `/api/search`) and caching (`max-age=60` since step 6b) (DESIGN §11.3 2b-3)
+- [ ] Go-live (2b-4): `FANCHIVE_API_BASE`, Pages in API mode (DESIGN §11.3 2b-4)
+- [ ] Version bump to 0.3.0, CHANGELOG, tag `v0.3.0`
 
 ## Phase 3: Semantic search and fact-check agent
 

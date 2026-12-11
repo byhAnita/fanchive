@@ -4,16 +4,16 @@
 
 Read an idol's public posts in time order, and search them, from your phone. Fans call digging up early posts *考古* ("archaeology"), and platform search is weak at it. Fanchive gathers the posts from several sources into one archive.
 
-> **Status: v0.1.0.** Phase 1 is done: the crawler, the search API and the web app work end to end on one machine. Nothing is hosted publicly yet; that is Phase 2. See the [roadmap](docs/ROADMAP.md).
+> **Status: v0.3.0.** The app is online with search: every post, by year and in order, and keyword or regex search answered by a small server. See the [roadmap](docs/ROADMAP.md).
 
 ## Open the app
 
-**https://byhanita.github.io/fanchive/**: not online yet. It opens in Phase 2, together with the server that answers searches; until then the link shows GitHub's 404 page. To try it now, [run it locally](#run-it-locally).
+**https://byhanita.github.io/fanchive/**: online since 2026-12-10; search since 2026-12-11 (v0.3.0). Search allows 30 searches at once per visitor, then 30 a minute.
 
-Quick guide, once it is open:
+Quick guide:
 
 - **Read in order**: tap a year, or **Read from the start**; **Earlier** / **Later** on every post.
-- **Search**: type in the box; **Filters** for more options.
+- **Search** (local run, or from v0.3.0): type in the box; **Filters** for more options.
 - **Install**: Safari → Share → **Add to Home Screen**.
 
 Full steps: [How to use the app](#how-to-use-the-app).

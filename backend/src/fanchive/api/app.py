@@ -1,5 +1,5 @@
-"""create_app(engine, settings): the API with its error shapes, CORS and cache headers
-(DESIGN 8.1, 8.3)."""
+"""create_app(engine, settings): the API with its error shapes, CORS, cache headers,
+charset and the search rate limit (DESIGN 8.1, 8.3, 11.3)."""
 
 from __future__ import annotations
 
@@ -13,8 +13,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 
+from fanchive.api.ratelimit import RateLimited, TokenBucketLimiter
 from fanchive.api.routes import router
-from fanchive.api.schemas import ServiceUnavailable
+from fanchive.api.schemas import ServiceUnavailable, TooManyRequests
 from fanchive.api.settings import ApiSettings
 from fanchive.search.service import BadQuery, SearchTimeout
 
@@ -31,12 +32,17 @@ def create_app(engine: Engine, settings: ApiSettings | None = None) -> FastAPI:
     )
     app.state.engine = engine
     app.state.settings = settings or ApiSettings()
+    app.state.search_limiter = TokenBucketLimiter(
+        per_minute=app.state.settings.search_rate_per_minute,
+        burst=app.state.settings.search_burst,
+    )
     app.include_router(router)
 
     app.add_exception_handler(BadQuery, _bad_query)
     app.add_exception_handler(SearchTimeout, _search_timeout)
     app.add_exception_handler(OperationalError, _database_down)
-    app.middleware("http")(_cache_control)
+    app.add_exception_handler(RateLimited, _rate_limited)
+    app.middleware("http")(_response_headers)
     # Responses from the exception handlers pass through this middleware too, so a
     # 422 carries CORS headers and the PWA can read the detail it shows by a field.
     if app.state.settings.cors_origins:
@@ -69,11 +75,23 @@ async def _database_down(request: Request, exc: Exception) -> JSONResponse:
     return _unavailable(body)
 
 
-async def _cache_control(
+async def _rate_limited(request: Request, exc: Exception) -> JSONResponse:
+    retry_after = exc.retry_after if isinstance(exc, RateLimited) else 60
+    body = TooManyRequests(detail=str(exc), type="rate_limited")
+    return JSONResponse(
+        body.model_dump(), status_code=429, headers={"Retry-After": str(retry_after)}
+    )
+
+
+async def _response_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """`no-store` unless an endpoint marked its successful response cacheable."""
+    """`no-store` unless an endpoint marked its successful response cacheable, and
+    `charset=utf-8` on JSON: without it a browser opening the API directly may guess
+    a legacy encoding (Safari on a Chinese-locale iPhone guesses GBK, DESIGN 11.3)."""
     response = await call_next(request)
     if "Cache-Control" not in response.headers:  # error responses never have it
         response.headers["Cache-Control"] = "no-store"
+    if response.headers.get("Content-Type") == "application/json":
+        response.headers["Content-Type"] = "application/json; charset=utf-8"
     return response

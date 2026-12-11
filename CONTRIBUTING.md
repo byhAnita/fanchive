@@ -51,8 +51,8 @@ Static mode (DESIGN §11.2; no `FANCHIVE_API_BASE` variable) also needs the data
 
 1. Before the release, on `dev`: `cd backend && uv run fanchive export-static --out ../data/archive.json --sha256-out ../web/static-data.sha256`, then commit `web/static-data.sha256` with the version bump. `data/archive.json` stays local (git-ignored); **keep that exact file**: a new export has a new `exported_at`, so a new hash.
 2. Release and push as above.
-3. On GitHub: Releases → draft a new release for the tag `v0.2.0`, attach `data/archive.json` as `archive.json`, publish (a draft's assets cannot be downloaded by the workflow).
-4. Run the **pages** workflow. It downloads the asset and refuses it unless its SHA-256 equals `web/static-data.sha256` in the tagged commit (`scripts/fetch_static_data.sh`).
+3. On GitHub: Releases → draft a new release for the tag `v0.2.0`, attach `data/archive.json` as `archive.json`, publish (a draft's assets cannot be downloaded by the workflow). With the GitHub CLI: `gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file <CHANGELOG section> "data/archive.json#archive.json"`.
+4. Run the **pages** workflow (`gh workflow run pages.yml --ref main`, then `gh run watch <id> --exit-status`). It downloads the asset and refuses it unless its SHA-256 equals `web/static-data.sha256` in the tagged commit (`scripts/fetch_static_data.sh`).
 
 Takedown in static mode: remove the post, export again, commit the new hash, release a patch version, attach the new file, deploy. Delete the old release's asset too.
 

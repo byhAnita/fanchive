@@ -96,6 +96,8 @@
   "error.database.body": "服务器的数据库没有回应，请稍后再试。",
   "error.timeout.title": "这次搜索太慢，被停下了",
   "error.timeout.body": "通常是正则太宽泛。试试写得更具体，或加上年份、来源。",
+  "error.rateLimited.title": "搜索太频繁了",
+  "error.rateLimited.body": "请等几秒再试。",
   "error.offline.title": "现在离线",
   "error.offline.body": "应用本身可以打开，但搜索需要联网。",
   "error.offline.bodyStatic": "应用本身可以打开，但浏览和阅读需要联网。",

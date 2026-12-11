@@ -73,6 +73,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = commands.add_parser("serve", help="run the API on $DATABASE_URL (uvicorn)")
     p_serve.add_argument("--host", default="127.0.0.1", help="default: 127.0.0.1 (this machine)")
     p_serve.add_argument("--port", type=int, default=8000)
+    p_serve.add_argument(
+        "--forwarded-allow-ips",
+        help="proxy addresses whose X-Forwarded-For names the client (comma-separated); "
+        "default: uvicorn's own, 127.0.0.1 only (DESIGN 11.3)",
+    )
 
     p_openapi = commands.add_parser("openapi", help="write the API's OpenAPI JSON; no database")
     p_openapi.add_argument("--out", type=Path, required=True, help="e.g. ../web/openapi.json")
@@ -223,7 +228,10 @@ def _serve(args: argparse.Namespace) -> int:
     except (NoDatabaseUrl, SettingsError) as exc:
         print(f"fanchive serve: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    uvicorn.run(create_app(engine, settings), host=args.host, port=args.port)
+    proxy = {}
+    if args.forwarded_allow_ips:
+        proxy = {"proxy_headers": True, "forwarded_allow_ips": args.forwarded_allow_ips}
+    uvicorn.run(create_app(engine, settings), host=args.host, port=args.port, **proxy)
     return 0
 
 

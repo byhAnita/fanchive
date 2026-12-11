@@ -160,6 +160,7 @@ describe("Results errors", () => {
   const cases: [string, [number, unknown], string, boolean][] = [
     ["database", [503, { detail: "d", type: "database_unavailable" }], zh["error.database.title"], true],
     ["timeout", [503, { detail: "d", type: "search_timeout" }], zh["error.timeout.title"], false],
+    ["rate limited", [429, { detail: "d", type: "rate_limited" }], zh["error.rateLimited.title"], true],
     ["unknown 500", [500, null], zh["error.unknown.title"], true],
   ];
   for (const [name, answer, title, retry] of cases) {

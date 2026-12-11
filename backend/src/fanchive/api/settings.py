@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 DEFAULT_SEARCH_TIMEOUT_MS = 2000
+DEFAULT_SEARCH_RATE_PER_MINUTE = 30  # DESIGN 11.3, 2b-3 details
+DEFAULT_SEARCH_BURST = 30
 
 
 class SettingsError(ValueError):
@@ -21,12 +23,18 @@ class SettingsError(ValueError):
 class ApiSettings:
     cors_origins: tuple[str, ...] = ()
     search_timeout_ms: int = DEFAULT_SEARCH_TIMEOUT_MS
+    search_rate_per_minute: int = DEFAULT_SEARCH_RATE_PER_MINUTE
+    search_burst: int = DEFAULT_SEARCH_BURST
 
 
 def read_settings(env: Mapping[str, str] = os.environ) -> ApiSettings:
     return ApiSettings(
         cors_origins=_origins(env.get("API_CORS_ORIGINS", "")),
-        search_timeout_ms=_timeout(env.get("SEARCH_TIMEOUT_MS")),
+        search_timeout_ms=_positive("SEARCH_TIMEOUT_MS", env, DEFAULT_SEARCH_TIMEOUT_MS),
+        search_rate_per_minute=_positive(
+            "SEARCH_RATE_PER_MINUTE", env, DEFAULT_SEARCH_RATE_PER_MINUTE
+        ),
+        search_burst=_positive("SEARCH_BURST", env, DEFAULT_SEARCH_BURST),
     )
 
 
@@ -49,13 +57,16 @@ def _origins(value: str) -> tuple[str, ...]:
     return tuple(origins)
 
 
-def _timeout(value: str | None) -> int:
+def _positive(name: str, env: Mapping[str, str], default: int) -> int:
+    """A whole number above 0, or the default when unset. 0 is refused: Postgres
+    reads a 0 timeout as "no timeout", and a 0 rate would refuse every search."""
+    value = env.get(name)
     if value is None or not value.strip():
-        return DEFAULT_SEARCH_TIMEOUT_MS
+        return default
     try:
-        ms = int(value)
+        number = int(value)
     except ValueError:
-        raise SettingsError(f"SEARCH_TIMEOUT_MS: {value!r} is not a whole number") from None
-    if ms <= 0:  # Postgres reads 0 as "no timeout"
-        raise SettingsError(f"SEARCH_TIMEOUT_MS: {ms} must be above 0")
-    return ms
+        raise SettingsError(f"{name}: {value!r} is not a whole number") from None
+    if number <= 0:
+        raise SettingsError(f"{name}: {number} must be above 0")
+    return number

@@ -77,3 +77,11 @@ class ServiceUnavailable(BaseModel):
 
     detail: str
     type: Literal["database_unavailable", "search_timeout"]
+
+
+class TooManyRequests(BaseModel):
+    """The 429 body (DESIGN 11.3, 2b-3): the 503 body's shape with its own `type`.
+    `Retry-After` carries the wait in whole seconds."""
+
+    detail: str
+    type: Literal["rate_limited"]
