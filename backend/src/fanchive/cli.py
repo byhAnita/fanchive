@@ -22,6 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from fanchive.api.app import create_app
+from fanchive.api.semantic import SemanticSetupError, load_semantic
 from fanchive.api.settings import SettingsError, read_settings
 from fanchive.crawl import SourceSetupError, crawl
 from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
@@ -270,10 +271,23 @@ def _serve(args: argparse.Namespace) -> int:
     except (NoDatabaseUrl, SettingsError) as exc:
         print(f"fanchive serve: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    try:
+        semantic = load_semantic(engine, settings)  # connects to the database when on
+    except (SemanticSetupError, SQLAlchemyError) as exc:
+        print(f"fanchive serve: semantic sort: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    if semantic is not None:
+        c = semantic.counts
+        print(
+            f"fanchive serve: semantic sort on ({semantic.encoder.spec.name}): "
+            f"{c.current} documents with a vector, {c.pending} without (run embed)",
+            file=sys.stderr,
+        )
+    encoder = semantic.encoder if semantic is not None else None
     proxy = {}
     if args.forwarded_allow_ips:
         proxy = {"proxy_headers": True, "forwarded_allow_ips": args.forwarded_allow_ips}
-    uvicorn.run(create_app(engine, settings), host=args.host, port=args.port, **proxy)
+    uvicorn.run(create_app(engine, settings, encoder), host=args.host, port=args.port, **proxy)
     return 0
 
 

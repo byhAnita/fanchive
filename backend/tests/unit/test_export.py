@@ -87,7 +87,7 @@ def test_every_operation_declares_the_503_body():
         schema = op["responses"]["503"]["content"]["application/json"]["schema"]
         assert schema == {"$ref": ref}, path
     enum = spec["components"]["schemas"]["ServiceUnavailable"]["properties"]["type"]["enum"]
-    assert set(enum) == {"database_unavailable", "search_timeout"}
+    assert set(enum) == {"database_unavailable", "search_timeout", "semantic_unavailable"}
 
 
 # --- archive.json schema (DESIGN 11.2) ---

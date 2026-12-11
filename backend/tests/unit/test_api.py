@@ -3,6 +3,7 @@ unreachable, and `fanchive serve` (DESIGN 8.3, 8.4)."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -77,6 +78,26 @@ def test_search_timeout():
 def test_search_timeout_refused(value):
     with pytest.raises(SettingsError, match="SEARCH_TIMEOUT_MS"):
         read_settings({"SEARCH_TIMEOUT_MS": value})
+
+
+def test_semantic_model_is_off_unless_set():
+    settings = read_settings({"MODELS_DIR": "/models"})
+    assert (settings.semantic_model, settings.models_dir) == (None, Path("/models"))
+
+
+def test_semantic_model_and_its_folder():
+    settings = read_settings({"SEMANTIC_MODEL": " e5-small ", "MODELS_DIR": "/models"})
+    assert (settings.semantic_model, settings.models_dir) == ("e5-small", Path("/models"))
+
+
+def test_semantic_model_must_be_a_spec():
+    with pytest.raises(SettingsError, match="'e5' is not a model spec"):
+        read_settings({"SEMANTIC_MODEL": "e5", "MODELS_DIR": "/models"})
+
+
+def test_semantic_model_needs_models_dir():
+    with pytest.raises(SettingsError, match="MODELS_DIR is not"):
+        read_settings({"SEMANTIC_MODEL": "e5-small", "MODELS_DIR": " "})
 
 
 # --- OpenAPI guard (DESIGN 8.2): derived from the schema, not a list of endpoints ---

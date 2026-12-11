@@ -77,3 +77,44 @@ def test_an_unknown_parameter_is_refused():
 
 def test_offset_of_a_page():
     assert SearchQuery(page=3, page_size=20).offset == 40
+
+
+# sort=semantic (DESIGN 10.1, 3-2b step 2 details)
+
+
+def test_semantic_keeps_q_as_typed_only_trimmed():
+    q = SearchQuery(q="  她第一次去北京 First ", sort="semantic")
+    assert q.q == "她第一次去北京 First"
+
+
+def test_semantic_needs_q():
+    with pytest.raises(ValidationError, match="needs q"):
+        SearchQuery(sort="semantic")
+
+
+@pytest.mark.parametrize("sort", ["newest", "oldest"])
+def test_q_is_refused_without_semantic(sort):
+    with pytest.raises(ValidationError, match="only with sort=semantic"):
+        SearchQuery(q="x", sort=sort)
+
+
+@pytest.mark.parametrize("field", [{"all": ["a"]}, {"any": ["a"]}, {"not": ["a"]}, {"regex": "a"}])
+def test_semantic_refuses_the_keyword_fields(field):
+    with pytest.raises(ValidationError, match="all/any/not/regex are refused"):
+        SearchQuery(q="x", sort="semantic", **field)
+
+
+def test_semantic_takes_filters():
+    q = SearchQuery(q="x", sort="semantic", source=["s"], **{"from": 2008, "to": 2009})
+    assert (q.source, q.year_from, q.year_to) == (["s"], 2008, 2009)
+
+
+def test_q_that_normalizes_to_nothing_is_refused():
+    with pytest.raises(ValidationError, match="nothing to search for"):
+        SearchQuery(q=" [心] ", sort="semantic")
+
+
+def test_q_length():
+    SearchQuery(q="a" * 200, sort="semantic")
+    with pytest.raises(ValidationError, match="at most 200"):
+        SearchQuery(q="a" * 201, sort="semantic")

@@ -20,7 +20,7 @@ from fanchive.api.schemas import (
 )
 from fanchive.api.settings import ApiSettings
 from fanchive.search.query import SearchQuery
-from fanchive.search.service import SearchPage, search
+from fanchive.search.service import QueryEncoder, SearchPage, search
 
 CACHE_PUBLIC = "public, max-age=60"  # data changes only when a load or import runs
 
@@ -63,11 +63,13 @@ Cacheable = Depends(_cacheable)
     responses={429: {"model": TooManyRequests, "description": "too many searches"}},
 )
 def search_documents(
+    request: Request,
     query: Annotated[SearchQuery, Query()],
     engine: EngineDep,
     settings: Annotated[ApiSettings, Depends(_settings)],
 ) -> SearchPage:
-    return search(engine, query, timeout_ms=settings.search_timeout_ms)
+    encoder: QueryEncoder | None = request.app.state.encoder
+    return search(engine, query, timeout_ms=settings.search_timeout_ms, encoder=encoder)
 
 
 @router.get("/documents/{doc_id}", dependencies=[Cacheable])

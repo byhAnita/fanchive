@@ -76,7 +76,7 @@ class ServiceUnavailable(BaseModel):
     """Every 503 body. The PWA picks its message by `type`, never by `detail` text."""
 
     detail: str
-    type: Literal["database_unavailable", "search_timeout"]
+    type: Literal["database_unavailable", "search_timeout", "semantic_unavailable"]
 
 
 class TooManyRequests(BaseModel):

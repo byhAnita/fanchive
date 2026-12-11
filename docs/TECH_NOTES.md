@@ -542,6 +542,16 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Cost:** two queries instead of one. A Chinese query has no spaces, so its keyword side is the whole query as one term (today's search behaviour). No word segmentation for now.
 
+## The semantic sort: model loaded at startup, refused without vectors (2026-12-11)
+
+**What:** `sort=semantic` in `/api/search` ranks the free text `q` by the hybrid ranking above, cut to the top 50. `fanchive serve` loads the model once at startup when `SEMANTIC_MODEL` is set, and refuses to start if the model files are missing or no document has a vector for that model (`api/semantic.py`). With no model, `sort=semantic` answers 503 `semantic_unavailable`; keyword search does not change.
+
+**Instead of:** loading the model on the first semantic search, and falling back to keyword ranking when the model or the vectors are missing. Lazy loading puts the 1.5 s load and the loading peak (923 MiB on the laptop) on a visitor's request, at a time nobody is watching the memory. The fallback is worse: with no vectors the vector list is empty, so RRF returns the keyword list in keyword order, and results labelled "by relevance" would be keyword results that nobody could tell apart.
+
+**Why:** the failure moves to where someone sees it: the deploy, which watches the container start and its memory. Measured on the laptop with the dev database: startup prints 324 documents with a vector, 0 without; a whole semantic search takes 50-90 ms (embedding the query 16-24 ms, keyword list 10 ms, vector list 5-19 ms) against 14 ms for a keyword search.
+
+**Cost:** the API needs the database at startup when the sort is on (before, it connected on the first request), and the API process holds about 560 MiB for its whole life. A count of 50 is a ranking, not a number of matches, so the PWA has to word it differently (DESIGN 10.1, step 3). Documents loaded after the last `embed` run are only counted in the startup line, not refused: `fanchive embed` has to follow every `load`.
+
 ## Retrieval metrics: recall@10 and nDCG@10 (2026-12-11)
 
 **What:** for each query in the search set, recall@10 (the share of its relevant posts in the top 10) and nDCG@10 (the same hits weighted by position, a hit at rank r counting 1/log2(r + 1), divided by the best possible for that query). Means overall and per kind. `evalsearch.py`, `fanchive eval search`.

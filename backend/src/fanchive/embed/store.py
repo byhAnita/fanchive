@@ -12,7 +12,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Connection, Engine, delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from fanchive.db.tables import DocumentRow, EmbeddingRow
@@ -41,33 +41,51 @@ def sha256_hex(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+@dataclass
+class Plan:
+    """What embed would do for one model: one comparison of inputs and stored hashes,
+    shared by `fanchive embed` and the API's startup check."""
+
+    todo: list[tuple[uuid.UUID, str, str]]  # id, input, its hash: no row or a stale one
+    gone: list[uuid.UUID]  # rows whose document now has no text
+    stored: dict[uuid.UUID, str]
+    unchanged: int
+    no_text: int
+
+
+def plan(conn: Connection, model: str) -> Plan:
+    docs = DocumentRow.__table__
+    emb = EmbeddingRow.__table__
+    rows = conn.execute(select(docs.c.id, docs.c.title, docs.c.text)).all()
+    stored = dict(
+        conn.execute(
+            select(emb.c.document_id, emb.c.input_sha256).where(emb.c.model == model)
+        ).all()
+    )
+    result = Plan(todo=[], gone=[], stored=stored, unchanged=0, no_text=0)
+    for row in rows:
+        value = embed_input(row.title, row.text)
+        if value is None:
+            result.no_text += 1
+            if row.id in stored:
+                result.gone.append(row.id)
+            continue
+        digest = sha256_hex(value)
+        if stored.get(row.id) == digest:
+            result.unchanged += 1
+        else:
+            result.todo.append((row.id, value, digest))
+    return result
+
+
 def embed_documents(engine: Engine, encoder: Encoder) -> EmbedCounts:
     model = encoder.spec.name
     started = time.monotonic()
     counts = EmbedCounts()
-    docs = DocumentRow.__table__
-    emb = EmbeddingRow.__table__
     with engine.begin() as conn:
-        rows = conn.execute(select(docs.c.id, docs.c.title, docs.c.text)).all()
-        stored = dict(
-            conn.execute(
-                select(emb.c.document_id, emb.c.input_sha256).where(emb.c.model == model)
-            ).all()
-        )
-        todo: list[tuple[uuid.UUID, str, str]] = []
-        gone: list[uuid.UUID] = []
-        for row in rows:
-            value = embed_input(row.title, row.text)
-            if value is None:
-                counts.no_text += 1
-                if row.id in stored:
-                    gone.append(row.id)
-                continue
-            digest = sha256_hex(value)
-            if stored.get(row.id) == digest:
-                counts.unchanged += 1
-            else:
-                todo.append((row.id, value, digest))
+        p = plan(conn, model)
+        todo, gone, stored = p.todo, p.gone, p.stored
+        counts.unchanged, counts.no_text = p.unchanged, p.no_text
         if gone:
             conn.execute(
                 delete(EmbeddingRow).where(
