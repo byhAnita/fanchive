@@ -63,11 +63,13 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 ### 2b: Server with search, `v0.3.0`
 
-- [ ] Choose the VPS provider and region (options: DESIGN §11.1). Started on AWS Lightsail Stockholm on the free plan (DESIGN §11.3); stay or move after the reachability test
+- [x] Choose the VPS provider and region (options: DESIGN §11.1): AWS Lightsail Stockholm on the free plan (DESIGN §11.3); Yuhan decided to stay, 2026-12-11
 - [x] API on a VPS: `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11.3; running 2026-12-11 at `https://16-192-29-119.sslip.io/api/`)
-- [ ] Reachability from mainland China (DESIGN §11.3 2b-2): online check 2026-12-11, 12 of 12 probes 200, round trip about 0.2 s; waiting for people Yuhan knows, then her stay/move call
-- [ ] Snapshot export/import, backup
-- [ ] Rate limiting and caching
+- [x] Reachability from mainland China (DESIGN §11.3 2b-2): online check 2026-12-11, 12 of 12 probes 200, round trip about 0.2 s; a friend of Yuhan's in China: very fast
+- [x] Nightly backup on the server, 7 kept, restore checked (DESIGN §11.3 2b-3)
+- [ ] Snapshot export/import (a `pg_dump` + `pg_restore` by hand works for now: Commands in `CLAUDE.md`)
+- [x] Rate limiting (per IPv4 address / IPv6 /64 on `/api/search`) and caching (`max-age=60` since step 6b) (DESIGN §11.3 2b-3)
+- [ ] Go-live (2b-4): `FANCHIVE_API_BASE`, Pages in API mode
 - [ ] Tag `v0.3.0`
 
 ## Phase 3: Semantic search and fact-check agent

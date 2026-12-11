@@ -108,8 +108,11 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-11: OK'd DESIGN 11.3 and the SSH sessions. **2b-1 done**: commit 59dd44f (`backend/Dockerfile`, `docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/env.example`); checked on the laptop first (project `fanchiveprod`, removed after), then deployed to `/opt/fanchive` on the server with the dev database restored. Live API: `https://16-192-29-119.sslip.io/api/health`. Verified and not verified: DESIGN 11.3 "2b-1 done". The server's `.env.prod` (generated password) exists only there.
 - SSH: `export SSH_AUTH_SOCK=~/.ssh/agent.sock; ssh ubuntu@16.192.29.119` works only while Yuhan's agent is unlocked (she runs `ssh-add -t 8h ~/.ssh/fanchive_lightsail` in Git Bash; the key has a passphrase).
 - Yuhan, 2026-12-11: OK'd pushing (`dev` pushed through 13677fd) and the online check. 2b-2 online check done: 12 of 12 Globalping probes in mainland China got 200 for health and for a search, round trip about 0.2 s, some first connects 1-2 s (DESIGN 11.3 "2b-2 online check"). Not verified: home and mobile networks in China, the PWA from China.
-- Unpushed on `dev`: this docs commit.
-- Next action: Yuhan's contacts in mainland China open `https://16-192-29-119.sslip.io/api/search?all=厉娜`; then her stay/move call. Then 2b-3 (rate limiting, backups); its plan is already approved in DESIGN 11.3.
+- Yuhan, 2026-12-11: a friend in mainland China opened the search URL: very fast; **stay on this server**. Both saw mojibake in Safari: the API sent JSON without a charset (fixed in 2b-3). OK'd 2b-3.
+- Done (2b-3, 2026-12-11): DESIGN 11.3 "2b-3 details" first. `api/ratelimit.py` (token bucket per IPv4 / IPv6 /64, 30 burst + 30/min, `SEARCH_RATE_PER_MINUTE`, `SEARCH_BURST`; 429 `rate_limited` with `Retry-After`), `fanchive serve --forwarded-allow-ips`, `charset=utf-8` on JSON, PWA `rate_limited` state (zh drafted by Claude: 搜索太频繁了 / 请等几秒再试。, **for Yuhan to review**), compose network with IPv6 and fixed Caddy addresses, `deploy/backup.sh` + crontab 03:15 UTC. Code commit db1c101, deployed. Verified and not verified: DESIGN 11.3 "2b-3 done".
+- Known: vitest "failed to find the current suite" once more right after edits (rerun green). `sslip.io` gives no AAAA record: all visitors use IPv4 for now.
+- Unpushed on `dev`: fc7bb6d, db1c101 and this docs commit (Yuhan's OK needed).
+- Next action: check the first cron backup after 2026-12-12 03:15 UTC (`ssh ... tail ~/backups/backup.log`); Yuhan reviews the 429 zh text; then 2b-4 go-live (`v0.3.0`): repository variable `FANCHIVE_API_BASE`, Pages in API mode; each step her OK.
 
 ## Project
 
@@ -173,6 +176,7 @@ bash scripts/fetch_static_data.sh URL web/static-data.sha256 OUT   # what pages.
 # Server (DESIGN 11.3), Yuhan's OK per session; on the server in /opt/fanchive:
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build   # .env.prod only on the server (from deploy/env.example)
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error' < fanchive.dump   # dump made on the laptop with pg_dump -Fc --no-owner --no-privileges
+./deploy/backup.sh                     # what cron runs nightly (03:15 UTC): ~/backups/fanchive-<stamp>.dump, 7 kept, log in ~/backups/backup.log
 ```
 
 ## Conventions
