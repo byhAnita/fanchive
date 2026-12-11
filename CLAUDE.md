@@ -111,8 +111,8 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-11: a friend in mainland China opened the search URL: very fast; **stay on this server**. Both saw mojibake in Safari: the API sent JSON without a charset (fixed in 2b-3). OK'd 2b-3.
 - Done (2b-3, 2026-12-11): DESIGN 11.3 "2b-3 details" first. `api/ratelimit.py` (token bucket per IPv4 / IPv6 /64, 30 burst + 30/min, `SEARCH_RATE_PER_MINUTE`, `SEARCH_BURST`; 429 `rate_limited` with `Retry-After`), `fanchive serve --forwarded-allow-ips`, `charset=utf-8` on JSON, PWA `rate_limited` state (zh drafted by Claude: 搜索太频繁了 / 请等几秒再试。, **for Yuhan to review**), compose network with IPv6 and fixed Caddy addresses, `deploy/backup.sh` + crontab 03:15 UTC. Code commit db1c101, deployed. Verified and not verified: DESIGN 11.3 "2b-3 done".
 - Known: vitest "failed to find the current suite" once more right after edits (rerun green). `sslip.io` gives no AAAA record: all visitors use IPv4 for now.
-- Unpushed on `dev`: fc7bb6d, db1c101 and this docs commit (Yuhan's OK needed).
-- Next action: check the first cron backup after 2026-12-12 03:15 UTC (`ssh ... tail ~/backups/backup.log`); Yuhan reviews the 429 zh text; then 2b-4 go-live (`v0.3.0`): repository variable `FANCHIVE_API_BASE`, Pages in API mode; each step her OK.
+- Yuhan, 2026-12-11: "push to dev and go ahead": `dev` pushed through da6f4f4. 2b-4 prep done: DESIGN 11.3 "2b-4 details" (steps and rollback), version 0.3.0, CHANGELOG, README; commit 4a6d44b pushed, CI run 48734213081 green (backend 388, web 316 locally). Server checked read-only: CORS already `https://byhanita.github.io`, `git` installed.
+- Next action: Yuhan's OK for the release steps (DESIGN 11.3 2b-4, steps 2-6: `release.sh 0.3.0` + push `main`/tag/`dev`, server to the tag, GitHub Release with the v0.2.0 `archive.json`, variable `FANCHIVE_API_BASE`, pages run, live check). After 2026-12-12 03:15 UTC: `tail ~/backups/backup.log` on the server. The 429 zh text (搜索太频繁了 / 请等几秒再试。) is still for her to review.
 
 ## Project
 
