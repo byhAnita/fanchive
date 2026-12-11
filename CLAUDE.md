@@ -168,7 +168,7 @@ cd backend && uv run fanchive crawl --pack ../packs/lina.yaml --source lina_weib
 cd backend && uv run alembic upgrade head --sql   # print the schema SQL, no database needed
 cd backend && uv run alembic upgrade head          # apply migrations to $DATABASE_URL
 docker compose exec db createdb -U fanchive fanchive_test   # once: the integration-test database
-cd backend && uv run fanchive load --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # newest finished run into $DATABASE_URL
+cd backend && uv run fanchive load --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # newest finished run into $DATABASE_URL (then `fanchive embed --model e5-small`: semantic search reads stored vectors)
 cd backend && TEST_DATABASE_URL=... uv run pytest  # also runs tests/integration/ (name must end in _test)
 cd backend && uv run fanchive search --all 厉娜 --from 2008 --to 2009   # search $DATABASE_URL; also --any --not --regex --source --page
 cd backend && uv run fanchive serve    # API on 127.0.0.1:8000 from $DATABASE_URL; docs at /api/docs; reads API_CORS_ORIGINS, SEARCH_TIMEOUT_MS
