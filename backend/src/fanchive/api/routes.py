@@ -10,7 +10,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import Engine
 
 from fanchive.api.catalog import get_document, list_sources, ping
-from fanchive.api.schemas import DocumentOut, Health, ServiceUnavailable, SourceOut
+from fanchive.api.ratelimit import TokenBucketLimiter, client_key
+from fanchive.api.schemas import (
+    DocumentOut,
+    Health,
+    ServiceUnavailable,
+    SourceOut,
+    TooManyRequests,
+)
 from fanchive.api.settings import ApiSettings
 from fanchive.search.query import SearchQuery
 from fanchive.search.service import SearchPage, search
@@ -40,11 +47,21 @@ def _cacheable(response: Response) -> None:
     response.headers["Cache-Control"] = CACHE_PUBLIC
 
 
+def _search_limit(request: Request) -> None:
+    """One token per search for this client (DESIGN 11.3); RateLimited -> 429 in app.py."""
+    limiter: TokenBucketLimiter = request.app.state.search_limiter
+    limiter.check(client_key(request.client.host if request.client else None))
+
+
 EngineDep = Annotated[Engine, Depends(_engine)]
 Cacheable = Depends(_cacheable)
 
 
-@router.get("/search", dependencies=[Cacheable])
+@router.get(
+    "/search",
+    dependencies=[Depends(_search_limit), Cacheable],
+    responses={429: {"model": TooManyRequests, "description": "too many searches"}},
+)
 def search_documents(
     query: Annotated[SearchQuery, Query()],
     engine: EngineDep,

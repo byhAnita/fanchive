@@ -21,10 +21,23 @@ services:
   api:
     build: ./backend
     restart: unless-stopped
+    # Trust X-Forwarded-For only from Caddy's fixed addresses (below), so the rate
+    # limit sees the real client (DESIGN 11.3, 2b-3 details).
+    command:
+      - fanchive
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --forwarded-allow-ips
+      - 172.30.0.10,fd00:fa::10
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:?set API_CORS_ORIGINS}
       SEARCH_TIMEOUT_MS: ${SEARCH_TIMEOUT_MS:-2000}
+      SEARCH_RATE_PER_MINUTE: ${SEARCH_RATE_PER_MINUTE:-30}
+      SEARCH_BURST: ${SEARCH_BURST:-30}
     depends_on:
       db:
         condition: service_healthy
@@ -42,8 +55,22 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+        ipv6_address: fd00:fa::10
     depends_on:
       - api
+
+# IPv6 on the network: without it Docker's userland proxy forwards IPv6 clients and
+# Caddy sees them all as the gateway address (measured 2026-12-11, DESIGN 11.3).
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+        - subnet: fd00:fa::/64
 
 volumes:
   pgdata:

@@ -96,6 +96,8 @@
   "error.database.body": "The server's database did not answer. Try again later.",
   "error.timeout.title": "This search took too long and was stopped",
   "error.timeout.body": "Usually the regular expression is too broad. Make it more specific, or add years or a source.",
+  "error.rateLimited.title": "Too many searches",
+  "error.rateLimited.body": "Please wait a few seconds and try again.",
   "error.offline.title": "You are offline",
   "error.offline.body": "The app opens offline, but searching needs a connection.",
   "error.offline.bodyStatic": "The app opens offline, but browsing and reading need a connection.",

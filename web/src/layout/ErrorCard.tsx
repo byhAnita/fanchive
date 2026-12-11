@@ -11,6 +11,7 @@ import styles from "./ErrorCard.module.css";
 const TEXT: Record<Exclude<Problem["kind"], "bad_query" | "unknown">, [MessageKey, MessageKey]> = {
   database: ["error.database.title", "error.database.body"],
   timeout: ["error.timeout.title", "error.timeout.body"],
+  rate_limited: ["error.rateLimited.title", "error.rateLimited.body"],
   not_found: ["error.notFound.title", "error.notFound.body"],
   // Static mode: year views and posts come from archive.json, which is not
   // cached, so offline loses reading too, not only search (DESIGN 11.2).

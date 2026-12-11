@@ -25,5 +25,5 @@ USER fanchive
 
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-# --proxy-headers is not set yet: per-IP rate limiting (2b-3) decides which proxy to trust.
+# docker-compose.prod.yml overrides this to trust Caddy's X-Forwarded-For (DESIGN 11.3).
 CMD ["fanchive", "serve", "--host", "0.0.0.0", "--port", "8000"]
