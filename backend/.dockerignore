@@ -1,0 +1,10 @@
+.venv/
+tests/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.python-version
+**/__pycache__/
+.env
+.env.*

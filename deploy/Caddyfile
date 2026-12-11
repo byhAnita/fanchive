@@ -1,0 +1,11 @@
+# Caddy in docker-compose.prod.yml (DESIGN 11.3). HTTPS certificate for API_HOST is automatic
+# (Let's Encrypt for a public name, Caddy's own local CA for localhost).
+{$API_HOST} {
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		respond "Not found" 404
+	}
+}
