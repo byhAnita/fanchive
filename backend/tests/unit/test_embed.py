@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
+import subprocess
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -344,3 +347,31 @@ def test_load_tokenizer_reads_the_file_the_way_the_spec_says(tmp_path) -> None:
 )
 def test_embed_input_joins_title_and_text(title, text, expected) -> None:
     assert embed_input(title, text) == expected
+
+
+def test_onnxruntime_is_imported_with_its_telemetry_off(tmp_path):
+    # Its Linux build reports to Microsoft unless ORT_DISABLE_TELEMETRY is set when
+    # it is imported (DESIGN 10.1 step 4 action 1). A fresh interpreter, so an
+    # onnxruntime imported earlier in this session cannot hide the order; a stand-in
+    # module records what the real one would have read.
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    seen = tmp_path / "seen.txt"
+    (fake / "onnxruntime.py").write_text(
+        "import os, pathlib\n"
+        f"value = os.environ.get('ORT_DISABLE_TELEMETRY', 'unset')\n"
+        f"pathlib.Path({str(seen)!r}).write_text(value)\n"
+    )
+    script = (
+        "import sys, pathlib\n"
+        f"sys.path.insert(0, {str(fake)!r})\n"
+        "from fanchive.embed.encoder import ModelMissing, load_encoder\n"
+        "from fanchive.embed.specs import SPECS\n"
+        "try:\n"
+        f"    load_encoder(SPECS['e5-small'], pathlib.Path({str(tmp_path / 'none')!r}))\n"
+        "except ModelMissing:\n"
+        "    pass\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+    subprocess.run([sys.executable, "-c", script], check=True, env=env, timeout=60)
+    assert seen.read_text() == "1"

@@ -10,6 +10,7 @@ Phase 3 of the [roadmap](docs/ROADMAP.md), first part: **search by meaning** ([D
 
 - `/api/search?q=...&sort=semantic` ranks the 50 posts closest to the text: keyword matches and a small multilingual embedding model (e5-small), fused by rank. A paraphrase or an English query now finds posts that share no word with it.
 - The model loads when `fanchive serve` starts (`SEMANTIC_MODEL`, `MODELS_DIR`). The server refuses to start when no post has a vector; with the model off, the ranking answers 503 `semantic_unavailable` and keyword search is unchanged.
+- The embedding runtime (ONNX Runtime) no longer sends usage telemetry to Microsoft: its Linux build did so by default, found by a packet capture.
 
 ### Web app
 

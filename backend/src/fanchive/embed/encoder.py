@@ -9,6 +9,7 @@ first token), and scale to length 1. With unit vectors, cosine distance is
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,7 @@ from fanchive.embed.fetch import missing_files, model_dir
 from fanchive.embed.specs import Kind, ModelSpec
 
 BATCH = 16
+ORT_TELEMETRY_OFF = "ORT_DISABLE_TELEMETRY"
 PAD_TOKENS = ("<pad>", "[PAD]")
 
 # XLM-R's ids around its sentencepiece model (DESIGN 10.1, step 1b): four specials
@@ -160,7 +162,10 @@ def unit(vectors: NDArray[np.float32]) -> NDArray[np.float32]:
 
 def load_encoder(spec: ModelSpec, models_dir: Path) -> Encoder:
     """The real thing: files from `fanchive models fetch`, run on the CPU."""
-    import onnxruntime as ort  # imported here: the API never loads a model today
+    # Its Linux build reports to Microsoft unless this is set when it is imported
+    # (packet capture, DESIGN 10.1 step 4 action 1). Imported here and nowhere else.
+    os.environ[ORT_TELEMETRY_OFF] = "1"
+    import onnxruntime as ort
 
     if missing := missing_files(models_dir, spec):
         names = ", ".join(f.path for f in missing)
