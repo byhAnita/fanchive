@@ -115,7 +115,8 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-11: OK'd pushing the v0.3.0 docs; `dev` pushed.
 - Not verified: the live app on a phone and from mainland China; the first nightly cron backup (after 2026-12-12 03:15 UTC: `tail ~/backups/backup.log` on the server). 429 zh text approved by Yuhan, 2026-12-11 (搜索太频繁了，请等几秒再试。 = the card's title and body; no code change).
 - Yuhan, 2026-12-11: Phase 3 next. Drafted (committed, not pushed): the Phase 3 plan in DESIGN 10.1, from measured document lengths (Weibo median 15 characters, whole archive about 12,000). Recommends eval sets first, then a small multilingual embedding model on the server, chosen by measurement (bge-m3 does not fit 2 GB).
-- Next action: Yuhan answers the asks at the end of DESIGN 10.1; then 3-1 (eval sets).
+- Yuhan, 2026-12-11: embedding option B (small multilingual model on the server; bge-m3 is scored on the laptop only as a comparison); OK'd pushing the plan.
+- Next action: 3-1 (eval sets). Still open from DESIGN 10.1: which LLM providers she has keys for.
 
 ## Project
 

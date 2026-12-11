@@ -742,7 +742,7 @@ What follows from that:
 | **B. Small multilingual model on the server** (for example `multilingual-e5-small`, about 118M parameters, through ONNX Runtime) | our server | **likely**, a few hundred MB (**calculation from parameter count**, to be measured with `docker stats`) | no key, no per-query cost, queries stay on our server; weaker than bge-m3 on paper |
 | C. bge-m3 on a bigger instance | our server | needs 4 GB or more (about 568M parameters, ~2.3 GB of weights in fp32) | best model on paper; a paid instance change (price **unverified**) |
 
-**Recommendation: B, decided by measurement.** In 3-2 the documents are embedded on the laptop by both bge-m3 and the small model, and both are scored on the search eval set. If bge-m3 wins by a wide margin, C or A comes back to you with the numbers. A zh-only model (`bge-small-zh`) is ruled out because the PWA is zh/en and an English query should find Chinese posts.
+**Decided (Yuhan, 2026-12-11): B**, the small model on the server. **Recommendation: B, decided by measurement.** In 3-2 the documents are embedded on the laptop by both bge-m3 and the small model, and both are scored on the search eval set. If bge-m3 wins by a wide margin, C or A comes back to you with the numbers. A zh-only model (`bge-small-zh`) is ruled out because the PWA is zh/en and an English query should find Chinese posts.
 
 **pgvector** keeps principle 3 (one database). It needs the `pgvector/pgvector:pg16` image instead of `postgres:16` on the laptop, in CI and on the server, so it gets an ADR (`docs/adr/0002-pgvector.md`, as CLAUDE.md requires for infrastructure) and a migration (`0003`: `embedding vector(N)` plus the model id that made it). At 325 rows an exact scan is fine; no index until a measurement asks for one.
 
@@ -772,7 +772,7 @@ What follows from that:
 **What I need from you:**
 
 - OK on this plan and the batch order.
-- The embedding choice: B with the measurement (recommended), or A or C now.
+- ~~The embedding choice~~: B (Yuhan, 2026-12-11).
 - Which LLM providers you have keys for (for the eval, and for the server's provider list).
 - Your time for 3-1: checking about 30 search judgements and 60 claim labels.
 - Each red line as it comes: the ADR and image change (laptop, CI, server), migration 0003, new dependencies (the ONNX embedding package and the `openai` client), the server deploy.
