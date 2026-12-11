@@ -21,6 +21,7 @@ const TEXT: Record<Exclude<Problem["kind"], "bad_query" | "unknown">, [MessageKe
   ],
   unreachable: ["error.unreachable.title", "error.unreachable.body"],
   search_unavailable: ["error.searchLater.title", "error.searchLater.body"],
+  semantic_unavailable: ["error.semanticOff.title", "error.semanticOff.body"],
 };
 
 export function ErrorCard({ problem, onRetry }: { problem: Problem; onRetry?: () => void }) {

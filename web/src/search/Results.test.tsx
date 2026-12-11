@@ -127,6 +127,82 @@ describe("Results page", () => {
   });
 });
 
+describe("Results ranked by relevance (DESIGN 10.1 step 3)", () => {
+  it("sends q as typed, shows it in the bar and counts a ranking, not matches", async () => {
+    const calls = stubApi({ "/api/sources": [200, SOURCES], "/api/search": [200, page(results(2), { total: 50 })] });
+    renderRoute("/search?q=a%20%20b&sort=semantic");
+    await screen.findByText(format(zh["results.rankedCount"], { n: 50 }));
+    expect(screen.queryByText(format(zh["results.count"], { n: 50 }))).toBeNull();
+    expect(searchCalls(calls)).toEqual(["q=a++b&sort=semantic"]);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("a  b");
+  });
+
+  it("offers the three orders, each moving the text between q and all", async () => {
+    stubApi({ "/api/sources": [200, SOURCES], "/api/search": [200, page(results(1))] });
+    renderRoute("/search?q=a+b&sort=semantic&page=2");
+    const order = await screen.findByRole("navigation", { name: zh["results.sort"] });
+    const href = (key: "results.sort.semantic" | "results.sort.oldest" | "results.sort.newest") =>
+      within(order).getByRole("link", { name: zh[key] }).getAttribute("href");
+    expect(within(order).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      zh["results.sort.semantic"],
+      zh["results.sort.oldest"],
+      zh["results.sort.newest"],
+    ]);
+    expect(href("results.sort.semantic")).toBe("/search?q=a+b&sort=semantic");
+    expect(href("results.sort.newest")).toBe("/search?all=a&all=b");
+    expect(href("results.sort.oldest")).toBe("/search?all=a&all=b&sort=oldest");
+  });
+
+  it("offers the ranking from date order only when it drops nothing", async () => {
+    stubApi({ "/api/sources": [200, SOURCES], "/api/search": [200, page(results(1))] });
+    const first = renderRoute("/search?all=a&all=b");
+    const order = await screen.findByRole("navigation", { name: zh["results.sort"] });
+    expect(within(order).getByRole("link", { name: zh["results.sort.semantic"] }).getAttribute("href")).toBe(
+      "/search?q=a+b&sort=semantic",
+    );
+    first.unmount();
+    for (const url of ["/search?all=a&not=b", "/search?from=2008&to=2008&sort=oldest"]) {
+      const view = renderRoute(url);
+      const nav = await screen.findByRole("navigation", { name: zh["results.sort"] });
+      expect(within(nav).queryByRole("link", { name: zh["results.sort.semantic"] }), url).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("keeps the ranking when the bar is searched again", async () => {
+    stubApi({ "/api/sources": [200, SOURCES], "/api/search": [200, page([])] });
+    const { router } = renderRoute("/search?q=a&sort=semantic&from=2008&page=2");
+    const box = await screen.findByRole("searchbox");
+    fireEvent.change(box, { target: { value: " c d " } });
+    fireEvent.submit(box.closest("form")!);
+    await waitFor(() => expect(router.state.location.search).toBe("?q=c+d&from=2008&sort=semantic"));
+  });
+
+  it("shows an error on q under the search bar", async () => {
+    stubApi({
+      "/api/sources": [200, SOURCES],
+      "/api/search": [422, { detail: [{ loc: ["query", "q"], type: "string_too_long", msg: "too long" }] }],
+    });
+    renderRoute("/search?q=x&sort=semantic");
+    await waitFor(() => expect(screen.getByRole("searchbox").getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById("search-error")?.textContent).toContain("too long");
+  });
+
+  it("says when the ranking is off, with the same search newest first, no retry", async () => {
+    stubApi({
+      "/api/sources": [200, SOURCES],
+      "/api/search": [503, { detail: "d", type: "semantic_unavailable" }],
+    });
+    renderRoute("/search?q=a+b&sort=semantic&from=2008");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(zh["error.semanticOff.title"]);
+    expect(within(alert).queryByRole("button", { name: zh["error.retry"] })).toBeNull();
+    expect(screen.getByRole("link", { name: zh["error.semanticOff.newest"] }).getAttribute("href")).toBe(
+      "/search?all=a&all=b&from=2008",
+    );
+  });
+});
+
 describe("Results errors", () => {
   const bad = (loc: string[], type: string, msg: string) => [422, { detail: [{ loc, type, msg }] }] as [number, unknown];
 

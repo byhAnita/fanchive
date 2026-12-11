@@ -34,6 +34,9 @@ describe("describeError", () => {
   it("tells the two 503s apart by type, never by detail text", () => {
     expect(describeError(api(503, { detail: "?", type: "database_unavailable" }), true)).toEqual({ kind: "database" });
     expect(describeError(api(503, { detail: "?", type: "search_timeout" }), true)).toEqual({ kind: "timeout" });
+    expect(describeError(api(503, { detail: "?", type: "semantic_unavailable" }), true)).toEqual({
+      kind: "semantic_unavailable",
+    });
     expect(describeError(api(503, { detail: "search_timeout" }), true)).toEqual({ kind: "unknown", status: 503 });
     expect(describeError(api(503, null), true)).toEqual({ kind: "unknown", status: 503 });
   });
@@ -72,5 +75,6 @@ describe("canRetry", () => {
     expect(canRetry({ kind: "not_found" })).toBe(false);
     expect(canRetry({ kind: "bad_query", fields: [] })).toBe(false);
     expect(canRetry({ kind: "offline" })).toBe(false);
+    expect(canRetry({ kind: "semantic_unavailable" })).toBe(false);
   });
 });

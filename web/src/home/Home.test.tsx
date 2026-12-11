@@ -14,8 +14,8 @@ async function searchFromHome(text: string) {
 }
 
 describe("Home search box", () => {
-  it("searches the typed words, newest first", async () => {
-    expect(await searchFromHome("a\u3000b")).toBe("?all=a&all=b");
+  it("searches the typed text ranked by relevance, as typed (DESIGN 10.1 step 3)", async () => {
+    expect(await searchFromHome(" a\u3000b ")).toBe("?q=a%E3%80%80b&sort=semantic");
   });
 
   it("opens everything oldest first when empty", async () => {

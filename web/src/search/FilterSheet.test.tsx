@@ -84,6 +84,36 @@ describe("FilterSheet", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?all=a&sort=oldest"));
   });
 
+  it("offers the ranking only with text, and hides any / not / regex while it is chosen", async () => {
+    const plain = await openSheet("/search?from=2007");
+    expect(within(plain.sheet).queryByRole("radio", { name: zh["results.sort.semantic"] })).toBeNull();
+    plain.unmount();
+
+    const { sheet } = await openSheet("/search?all=a&any=b");
+    const words = () => within(sheet).queryByRole("textbox", { name: new RegExp(zh["sheet.any"]) });
+    expect(words()).not.toBeNull();
+    expect(within(sheet).queryByText(zh["sheet.rankedNote"])).toBeNull();
+    fireEvent.click(within(sheet).getByRole("radio", { name: zh["results.sort.semantic"] }));
+    expect(words()).toBeNull();
+    expect(within(sheet).queryByRole("textbox", { name: new RegExp(zh["sheet.regex"]) })).toBeNull();
+    expect(within(sheet).getByText(zh["sheet.rankedNote"])).toBeDefined();
+  });
+
+  it("into the ranking: all terms become q and any / not / regex go", async () => {
+    const { sheet, router } = await openSheet("/search?all=a&all=b&any=c&regex=d&from=2007&page=3");
+    fireEvent.click(within(sheet).getByRole("radio", { name: zh["results.sort.semantic"] }));
+    fireEvent.click(within(sheet).getByRole("button", { name: zh["sheet.apply"] }));
+    await waitFor(() => expect(router.state.location.search).toBe("?q=a+b&from=2007&sort=semantic"));
+  });
+
+  it("out of the ranking: q becomes all terms", async () => {
+    const { sheet, router } = await openSheet("/search?q=a+b&sort=semantic&page=2");
+    expect(within(sheet).getByRole<HTMLInputElement>("radio", { name: zh["results.sort.semantic"] }).checked).toBe(true);
+    fireEvent.click(within(sheet).getByRole("radio", { name: zh["results.sort.oldest"] }));
+    fireEvent.click(within(sheet).getByRole("button", { name: zh["sheet.apply"] }));
+    await waitFor(() => expect(router.state.location.search).toBe("?all=a&all=b&sort=oldest"));
+  });
+
   it("marks the filter button when a sheet field is set", async () => {
     stubApi({ "/api/sources": [200, SOURCES], "/api/search": [200, page([])] });
     renderRoute("/search?all=a&not=b");

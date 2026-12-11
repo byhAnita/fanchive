@@ -18,8 +18,18 @@ import { filterChoices, sourceName } from "./filters";
 import { Pager, pageCount } from "./Pager";
 import { ResultCard } from "./ResultCard";
 import { FiltersButton, SearchBar } from "./SearchBar";
-import { parseSearch, plainYear, searchHref, searchParams, sheetActive, splitTerms } from "./url";
-import type { SearchQuery } from "./url";
+import {
+  canRank,
+  fieldText,
+  parseSearch,
+  plainYear,
+  searchHref,
+  searchParams,
+  sheetActive,
+  withSort,
+  withText,
+} from "./url";
+import type { SearchQuery, Sort } from "./url";
 import styles from "./Results.module.css";
 
 export function Results() {
@@ -58,6 +68,17 @@ export function withoutTerms(query: SearchQuery): SearchQuery {
   return { ...query, all: [], any: [], not: [], regex: null, page: 1 };
 }
 
+const SORT_LABEL = {
+  semantic: "results.sort.semantic",
+  oldest: "results.sort.oldest",
+  newest: "results.sort.newest",
+} as const;
+
+/** The orders the results page offers: relevance only where it drops nothing (url.ts canRank). */
+export function sortChoices(query: SearchQuery): Sort[] {
+  return !IS_STATIC && canRank(query) ? ["semantic", "oldest", "newest"] : ["oldest", "newest"];
+}
+
 /** Each source's documents in `year`, for the year view's count line. */
 function yearSources(sources: readonly SourceOut[], year: number) {
   return sources
@@ -87,8 +108,9 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
   const online = useOnline(retry);
   const problem = state.status === "error" ? describeError(state.error, online) : null;
   const fieldErrors: FieldError[] = problem?.kind === "bad_query" ? problem.fields : [];
-  const barErrors = fieldErrors.filter((e) => e.field === "all");
-  const sheetErrors = fieldErrors.filter((e) => e.field !== "all");
+  const inBar = (e: FieldError) => e.field === "all" || e.field === "q";
+  const barErrors = fieldErrors.filter(inBar);
+  const sheetErrors = fieldErrors.filter((e) => !inBar(e));
 
   const go = (next: SearchQuery) => void navigate(searchHref(next));
   const year = plainYear(query);
@@ -102,8 +124,8 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
         </div>
       ) : (
         <SearchBar
-          initial={query.all.join(" ")}
-          onSearch={(text) => go({ ...query, all: splitTerms(text), page: 1 })}
+          initial={fieldText(query)}
+          onSearch={(text) => go(withText(query, text))}
           onFilters={() => setSheetOpen(true)}
           filtersOn={sheetActive(query)}
           errors={barErrors}
@@ -125,6 +147,11 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
           {t("error.searchLater.browse")}
         </Link>
       )}
+      {problem?.kind === "semantic_unavailable" && (
+        <Link className={styles.browseLink} to={searchHref(withSort(query, "newest"))}>
+          {t("error.semanticOff.newest")}
+        </Link>
+      )}
 
       {state.status === "loading" && (
         <ol className={styles.list} aria-busy="true" aria-label={t("results.loading")}>
@@ -144,7 +171,9 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
             <p className={styles.count}>
               {year !== null
                 ? t("results.yearCount", { year, n: state.data.total })
-                : t("results.count", { n: state.data.total })}
+                : query.sort === "semantic"
+                  ? t("results.rankedCount", { n: state.data.total })
+                  : t("results.count", { n: state.data.total })}
               {year !== null &&
                 sources &&
                 yearSources(sources, year).map((s) => (
@@ -154,14 +183,14 @@ function SearchView({ query, sourcesState, here }: ViewProps) {
                 ))}
             </p>
             <nav className={ui.segmented} aria-label={t("results.sort")}>
-              {(["oldest", "newest"] as const).map((sort) => (
+              {sortChoices(query).map((sort) => (
                 <Link
                   key={sort}
                   className={ui.segment}
-                  to={searchHref({ ...query, sort, page: 1 })}
+                  to={searchHref(withSort(query, sort))}
                   aria-current={query.sort === sort ? "true" : undefined}
                 >
-                  {t(sort === "newest" ? "results.sort.newest" : "results.sort.oldest")}
+                  {t(SORT_LABEL[sort])}
                 </Link>
               ))}
             </nav>

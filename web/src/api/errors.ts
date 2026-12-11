@@ -21,6 +21,7 @@ export type Problem =
   | { kind: "offline" }
   | { kind: "unreachable" }
   | { kind: "search_unavailable" }
+  | { kind: "semantic_unavailable" }
   | { kind: "unknown"; status: number | null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -74,6 +75,9 @@ export function describeError(error: unknown, online: boolean, notFoundOn422 = f
     }
     if (error.body.type === "search_timeout") {
       return { kind: "timeout" };
+    }
+    if (error.body.type === "semantic_unavailable") {
+      return { kind: "semantic_unavailable" };
     }
   }
   if (error.status === 429 && isRecord(error.body) && error.body.type === "rate_limited") {

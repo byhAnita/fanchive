@@ -2,6 +2,20 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
+## Unreleased
+
+Phase 3 of the [roadmap](docs/ROADMAP.md), first part: **search by meaning** ([DESIGN.md](docs/DESIGN.md) §10.1). Not on the server yet.
+
+### API
+
+- `/api/search?q=...&sort=semantic` ranks the 50 posts closest to the text: keyword matches and a small multilingual embedding model (e5-small), fused by rank. A paraphrase or an English query now finds posts that share no word with it.
+- The model loads when `fanchive serve` starts (`SEMANTIC_MODEL`, `MODELS_DIR`). The server refuses to start when no post has a vector; with the model off, the ranking answers 503 `semantic_unavailable` and keyword search is unchanged.
+
+### Web app
+
+- The home search box ranks by relevance (最相关在前). The results page offers 最相关在前 / 最早在前 / 最新在前 and moves the words between the two kinds of search; the count line says "按相关度排列的前 N 条".
+- When the server cannot rank, the app says so and links the same words newest first.
+
 ## 0.3.0 (2026-12-11)
 
 Phase 2b of the [roadmap](docs/ROADMAP.md): **search is back online**. The API runs on a small server (AWS Lightsail, Stockholm) behind Caddy with HTTPS, and the web app on GitHub Pages calls it ([DESIGN.md](docs/DESIGN.md) §11.3).

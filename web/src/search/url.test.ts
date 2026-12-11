@@ -3,12 +3,16 @@ import { FROM_START_HREF, yearHref } from "../home/strip";
 import {
   EMPTY_QUERY,
   boxQuery,
+  canRank,
+  fieldText,
   parseSearch,
   plainYear,
   searchHref,
   searchParams,
   sheetActive,
   splitTerms,
+  withSort,
+  withText,
 } from "./url";
 import type { SearchQuery } from "./url";
 
@@ -29,6 +33,7 @@ describe("URL and query", () => {
     { ...EMPTY_QUERY, from: 2007, to: 2009, source: ["s1", "s2"] },
     { ...EMPTY_QUERY, platform: ["weibo"], role: ["idol"], lang: ["zh"] },
     { ...EMPTY_QUERY, all: ["100%", "a&b=c"], regex: "^\\d+ $" },
+    { ...EMPTY_QUERY, q: "  a\u3000b & c=d ", sort: "semantic", from: 2008, page: 2 },
   ];
 
   it("reads back every query it writes", () => {
@@ -56,6 +61,7 @@ describe("URL and query", () => {
     expect(parse("from=20x8").problems).toEqual(["from"]);
     expect(parse("to=").problems).toEqual(["to"]);
     expect(parse("regex=a&regex=b").problems).toEqual(["regex"]);
+    expect(parse("q=a&q=b").problems).toEqual(["q"]);
   });
 
   it("reads a good URL without problems", () => {
@@ -76,9 +82,39 @@ describe("links the app makes", () => {
     expect(FROM_START_HREF).toBe("/search?sort=oldest");
   });
 
-  it("the home box: terms newest first, an empty box everything oldest first", () => {
-    expect(boxQuery(" a\u3000b ")).toEqual({ ...EMPTY_QUERY, all: ["a", "b"] });
+  it("the home box: the text ranked by relevance, an empty box everything oldest first", () => {
+    expect(boxQuery(" a\u3000b ")).toEqual({ ...EMPTY_QUERY, q: "a\u3000b", sort: "semantic" });
+    expect(searchHref(boxQuery(" a b "))).toBe("/search?q=a+b&sort=semantic");
     expect(searchHref(boxQuery("  "))).toBe(FROM_START_HREF);
+  });
+});
+
+describe("text and order", () => {
+  const ranked: SearchQuery = { ...EMPTY_QUERY, q: "a  b", sort: "semantic", from: 2008, page: 3 };
+  const dated: SearchQuery = { ...EMPTY_QUERY, all: ["a", "b"], sort: "oldest", from: 2008, page: 3 };
+
+  it("the search field: q as typed when ranked, all terms in date order, page back to 1", () => {
+    expect(withText(ranked, " x\u3000y ")).toEqual({ ...ranked, q: "x\u3000y", page: 1 });
+    expect(withText(dated, " x\u3000y ")).toEqual({ ...dated, all: ["x", "y"], page: 1 });
+    expect(withText(ranked, "  ")).toEqual({ ...ranked, q: null, sort: "oldest", page: 1 });
+    expect(fieldText(ranked)).toBe("a  b");
+    expect(fieldText(dated)).toBe("a b");
+  });
+
+  it("moves the text between q and all when the order changes", () => {
+    expect(withSort(ranked, "newest")).toEqual({ ...ranked, q: null, all: ["a", "b"], sort: "newest", page: 1 });
+    expect(withSort(dated, "semantic")).toEqual({ ...dated, all: [], q: "a b", sort: "semantic", page: 1 });
+    expect(withSort(dated, "newest")).toEqual({ ...dated, sort: "newest", page: 1 });
+    expect(withSort(ranked, "semantic")).toEqual({ ...ranked, page: 1 });
+  });
+
+  it("offers the ranking only when it drops nothing", () => {
+    expect(canRank(ranked)).toBe(true);
+    expect(canRank(dated)).toBe(true);
+    expect(canRank({ ...dated, all: [] })).toBe(false);
+    expect(canRank({ ...dated, any: ["x"] })).toBe(false);
+    expect(canRank({ ...dated, not: ["x"] })).toBe(false);
+    expect(canRank({ ...dated, regex: "x" })).toBe(false);
   });
 });
 
@@ -90,6 +126,7 @@ describe("plainYear and sheetActive", () => {
     expect(plainYear({ ...EMPTY_QUERY, from: 2008, to: 2008, all: ["a"] })).toBeNull();
     expect(plainYear({ ...EMPTY_QUERY, from: 2008, to: 2008, source: ["s"] })).toBeNull();
     expect(plainYear({ ...EMPTY_QUERY, from: 2008, to: 2008, regex: "a" })).toBeNull();
+    expect(plainYear({ ...EMPTY_QUERY, from: 2008, to: 2008, q: "a", sort: "semantic" })).toBeNull();
   });
 
   it("marks the filter button for each sheet field, not for the search box or sort", () => {

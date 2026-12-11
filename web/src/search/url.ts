@@ -1,9 +1,11 @@
 // The search URL is the query (DESIGN 9.2 7b/7c): the same parameter names as
 // the API, so a shared link is the search. One module maps URL to query and back.
 
-export type Sort = "newest" | "oldest";
+export type Sort = "newest" | "oldest" | "semantic";
 
 export interface SearchQuery {
+  /** Free text as typed, ranked by relevance; only with sort=semantic (DESIGN 10.1 step 2). */
+  q: string | null;
   all: string[];
   any: string[];
   not: string[];
@@ -19,6 +21,7 @@ export interface SearchQuery {
 }
 
 export const EMPTY_QUERY: SearchQuery = {
+  q: null,
   all: [],
   any: [],
   not: [],
@@ -35,7 +38,7 @@ export const EMPTY_QUERY: SearchQuery = {
 
 const LISTS = ["all", "any", "not", "platform", "source", "role", "lang"] as const;
 type ListKey = (typeof LISTS)[number];
-const SINGLES = ["regex", "from", "to", "sort", "page"] as const;
+const SINGLES = ["q", "regex", "from", "to", "sort", "page"] as const;
 const KNOWN: ReadonlySet<string> = new Set<string>([...LISTS, ...SINGLES]);
 
 /**
@@ -73,6 +76,7 @@ export function parseSearch(params: URLSearchParams): { query: SearchQuery; prob
     }
     return values.length === 1 ? values[0]! : null;
   };
+  query.q = single("q");
   query.regex = single("regex");
   for (const key of ["from", "to"] as const) {
     const raw = single(key);
@@ -84,7 +88,7 @@ export function parseSearch(params: URLSearchParams): { query: SearchQuery; prob
     }
   }
   const sort = single("sort");
-  if (sort === "newest" || sort === "oldest") {
+  if (sort === "newest" || sort === "oldest" || sort === "semantic") {
     query.sort = sort;
   } else if (sort !== null) {
     problems.add("sort");
@@ -104,6 +108,9 @@ export function parseSearch(params: URLSearchParams): { query: SearchQuery; prob
 /** The URL (and API) parameters for a query; defaults are left out. */
 export function searchParams(query: SearchQuery): URLSearchParams {
   const params = new URLSearchParams();
+  if (query.q !== null) {
+    params.set("q", query.q);
+  }
   const add = (key: ListKey) => {
     for (const value of query[key]) {
       params.append(key, value);
@@ -139,10 +146,62 @@ export function searchHref(query: SearchQuery): string {
   return params === "" ? "/search" : `/search?${params}`;
 }
 
-/** The query the home search box makes: terms, or everything oldest first. */
+/**
+ * The query the home search box makes: the text ranked by relevance (DESIGN 10.1
+ * step 3), or everything oldest first when the box is empty.
+ */
 export function boxQuery(text: string): SearchQuery {
-  const all = splitTerms(text);
-  return all.length > 0 ? { ...EMPTY_QUERY, all } : { ...EMPTY_QUERY, sort: "oldest" };
+  return withText(EMPTY_QUERY, text, "semantic");
+}
+
+/**
+ * The query after the search field is submitted with `text`, page back to 1.
+ * Ranked by relevance, the text goes to `q` as typed (trimmed only: the model was
+ * measured on raw text); in date order it is split into `all` terms. Empty text
+ * leaves no text, so a relevance ranking falls back to oldest first.
+ */
+export function withText(query: SearchQuery, text: string, sort: Sort = query.sort): SearchQuery {
+  const trimmed = text.trim();
+  if (sort === "semantic") {
+    return trimmed === ""
+      ? { ...query, q: null, all: [], sort: "oldest", page: 1 }
+      : { ...query, q: trimmed, all: [], sort, page: 1 };
+  }
+  return { ...query, q: null, all: splitTerms(trimmed), sort, page: 1 };
+}
+
+/**
+ * Whether the relevance ranking can be offered without dropping a condition:
+ * words to rank, and none of any / not / regex, which the ranking refuses.
+ */
+export function canRank(query: SearchQuery): boolean {
+  if (query.sort === "semantic") {
+    return true;
+  }
+  return query.all.length > 0 && query.any.length === 0 && query.not.length === 0 && query.regex === null;
+}
+
+/**
+ * The query in another order, page back to 1. Into the relevance ranking the
+ * `all` terms joined by a space become `q`; out of it `q` is split into `all`
+ * terms. Call it into "semantic" only when canRank() says so.
+ */
+export function withSort(query: SearchQuery, sort: Sort): SearchQuery {
+  if (sort === query.sort) {
+    return { ...query, page: 1 };
+  }
+  if (sort === "semantic") {
+    return withText({ ...query, any: [], not: [], regex: null }, query.all.join(" "), sort);
+  }
+  if (query.sort === "semantic") {
+    return withText(query, query.q ?? "", sort);
+  }
+  return { ...query, sort, page: 1 };
+}
+
+/** The text the search field shows for a query. */
+export function fieldText(query: SearchQuery): string {
+  return query.q ?? query.all.join(" ");
 }
 
 /** The year `from` = `to`, when the query is that and nothing else narrows it. */
@@ -151,7 +210,7 @@ export function plainYear(query: SearchQuery): number | null {
     return null;
   }
   const narrowed =
-    query.regex !== null || LISTS.some((key) => query[key].length > 0);
+    query.q !== null || query.regex !== null || LISTS.some((key) => query[key].length > 0);
   return narrowed ? null : query.from;
 }
 
