@@ -69,8 +69,8 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 - [x] Nightly backup on the server, 7 kept, restore checked (DESIGN §11.3 2b-3)
 - [ ] Snapshot export/import (a `pg_dump` + `pg_restore` by hand works for now: Commands in `CLAUDE.md`)
 - [x] Rate limiting (per IPv4 address / IPv6 /64 on `/api/search`) and caching (`max-age=60` since step 6b) (DESIGN §11.3 2b-3)
-- [ ] Go-live (2b-4): `FANCHIVE_API_BASE`, Pages in API mode
-- [ ] Tag `v0.3.0`
+- [ ] Go-live (2b-4): `FANCHIVE_API_BASE`, Pages in API mode (DESIGN §11.3 2b-4)
+- [ ] Version bump to 0.3.0, CHANGELOG, tag `v0.3.0`
 
 ## Phase 3: Semantic search and fact-check agent
 

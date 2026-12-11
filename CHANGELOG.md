@@ -2,6 +2,22 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
+## 0.3.0 (2026-12-11)
+
+Phase 2b of the [roadmap](docs/ROADMAP.md): **search is back online**. The API runs on a small server (AWS Lightsail, Stockholm) behind Caddy with HTTPS, and the web app on GitHub Pages calls it ([DESIGN.md](docs/DESIGN.md) §11.3).
+
+### Server
+
+- `docker-compose.prod.yml`: Postgres 16, the API and Caddy (the only service with open ports; certificate from Let's Encrypt). Checked from 12 cities in mainland China: all answered, round trip about 0.2 s.
+- Search is limited per visitor (IPv4 address, or IPv6 /64): 30 at once, then 30 a minute. Over the limit the API answers 429 with `Retry-After`, and the app says 搜索太频繁了 / Too many searches. The client address comes only from Caddy; a forged `X-Forwarded-For` is ignored.
+- Every JSON answer says `charset=utf-8`, so Chinese text reads correctly when the API is opened in a browser.
+- Nightly database backup (`deploy/backup.sh`), the last 7 kept, each checked with `pg_restore --list`.
+
+### Web app
+
+- Built in API mode: the search box, word filters and advanced search are back.
+- The static-mode archive stays attached to this release, so the site can go back to browse-only by removing one repository variable.
+
 ## 0.2.0 (2026-12-10)
 
 Phase 2a of the [roadmap](docs/ROADMAP.md): the web app goes online on GitHub Pages in **static mode**, browse only, with no server ([DESIGN.md](docs/DESIGN.md) §11.2). Search comes with the server in 0.3.0.
