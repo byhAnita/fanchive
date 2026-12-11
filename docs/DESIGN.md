@@ -856,6 +856,8 @@ Verified from the laptop over the internet: Let's Encrypt certificate for `16-19
 
 Known: the API address is the sslip.io name; a domain later means a new variable value and a rebuild of the PWA (the address is baked in at build time).
 
+**2b-4 done: `v0.3.0` live (2026-12-11, Yuhan: "yes go release").** `dev` 46011b9 CI green (run 48746907837); `release.sh 0.3.0`: `main` 2ed66b9, tag `v0.3.0`, merged back into `dev` fe46f93; all pushed. Server: backup first (98991 bytes), `/opt/fanchive` is now a git checkout of `v0.3.0` (only `DEPLOYED_COMMIT` untracked, `.env.prod` ignored), `up -d --build --wait` all healthy; `/api/openapi.json` says 0.3.0; a search from origin `https://byhanita.github.io` answers 200 with that `Access-Control-Allow-Origin` and `charset=utf-8`. GitHub Release `v0.3.0` with the v0.2.0 `archive.json` (rollback); variable `FANCHIVE_API_BASE` set; pages run 48747270779 green, its log says `API: https://16-192-29-119.sslip.io`. Live check, headless Edge at 390 px: search box on the home page, 忘 gives 5 marked hits, a post opens, About has no browse-only line, service worker in control, every `/api/` call 200 from the server. Seen: one console 404 for `https://byhanita.github.io/favicon.ico` (the browser's own probe at the domain root, outside `/fanchive/`; harmless). Deploy from now on: on the server `git fetch --depth 1 origin tag vX.Y.Z && git checkout -f vX.Y.Z`, `DEPLOYED_COMMIT`, `up -d --build --wait`. **Not verified**: the live app on a phone, and from mainland China.
+
 ## 12. Quality and CI
 
 - Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.
