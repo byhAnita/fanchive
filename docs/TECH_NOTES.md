@@ -501,3 +501,43 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** the search set already says something before 3-2: today's keyword search finds 41 of 45 relevant posts for the 17 exact and variant queries (the 4 misses are on the topic without the word, such as 首张专辑 for 新专辑) and 2 of 44 for the 14 paraphrase and English ones (run on the dev database, 2026-12-11; whole query as one term, all results). That gap is what embeddings must close, and now it is a number. Claims include traps written on purpose: a post that is on the topic but does not settle it (`near`), a gap in the archive (2010-2018) that is not evidence, cross-post inference (an event date from a countdown post).
 
 **Cost:** Claude drafted every line, from the archive only; until Yuhan checks them they are one reader's judgement, and 3-5 refuses unchecked files. 60 claims gives wide error bars (one claim is 2.5 points of test accuracy). Three posts about private disputes and choices are left out on purpose (DESIGN 10.1), so the set does not test the hardest real questions.
+
+## Vectors in Postgres (pgvector), one row per document and model (2026-12-11)
+
+**What:** the `pgvector/pgvector:0.8.7-pg16-trixie` image (official Postgres 16 plus the extension) and a table `embeddings(document_id, model, input_sha256, embedding vector, embedded_at)`. Ranking is `ORDER BY embedding <=> :query` (cosine distance) with the same filters as keyword search. No index: an exact scan of 324 rows. ADR 0002.
+
+**Instead of:** a vector database next to Postgres (a second service to run, back up and keep in step, and the year and source filters copied into it), or numpy over every vector on each query (fine at 324 rows, does not grow). Also instead of a `vector(384)` column on `documents`: that holds one model only, and the comparison needed three side by side.
+
+**Why:** one service and one backup; a filter is a `WHERE` clause shared with keyword search. The image swap was checked first: same Postgres 16.16 and glibc 2.41 as the old image, so the existing volume was reused (a glibc change reorders `en_US.utf8` text and silently corrupts text indexes).
+
+**Cost:** an untyped `vector` column cannot take an HNSW index; when one is needed it is an expression index per model, `((embedding::vector(384))) WHERE model = 'e5-small'`. The image is no longer the plain official one, so a pgvector upgrade is an image change. Reflection did not know the type at first, and the migration drift test then *skipped* that column without failing (a warning only); registering `vector` with the dialect made it compare, checked by a mutant.
+
+## Embedding models run with ONNX Runtime, pinned by file hash (2026-12-11)
+
+**What:** each model is a spec (`embed/specs.py`): Hugging Face repo and commit, the SHA-256 of every file, pooling (mean over real tokens, or the first token), the query and passage prefixes, the token limit. `fanchive models fetch` downloads into `data/models/` and refuses a file whose hash differs. The encoder (`embed/encoder.py`, about 60 lines) tokenises with `tokenizers`, runs the model's ONNX export with `onnxruntime`, pools over the attention mask and scales to length 1.
+
+**Instead of:** `sentence-transformers` (pulls PyTorch, over a gigabyte installed: too much for the 2 GB server), or `fastembed` (hides pooling and prefixes, which are exactly what differs between these three models), or downloading "the latest" files (a model that changes under the same name makes old vectors silently incomparable).
+
+**Why:** the steps that decide quality are in plain sight and tested with a tiny tokenizer and a fake session; the same code runs all three models. Checked against bge-m3's own `sentence_embedding` output: our CLS pooling differs by at most 7e-9. e5 needs `query: ` / `passage: ` in front of the text (its model card); leaving them out is a silent quality loss, so a test pins them.
+
+**Cost:** fp32 e5-small takes about 0.75 GiB in memory after loading, 1.1 GiB at the peak while loading (laptop, Windows): too close for the 2 GB server. The int8 file is the next measurement. `tokenizers` brings `huggingface-hub`, `fsspec`, `hf-xet` and `tqdm` with it, unused by us. `onnxruntime` ships no type information: a mypy override for that module only.
+
+## Hybrid ranking by reciprocal rank fusion (2026-12-11)
+
+**What:** two ranked lists for one query, keyword (documents matching any space-separated term, most terms first) and vector (cosine distance), each cut at 50, fused by RRF: every document scores `1/(60 + rank)` in each list it is in, summed. `search/hybrid.py`.
+
+**Instead of:** vector search alone, or a weighted sum of the two scores. Scores from a keyword count and a cosine distance are on different scales; a weight between them has to be tuned and drifts when the model changes. RRF only uses ranks, so it needs no tuning. `k = 60` is the value from the original paper (Cormack, Clarke and Büttcher, 2009) and keeps rank 1 from dominating.
+
+**Why:** measured on the search set (DESIGN 10.1 "3-2 results"): with e5-small, vector alone 0.87 recall@10, hybrid 0.89, keyword 0.52; on exact queries vector alone loses some keyword hits (0.93) and hybrid keeps them (0.97). With a weaker model the gain is larger: MiniLM vector 0.54, hybrid 0.79.
+
+**Cost:** two queries instead of one. A Chinese query has no spaces, so its keyword side is the whole query as one term (today's search behaviour). No word segmentation for now.
+
+## Retrieval metrics: recall@10 and nDCG@10 (2026-12-11)
+
+**What:** for each query in the search set, recall@10 (the share of its relevant posts in the top 10) and nDCG@10 (the same hits weighted by position, a hit at rank r counting 1/log2(r + 1), divided by the best possible for that query). Means overall and per kind. `evalsearch.py`, `fanchive eval search`.
+
+**Instead of:** trying queries by hand and judging by eye, or one accuracy number. Recall says whether the posts are found at all; nDCG says whether they are near the top, which matters on a phone where a fan reads the first few cards.
+
+**Why:** it turned the model choice into numbers and overturned the expectation: e5-small (118M parameters) beat bge-m3 (568M) on this archive. Per-kind columns show where a model fails: MiniLM found neither traditional-character query.
+
+**Cost:** 31 queries: one query moves the overall mean by about 0.03, so small differences are noise. Relevance is yes/no. The set was written by Claude from the archive and checked by Yuhan; queries written by real fans might differ.

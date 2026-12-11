@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:0.8.7-pg16-trixie # Postgres 16 + pgvector (ADR 0002)
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}

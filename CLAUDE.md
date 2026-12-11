@@ -120,7 +120,11 @@ Context for Claude Code and Codex working in this repo.
 - Drafted (3-1, 2026-12-11, committed, not pushed): DESIGN 10.1 "3-1 details" first. `eval/search.jsonl` (31 queries), `eval/claims.jsonl` (60 claims, 20 per label, dev 7/7/6, test 40), drafted by Claude from the archive only, every line `checked: false`; `evalsets.py` (loader, `split_leaks`, `missing_keys`), `fanchive eval check --dir ../eval`. Three posts on private disputes and choices left out on purpose.
 - Verified (3-1): ruff, format, mypy, pytest 425 with the test database; 18 of 18 mutants red (2 survived first, test strengthened; one test bug found on the way: a baseline red test made the first mutant run meaningless); `fanchive eval check` on the dev database: 88 posts named, 0 missing; no non-ASCII in Python source; no CRLF. Keyword search on the set: exact/variant 41 of 45 relevant found, paraphrase/English 2 of 44 (TECH_NOTES).
 - Yuhan, 2026-12-11: OK'd pushing 2c50a7d (pushed; CI run 48755099936 green). Reviewed the 91 lines on a private claude.ai page (https://claude.ai/artifact/B7f9abWUzvkavi5TAgcdPP, built from the jsonl files by a scratch script): 87 right, now `checked: true`; c45/c47/c48/c49 she marked false in the world (her birthday is 23 Feb, not in 大奉打更人, school 浙江艺术学校, album 《厉娜》). No post says so, so they stay `not_enough_evidence` with her facts in `note` (rule in DESIGN 10.1 "3-1 details"), Yuhan agreed with the rule; all 91 lines checked, `dev` pushed.
-- Next action: 3-2 (embeddings), which starts with red lines: the pgvector ADR and image change, migration 0003, new dependencies.
+- Yuhan, 2026-12-11: "go ahead with 3-2" (read as her OK for the ADR, the image change on the laptop and in CI, migration 0003 and the new dependencies; pushing and the server stay separate OKs). **3-2 done on the laptop** (DESIGN 10.1 "3-2 details" and "3-2 results", ADR 0002): image `pgvector/pgvector:0.8.7-pg16-trixie` in both compose files and CI (same Postgres 16.16 / glibc 2.41 checked before reusing the volume); migration 0003 `embeddings` applied to the dev database (backup first: `data/backups/pre-0003-20261211.dump`); `embed/` (specs pinned by commit + SHA-256, `fanchive models fetch`, ONNX encoder, `fanchive embed`), `search/hybrid.py` (keyword + vector, RRF), `evalsearch.py` + `fanchive eval search`. New dependencies `onnxruntime`, `tokenizers`, `numpy` (tokenizers brings `huggingface-hub`, `fsspec`, `hf-xet`, `tqdm`). Models in `data/models/` (3.2 GB, git-ignored).
+- Verified (3-2): ruff, format, mypy (48 files); pytest 466 passed with the test database; `pytest -m models` 2 passed (real e5-small and MiniLM, local only, deselected by default); 33 of 33 mutants red plus 1 on the model test; the migration drift test red on a wrong vector type; `check_tracked.sh`; `uv sync --locked`; no non-ASCII in `backend/src`; no CRLF. Dev database: 324 documents embedded per model, a rerun 324 unchanged. Eval: hybrid e5-small recall@10 0.89 / nDCG@10 0.84 against keyword 0.52 / 0.54; e5-small beats bge-m3 (0.83 / 0.82).
+- **Not verified (3-2):** CI with the pgvector service image (runs on the next push); the int8 e5-small (memory and quality); anything on the server (still `postgres:16`, no 0003, no model). fp32 e5-small takes 776 MiB after loading, 1.1 GiB peak (laptop): too much for the 2 GB server as is.
+- Known (3-2): `.env` has `DATA_DIR=./data` (relative to the repo root), so commands run from `backend/` pass `--data-dir ../data`. A running `fanchive.exe` (e.g. a model download) blocks `uv sync` on Windows; use `uv run --no-sync` meanwhile. A `sed` with `#` as delimiter and `#` in the text failed and took the next commands in its `&&` chain with it (the first backup was never made; the image swap went through without one, data intact).
+- Next action: Yuhan's call on DESIGN 10.1 "For Yuhan after 3-2" (ship hybrid with e5-small; 3-2b: int8 measurement, API/PWA `semantic` sort, server deploy, each server step a red line). Pushing `dev` needs her OK.
 
 ## Project
 
@@ -142,11 +146,15 @@ Python 3.12, uv, FastAPI, SQLAlchemy 2, Alembic, Postgres 16, httpx, OpenCC, pyt
 
 ```bash
 cp .env.example .env                   # once; never commit .env
-docker compose up -d --wait db         # Postgres 16 on 127.0.0.1:5432
+docker compose up -d --wait db         # Postgres 16 + pgvector on 127.0.0.1:5432
 cd backend && uv sync                  # install into backend/.venv
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 bash scripts/check_tracked.sh          # same guard CI runs: no data/.env/cookies tracked
 cd backend && uv run fanchive eval check --dir ../eval   # load both eval sets, check every post key against $DATABASE_URL
+cd backend && uv run fanchive models fetch e5-small --data-dir ../data   # pinned files into data/models/ (also minilm-l12, bge-m3 2.3 GB); refuses a wrong hash
+cd backend && uv run fanchive embed --model e5-small --data-dir ../data   # vectors for new/changed documents in $DATABASE_URL; rerun = no change
+cd backend && uv run fanchive eval search --dir ../eval --model e5-small --model bge-m3 --data-dir ../data   # recall@10 / nDCG@10, keyword vs vector vs hybrid
+cd backend && uv run pytest -m models   # real models from data/models; local only, deselected by default
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
 uv run --no-project python scripts/fixtures/trim_baidu_mirror.py   # rebuild mirror fixtures from data/raw/baidu_mirror/spike/
 cd backend && uv run fanchive crawl --pack ../packs/lina.yaml --source lina_blog --data-dir ../data   # 53 requests, ~2.5 min; resumes an unfinished run, --new-run for a fresh one
