@@ -16,7 +16,7 @@ jobs:
     # written here on purpose: the container lives only for this job, so it is no secret.
     services:
       db:
-        image: postgres:16 # same image as docker-compose.yml
+        image: pgvector/pgvector:0.8.7-pg16-trixie # same image as docker-compose.yml (ADR 0002)
         env:
           POSTGRES_USER: fanchive
           POSTGRES_PASSWORD: ci-only
