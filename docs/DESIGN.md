@@ -806,6 +806,22 @@ Caddy gets its certificate from Let's Encrypt, which needs a host name pointing 
 - `fanchive export-static --sha256-out FILE` writes the hash file; the release steps are in CONTRIBUTING "Release".
 - **The offline message says what static mode loses** (Yuhan, 2026-12-10): API mode keeps 应用本身可以打开，但搜索需要联网。; static mode says 应用本身可以打开，但浏览和阅读需要联网。, since there every year view and post comes from `archive.json`, which is not cached. `ErrorCard` picks the body by `IS_STATIC`.
 
+### 11.3 Phase 2b on AWS Lightsail, Stockholm (draft 2026-12-11, open for Yuhan)
+
+**Why Stockholm.** Yuhan has AWS's free plan: $100 credit, ends 2027-06-10 (182 days on 2026-12-11), after which AWS closes the account and keeps data 90 days. The free plan creates resources only in Stockholm (eu-north-1); other regions need the paid plan. Stockholm is far from mainland China (about 250-350 ms per request, an **estimate**; reachability **unverified**). Plan: build and test the whole server here at no cost; the reachability test decides whether it serves the demo or we move (paid AWS Hong Kong, or §11.1 A1). Nothing below is tied to AWS: moving = same compose file + a database dump.
+
+**Server (created by Yuhan, 2026-12-11).** Lightsail `fanchive-1`, Ubuntu 24.04, general purpose dual-stack, 2 GB / 2 vCPU / 60 GB, $12/month (6 months = $72, inside the credit). Static IPv4 `16.192.29.119` (`fanchive-ip`), IPv6 enabled. Lightsail firewall: 22, 80, 443 from any IPv4/IPv6. SSH key `~/.ssh/fanchive_lightsail` (made on her laptop; private half never leaves it). No automatic snapshots (data is rebuildable from the laptop).
+
+**Batches**
+- **2b-1 Bring-up.** `backend/Dockerfile` (python:3.12-slim + uv, `uv sync --locked --no-dev`, non-root user, `fanchive serve --host 0.0.0.0`); `docker-compose.prod.yml`: `db` (postgres:16, no published port, named volume), `api` (built from the checkout, reads env, waits for `db` healthy), `caddy` (caddy:2, the only service publishing 80/443, `reverse_proxy api:8000`, certificate from Let's Encrypt); `deploy/Caddyfile`; `.env.prod.example` (names only). On the server: Docker Engine from Docker's apt repository; the public repo cloned at a release tag in `/opt/fanchive`; `.env` written on the server with generated passwords (never in the repo, never sent back); database copied as `pg_dump -Fc` of the dev database (schema, `alembic_version` and rows) → `scp` → `pg_restore`, then `alembic upgrade head` as a no-op check. Address: `16-192-29-119.sslip.io` (C2) first; a domain later changes one env value (`API_HOST`). Checked first on the laptop with the same compose file (Caddy on `localhost`, its internal certificate), then on the server.
+- **2b-2 Reachability.** From mainland China: people Yuhan knows, plus an online multi-city HTTP check, against `/api/health` and one search. Result decides stay / move (Yuhan).
+- **2b-3 Rate limiting, backups.** Per-IP limit on `/api/search` inside the API (uvicorn `--proxy-headers` trusting only the Caddy container's network, so the client address comes from Caddy's `X-Forwarded-For`, not from any sender, §8); numbers planned in that batch. Nightly `pg_dump` on the server, last 7 kept; the laptop keeps the source of truth.
+- **2b-4 Go-live, `v0.3.0`.** `API_CORS_ORIGINS=https://byhanita.github.io` on the server; repository variable `FANCHIVE_API_BASE` → `pages.yml` builds API mode (search back); release asset no longer needed.
+
+**Deploying a new version** (manual until it has run twice, then a script): on the server `git fetch --tags && git checkout vX.Y.Z && docker compose -f docker-compose.prod.yml up -d --build`.
+
+**Every SSH session and every change on the server is Yuhan's OK** (acting outside this machine).
+
 ## 12. Quality and CI
 
 - Python: ruff (lint + format), mypy (`--strict` on `src/`, tests not type-checked: TECH_NOTES), pytest. Parsers are tested **only** against fixtures; CI never calls live platforms.

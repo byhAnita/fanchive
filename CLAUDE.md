@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-10 (v0.2.0 live on GitHub Pages, static mode; next: Phase 2b VPS)
+## Pick up here — 2026-12-11 (v0.2.0 live on GitHub Pages, static mode; Phase 2b on AWS Lightsail planned)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -102,9 +102,10 @@ Context for Claude Code and Codex working in this repo.
 - **Released v0.2.0 (2026-12-10).** Export: 325 documents, 517312 bytes, sha256 `161db806...daaf56a` in `web/static-data.sha256` (d435841; CI run 48469122734 green). `release.sh 0.2.0`: `main` 0e146ed, tag `v0.2.0`, merged back into `dev` 1fa8353; all three pushed. The exact file is `data/archive.json` (copy in the session scratchpad); do **not** export again before it is attached, or the hash will not match.
 - Yuhan, 2026-12-10: approved installing the GitHub CLI globally and having Claude do the release flow. `winget install GitHub.cli` (2.106.1, `C:/Program Files/GitHub CLI/gh.exe`; not on the Bash PATH of a shell opened before the install: call it by full path). She logged in by the device code (`gh auth login --web`; token scopes `repo`, `read:org`, `gist`, kept in the Windows keyring).
 - **Live 2026-12-10**: GitHub Release `v0.2.0` with `archive.json` (the public download passes `fetch_static_data.sh`); Pages enabled with source = GitHub Actions (`POST repos/.../pages build_type=workflow`); pages run 48647640709 green (every guard step, deep-link check, deploy). Checked on `https://byhanita.github.io/fanchive/`: `archive.json` sha256 = the pinned hash; headless Edge at 390 px: title 厉娜 - Fanchive, 2008 view 6 posts, a post page, service worker in control, no 4xx/5xx. Deep links answer 404 with the app body (Pages fallback, by design).
-- Not verified: the live site on Yuhan's phone and from mainland China.
+- Yuhan, 2026-12-11: checked the live site on her phone, good. Not verified: access from mainland China.
 - Still a red line each time: `gh` now holds a token that can push, release and deploy; using it needs Yuhan's OK per action, as before.
-- Next action: Yuhan checks the site on her phone; then Phase 2b (DESIGN 11.1: pick the VPS, then `docker-compose.prod.yml`). Ask her before planning it.
+- Yuhan, 2026-12-11: Phase 2b on her AWS free plan (credit ends 2027-06-10; free plan = Stockholm only). She created Lightsail `fanchive-1` (Ubuntu 24.04, 2 GB, static IP 16.192.29.119, firewall 22/80/443, key `~/.ssh/fanchive_lightsail`). Plan drafted: DESIGN 11.3 (batches 2b-1 to 2b-4), **open for her OK**. No SSH connection made yet; each one needs her OK.
+- Next action: Yuhan OKs DESIGN 11.3 and the first SSH session; then 2b-1 (Dockerfile, `docker-compose.prod.yml`, Caddy, laptop check first).
 
 ## Project
 

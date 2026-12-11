@@ -63,7 +63,7 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 ### 2b: Server with search, `v0.3.0`
 
-- [ ] Choose the VPS provider and region (options: DESIGN §11.1)
+- [ ] Choose the VPS provider and region (options: DESIGN §11.1). Started on AWS Lightsail Stockholm on the free plan (DESIGN §11.3); stay or move after the reachability test
 - [ ] API on a small VPS (HK/JP/SG): `docker-compose.prod.yml`, Caddy HTTPS, CORS for the PWA origin (DESIGN §11)
 - [ ] Snapshot export/import, backup
 - [ ] Rate limiting and caching
