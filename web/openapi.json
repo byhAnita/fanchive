@@ -379,10 +379,192 @@
           }
         }
       }
+    },
+    "/api/agent/verify": {
+      "post": {
+        "summary": "Agent Verify",
+        "description": "Checks a claim against the archive with the visitor's own key (DESIGN 10.1, 3-3).\nThe key is used for this request only, never stored or logged. `no-store`.",
+        "operationId": "agent_verify_api_agent_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the service cannot answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "no usable key, or refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFailureBody"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "the key has no balance left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFailureBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many checks from this address, or the provider is limiting the key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TooManyRequests"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentFailureBody"
+                    }
+                  ],
+                  "title": "Response 429 Agent Verify Api Agent Verify Post"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the provider failed or answered badly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFailureBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "the provider did not answer in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFailureBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentFailureBody": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "missing_key"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "provider_auth",
+                  "provider_balance",
+                  "provider_rate_limited",
+                  "provider_timeout",
+                  "provider_error",
+                  "bad_model_output"
+                ]
+              }
+            ],
+            "title": "Type"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "type",
+          "attempts"
+        ],
+        "title": "AgentFailureBody",
+        "description": "401, 402, 502 and 504 from the verify route. `attempts`: the LLM calls made,\neach one paid for with the visitor's key."
+      },
+      "Citation": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "source_key": {
+            "type": "string",
+            "title": "Source Key"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "published_at",
+          "source_key",
+          "role",
+          "text"
+        ],
+        "title": "Citation"
+      },
       "DocumentOut": {
         "properties": {
           "id": {
@@ -783,7 +965,9 @@
             "enum": [
               "database_unavailable",
               "search_timeout",
-              "semantic_unavailable"
+              "semantic_unavailable",
+              "agent_unavailable",
+              "agent_busy"
             ],
             "title": "Type"
           }
@@ -959,6 +1143,181 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerifyRequest": {
+        "properties": {
+          "claim": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Claim"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "claim",
+          "provider"
+        ],
+        "title": "VerifyRequest",
+        "description": "The body of POST /api/agent/verify (DESIGN 10.1, 3-3 details). The key is not\nhere: it comes in the Authorization header, so it never lands in a 422 echo."
+      },
+      "VerifyResponse": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "contradicted",
+              "not_enough_evidence"
+            ],
+            "title": "Verdict"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "downgraded": {
+            "type": "boolean",
+            "title": "Downgraded"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "type": "array",
+            "title": "Quotes"
+          },
+          "dropped_quotes": {
+            "type": "integer",
+            "title": "Dropped Quotes"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "retrieved": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Retrieved"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VerifyUsage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "reason",
+          "downgraded",
+          "quotes",
+          "dropped_quotes",
+          "attempts",
+          "retrieved",
+          "usage"
+        ],
+        "title": "VerifyResponse"
+      },
+      "VerifyUsage": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "reported_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Model"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "reported_model",
+          "input_tokens",
+          "cached_input_tokens",
+          "output_tokens",
+          "latency_ms",
+          "cost_usd"
+        ],
+        "title": "VerifyUsage"
       },
       "YearCount": {
         "properties": {

@@ -397,7 +397,7 @@ GET  /api/search          SearchQuery (§7.1) as query parameters
 GET  /api/documents/{id}  one document, privacy rules applied (§5.3); thread context once threads exist
 GET  /api/sources         loaded sources: name, role, counts, coverage per year
 GET  /api/entities        later, with alias expansion (§7.5)
-POST /api/agent/verify    later (Phase 3); BYOK
+POST /api/agent/verify    a claim checked against the archive with the visitor's key (§10.1, 3-3)
 ```
 
 Read-only, CORS limited to the PWA origin, cache headers on results; rate-limited per IP from Phase 2 (8.3).
@@ -949,6 +949,14 @@ What follows from that:
        - API tests through `TestClient`.
        - One live smoke test marked `live`, deselected by default. It reads `DEEPSEEK_API_KEY` from the shell, so the key is never in a file. It spends your credits, so each run is your call, and it settles the two unverified facts (thinking-off syntax, `model` field).
      - **Not in 3-3:** the PWA page (3-4), the About wording about where the claim and key go (3-4), `fanchive eval claims` (3-5), and the deploy. The server gets `AGENT_ENABLED=1` with the 3-4 release, as v0.5.0, so the route goes live only together with the page that explains it.
+   - **3-3 built (2026-12-12, Yuhan's OK; `httpx`, not `openai`).** `agent/` (`providers.py`, `llm.py`, `prompt.py`, `citations.py`, `verify.py`), `api/agent.py` (bearer key, slots), the route in `api/routes.py`, handlers and CORS in `api/app.py`, settings `AGENT_ENABLED`, `AGENT_RATE_PER_MINUTE`, `AGENT_BURST`, `AGENT_MAX_CONCURRENT`. Golden prompt `backend/tests/golden/agent_prompt.txt`. What the build added or changed:
+     - *(build)* DeepSeek's thinking-mode guide and chat-completion page (read 2026-12-12) document the switch: `"thinking": {"type": "disabled"}` (or `reasoning_effort: "none"`). The `model` field is documented only as "the model used"; its example shows the request id. Both are still checked by the live test.
+     - *(build)* `attempts` counts calls **made**, not replies received: a call the provider refused (401, 429, ...) counts as 1. The first draft counted replies and reported 0; the integration test caught it.
+     - *(build)* Error bodies: 401, 402, 502 and 504 and the provider's 429 have the shape `{detail, type, attempts}` (`AgentFailureBody`); the bucket's own 429 keeps `{detail, type: "rate_limited"}`; 503 `agent_unavailable` / `agent_busy` use the shared 503 shape.
+     - *(build)* A claim that retrieves nothing (no vector and no keyword match) gets `not_enough_evidence` with no LLM call: `attempts` 0, cost 0.
+     - *(build)* Quotes beyond 4 are cut and counted in `dropped_quotes`; a quote naming a ref the model was not given is a 502 (the model ignored the given refs).
+     - *(build)* `search/service.py`: `set_timeout` and `search_error` are public now; the agent's retrieval uses the same statement timeout and error mapping as search.
+     - Verified: ruff, format, mypy (56 files); pytest 584 passed with the test database (51 agent unit tests, 21 agent integration tests, 1 compose test); 36 of 36 agent mutants and 2 of 2 compose mutants red. The live test exists and is deselected; **not run** (needs your key and your OK).
 4. **3-4 The agent page in the PWA.** Claim box, provider picker, key field (kept in memory only by default; "remember on this device" in `localStorage` only if you want that option), verdict with quotes linked to their posts, a line saying where the key goes (DATAFLOW §4). Hidden in static mode.
 5. **3-5 Eval run and write-up.** `fanchive eval claims --provider ... --split test`: verdict accuracy, a per-class confusion table, citation precision (quotes that pass the check *and* come from a gold document), how many quotes the check dropped, tokens, latency and cost per model; retrieval top-8 against the whole-archive baseline. Runs locally with your key, never in CI; each run spends your credits, so each run is your call. The write-up uses these numbers.
 

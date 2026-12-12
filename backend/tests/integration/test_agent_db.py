@@ -1,0 +1,340 @@
+"""POST /api/agent/verify through the app and the test database (DESIGN 10.1, 3-3).
+
+The encoder is test_semantic_db's stand-in and DeepSeek is httpx.MockTransport, so
+what is under test is the wiring: retrieval, the request sent, the citation check,
+the retry on a blank reply, the error shapes, the limits, and that the key never
+reaches a log or a response.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from test_semantic_db import ON, FakeEncoder, add  # noqa: F401  (add is a fixture)
+
+from fanchive.agent.verify import retrieve
+from fanchive.api.app import create_app
+from fanchive.embed.store import embed_documents
+
+KEY = "sk-canary-7f3a9b2c4d5e6f70"
+AGENT_ON = replace(ON, agent_enabled=True)
+T0 = datetime(2008, 6, 1, 4, 0, tzinfo=UTC)
+
+
+class FakeDeepSeek:
+    """Answers the queued replies in order; records every request."""
+
+    def __init__(self, *replies: httpx.Response) -> None:
+        self.replies = list(replies)
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.replies.pop(0)
+
+
+def ok(content: dict | str, model: str = "deepseek-flash") -> httpx.Response:
+    text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+    return httpx.Response(
+        200,
+        json={
+            "model": model,
+            "choices": [{"message": {"content": text}}],
+            "usage": {
+                "prompt_tokens": 900,
+                "completion_tokens": 60,
+                "prompt_cache_hit_tokens": 500,
+            },
+        },
+    )
+
+
+@pytest.fixture
+def archive(db, add):  # noqa: F811
+    ids = {
+        "beijing": add("b1", "今天第一次去北京录节目", at=T0 + timedelta(days=365)),
+        "dog": add("d1", "我的狗叫豆豆", at=T0),
+    }
+    encoder = FakeEncoder({"今天第一次去北京录节目": [1, 0, 0], "我的狗叫豆豆": [0, 1, 0]})
+    embed_documents(db, encoder)
+    return ids, encoder
+
+
+def app_client(db, encoder, fake, settings=AGENT_ON) -> TestClient:
+    llm = httpx.Client(transport=httpx.MockTransport(fake))
+    return TestClient(create_app(db, settings, encoder, llm_client=llm))
+
+
+def post(client, claim="她2008年第一次去北京", key=KEY, **body):
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return client.post(
+        "/api/agent/verify",
+        json={"claim": claim, "provider": "deepseek", **body},
+        headers=headers,
+    )
+
+
+def test_verify_end_to_end(db, archive):
+    ids, encoder = archive
+    fake = FakeDeepSeek(
+        ok(
+            {
+                "quotes": [{"ref": "D2", "text": "第一次去北京"}],
+                "verdict": "contradicted",
+                "reason": "帖子是2009年的。",
+            },
+            model="deepseek-v4.1-flash",
+        )
+    )
+    response = post(app_client(db, encoder, fake))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body["verdict"] == "contradicted"
+    assert body["reason"] == "帖子是2009年的。"
+    assert body["downgraded"] is False
+    assert body["attempts"] == 1
+    assert body["dropped_quotes"] == 0
+    # Oldest first: the dog post (2008) is D1, the Beijing post (2009) is D2.
+    assert body["retrieved"] == [str(ids["dog"]), str(ids["beijing"])]
+    [quote] = body["quotes"]
+    assert quote["document_id"] == str(ids["beijing"])
+    assert quote["text"] == "第一次去北京"
+    assert quote["source_key"] == "sina_blog:1" and quote["role"] == "idol"
+    usage = body["usage"]
+    assert usage["provider"] == "deepseek" and usage["model"] == "deepseek-flash"
+    assert usage["reported_model"] == "deepseek-v4.1-flash"
+    assert (usage["input_tokens"], usage["cached_input_tokens"], usage["output_tokens"]) == (
+        900,
+        500,
+        60,
+    )
+    assert usage["cost_usd"] > 0
+    # What was sent: the default model, both posts as data, the claim.
+    [sent] = fake.requests
+    payload = json.loads(sent.content)
+    assert payload["model"] == "deepseek-flash"
+    user = payload["messages"][1]["content"]
+    assert "她2008年第一次去北京" in user
+    assert user.index("我的狗叫豆豆") < user.index("今天第一次去北京录节目")
+    assert encoder.calls[-1] == (["她2008年第一次去北京"], "query")
+
+
+def test_a_quote_not_in_its_document_is_dropped_and_the_verdict_downgraded(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek(
+        ok(
+            {
+                "quotes": [{"ref": "D1", "text": "第一次去北京"}],  # D1 is the dog post
+                "verdict": "supported",
+                "reason": "r",
+            }
+        )
+    )
+    body = post(app_client(db, encoder, fake)).json()
+    assert body["verdict"] == "not_enough_evidence"
+    assert body["downgraded"] is True
+    assert body["quotes"] == [] and body["dropped_quotes"] == 1
+
+
+def test_one_blank_reply_is_retried_and_both_are_paid_for(db, archive):
+    _, encoder = archive
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    fake = FakeDeepSeek(ok("   "), ok(good))
+    body = post(app_client(db, encoder, fake)).json()
+    assert body["attempts"] == 2 and len(fake.requests) == 2
+    assert body["usage"]["input_tokens"] == 1800
+    assert body["downgraded"] is False
+
+
+def test_two_blank_replies_are_a_502(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek(ok(""), ok("  "), ok(""))
+    response = post(app_client(db, encoder, fake))
+    assert response.status_code == 502
+    assert response.json()["type"] == "bad_model_output"
+    assert response.json()["attempts"] == 2
+    assert len(fake.requests) == 2
+
+
+def test_a_malformed_reply_is_not_retried(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek(ok({"quotes": [{"ref": "D9", "text": "x"}], "verdict": "supported"}))
+    response = post(app_client(db, encoder, fake))
+    assert response.status_code == 502
+    assert response.json() == {
+        "detail": response.json()["detail"],
+        "type": "bad_model_output",
+        "attempts": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("status", "ours", "kind"),
+    [
+        (401, 401, "provider_auth"),
+        (402, 402, "provider_balance"),
+        (429, 429, "provider_rate_limited"),
+        (500, 502, "provider_error"),
+    ],
+)
+def test_provider_errors(db, archive, status, ours, kind):
+    _, encoder = archive
+    fake = FakeDeepSeek(httpx.Response(status, json={"error": {"message": f"bad key {KEY}"}}))
+    response = post(app_client(db, encoder, fake))
+    assert response.status_code == ours
+    assert response.json()["type"] == kind
+    assert response.json()["attempts"] == 1
+    assert KEY not in response.text
+
+
+def test_provider_timeout_is_a_504(db, archive):
+    _, encoder = archive
+
+    def slow(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    response = post(app_client(db, encoder, slow))
+    assert response.status_code == 504
+    assert response.json()["type"] == "provider_timeout"
+
+
+def test_off_unless_enabled_and_the_model_is_loaded(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek()
+    for client in (
+        app_client(db, encoder, fake, settings=ON),  # AGENT_ENABLED unset
+        app_client(db, None, fake),  # no semantic model
+    ):
+        response = post(client)
+        assert response.status_code == 503
+        assert response.json()["type"] == "agent_unavailable"
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("key", [None, "short", "has space inside"])
+def test_no_usable_key_is_a_401_before_any_call(db, archive, key):
+    _, encoder = archive
+    fake = FakeDeepSeek()
+    response = post(app_client(db, encoder, fake), key=key)
+    assert response.status_code == 401
+    assert response.json()["type"] == "missing_key"
+    assert response.json()["attempts"] == 0
+    assert fake.requests == []
+    assert [c for c in encoder.calls if c[1] == "query"] == []
+
+
+def test_unknown_model_or_provider_is_a_422_before_any_call(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek()
+    client = app_client(db, encoder, fake)
+    assert post(client, model="deepseek-chat").status_code == 422
+    assert (
+        client.post(
+            "/api/agent/verify",
+            json={"claim": "x", "provider": "other"},
+            headers={"Authorization": f"Bearer {KEY}"},
+        ).status_code
+        == 422
+    )
+    assert fake.requests == []
+
+
+def test_rate_limit_has_its_own_bucket(db, archive):
+    _, encoder = archive
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    fake = FakeDeepSeek(ok(good), ok(good))
+    client = app_client(db, encoder, fake, settings=replace(AGENT_ON, agent_burst=1))
+    assert post(client).status_code == 200
+    limited = post(client)
+    assert limited.status_code == 429
+    assert limited.json()["type"] == "rate_limited"
+    assert "fact-checks" in limited.json()["detail"]
+    assert "Retry-After" in limited.headers
+    assert client.get("/api/search", params={"all": "北京"}).status_code == 200
+
+
+def test_busy_when_every_slot_is_taken(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek()
+    client = app_client(db, encoder, fake, settings=replace(AGENT_ON, agent_max_concurrent=1))
+    with client.app.state.agent_slots.hold():
+        response = post(client)
+    assert response.status_code == 503
+    assert response.json()["type"] == "agent_busy"
+    assert fake.requests == []
+
+
+def test_the_key_and_the_claim_never_reach_a_log(db, archive, caplog):
+    """The canary (DESIGN 10.1, 3-3 details): every logger at DEBUG, then the key is
+    searched for in every record and every response; the claim in every record."""
+    _, encoder = archive
+    claim = "她2008年第一次去北京 canary-claim"
+    good = {
+        "quotes": [{"ref": "D2", "text": "第一次去北京"}],
+        "verdict": "supported",
+        "reason": "r",
+    }
+    fake = FakeDeepSeek(
+        ok(good),
+        httpx.Response(401, json={"error": {"message": f"key {KEY} refused"}}),
+        ok(""),
+        ok(""),
+    )
+    client = app_client(db, encoder, fake)
+    caplog.set_level(logging.DEBUG)
+    responses = [post(client, claim=claim) for _ in range(3)]
+    responses.append(post(client, key=KEY + " x"))
+    assert [r.status_code for r in responses] == [200, 401, 502, 401]
+    records = [r.getMessage() for r in caplog.records]
+    assert any("agent verify:" in m for m in records)
+    for message in records:
+        assert KEY not in message
+        assert "canary-claim" not in message
+    for response in responses:
+        assert KEY not in response.text
+
+
+def test_one_log_line_per_verify_with_tokens_and_cost(db, archive, caplog):
+    _, encoder = archive
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    client = app_client(db, encoder, FakeDeepSeek(ok(good)))
+    caplog.set_level(logging.INFO, logger="fanchive.agent.verify")
+    post(client)
+    [line] = [r.getMessage() for r in caplog.records if r.name == "fanchive.agent.verify"]
+    for part in ("provider=deepseek", "model=deepseek-flash", "reported_model=deepseek-flash",
+                 "input=900", "cached=500", "output=60", "outcome=not_enough_evidence",
+                 "attempts=1", "retrieved=2"):  # fmt: skip
+        assert part in line
+    assert "cost_usd=-" not in line
+
+
+def test_nothing_retrieved_means_no_call(db, add):  # noqa: F811
+    add("x1", "完全无关")  # no vector stored, and no keyword overlap with the claim
+    encoder = FakeEncoder({})
+    fake = FakeDeepSeek()
+    body = post(app_client(db, encoder, fake), claim="北京").json()
+    assert body["verdict"] == "not_enough_evidence"
+    assert body["attempts"] == 0 and body["retrieved"] == []
+    assert body["usage"]["cost_usd"] == 0
+    assert fake.requests == []
+
+
+def test_retrieval_takes_the_top_eight_oldest_first_with_no_year_filter(db, add):  # noqa: F811
+    vectors = {}
+    for n in range(10):
+        text = f"post number {n}"
+        add(f"p{n}", text, at=T0 + timedelta(days=400 * n))  # 2008 .. 2018
+        vectors[text] = [1.0, n / 10, 0.0]  # closest to the claim: low n
+    encoder = FakeEncoder({**vectors, "claim in 2030": [1.0, 0.0, 0.0]})
+    embed_documents(db, encoder)
+    docs = retrieve(db, encoder, "claim in 2030", timeout_ms=2000)
+    assert [d.ref for d in docs] == [f"D{n}" for n in range(1, 9)]
+    assert [d.text for d in docs] == [f"post number {n}" for n in range(8)]
+    assert [d.published_at for d in docs] == sorted(d.published_at for d in docs)

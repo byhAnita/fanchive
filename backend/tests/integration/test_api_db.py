@@ -294,14 +294,23 @@ def test_an_error_carries_cors_headers_too(client):
     assert response.headers["access-control-allow-origin"] == PWA
 
 
-def test_preflight_allows_get_only(client):
-    def preflight(method):
-        return client.options(
-            "/api/search", headers={"Origin": PWA, "Access-Control-Request-Method": method}
-        )
+def test_preflight_allows_get_post_and_the_key_header_only(client):
+    """POST and Authorization exist for the fact-check (DESIGN 10.1, 3-3 details); one
+    middleware cannot scope them to a route, and the GET routes still refuse a POST."""
+
+    def preflight(method, headers=""):
+        h = {"Origin": PWA, "Access-Control-Request-Method": method}
+        if headers:
+            h["Access-Control-Request-Headers"] = headers
+        return client.options("/api/agent/verify", headers=h)
 
     assert preflight("GET").status_code == 200
-    assert preflight("POST").status_code == 400
+    assert preflight("POST", "authorization, content-type").status_code == 200
+    assert preflight("POST", "authorization").headers["access-control-max-age"] == "600"
+    assert preflight("PUT").status_code == 400
+    assert preflight("DELETE").status_code == 400
+    assert preflight("POST", "x-other").status_code == 400
+    assert client.post("/api/search", headers={"Origin": PWA}).status_code == 405
 
 
 def test_no_cors_when_no_origin_is_configured(db):

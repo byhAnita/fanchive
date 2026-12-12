@@ -41,5 +41,12 @@ def test_the_model_is_off_unless_the_server_env_turns_it_on():
     assert env["SEMANTIC_MODEL"] == "${SEMANTIC_MODEL:-}"
 
 
+def test_the_fact_check_is_off_unless_the_server_env_turns_it_on():
+    """Empty default (off); no provider key in the compose file (visitors send theirs)."""
+    env = api_service()["environment"]
+    assert env["AGENT_ENABLED"] == "${AGENT_ENABLED:-}"
+    assert not [name for name in env if "KEY" in name.upper() or "DEEPSEEK" in name.upper()]
+
+
 def test_the_api_has_a_memory_cap():
     assert api_service().get("mem_limit")

@@ -53,8 +53,11 @@ select = ["E", "W", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "-m", "not models"]
-markers = ["models: runs real embedding models from data/models; local only (pytest -m models)"]
+addopts = ["-ra", "--strict-markers", "-m", "not models and not live"]
+markers = [
+    "models: runs real embedding models from data/models; local only (pytest -m models)",
+    "live: calls a real LLM provider with DEEPSEEK_API_KEY from the shell; spends credits (pytest -m live)",
+]
 
 [tool.mypy]
 # Strict on the package; tests are not type-checked (DESIGN 12, TECH_NOTES "mypy").

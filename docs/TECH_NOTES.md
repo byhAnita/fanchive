@@ -561,3 +561,24 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** it turned the model choice into numbers and overturned the expectation: e5-small (118M parameters) beat bge-m3 (568M) on this archive. Per-kind columns show where a model fails: MiniLM found neither traditional-character query.
 
 **Cost:** 31 queries: one query moves the overall mean by about 0.03, so small differences are noise. Relevance is yes/no. The set was written by Claude from the archive and checked by Yuhan; queries written by real fans might differ.
+
+## Fact-check calls: the visitor's key, a fixed provider list, no automatic retry (2026-12-12)
+
+**What:** `POST /api/agent/verify` takes the visitor's own DeepSeek key in `Authorization: Bearer`, uses it for one request and keeps it nowhere (`agent/llm.py`). The provider's address and models come from a list in code (`agent/providers.py`), never from the request or the environment. The call is a plain `httpx` POST with JSON mode on and thinking off. A blank reply (DeepSeek's documented JSON-mode failure) is retried once; nothing else is retried.
+
+**Instead of:** a server-side key (our secret, our bill, a red line), a provider URL in the request (the usual "any OpenAI-compatible endpoint" BYOK form), and the `openai` SDK. A URL from the request lets anyone make our server call any address, including the cloud metadata service: server-side request forgery (SSRF). The SDK retries failed calls twice by default, and with BYOK each retry spends the visitor's money without asking.
+
+**Why:** the allowlist is the SSRF guard. A 422 test sends a `base_url` field and an unknown provider, and neither reaches the network. Every paid call is visible: the response carries `attempts`, tokens and an estimated cost, so the visitor sees what they paid. The key never reaches a log or a response. A canary test turns every logger to DEBUG, runs a success, a provider 401 whose body repeats the key, a double blank and a bad header, and searches every record and every body for the key. The 36 mutants include one that adds the provider's error text to our message, and it goes red.
+
+**Cost:** one more place to update when DeepSeek changes model ids or prices. The price table carries the date it was read, and the cost is labelled an estimate: Chinese public holidays are not modelled, so they show the peak rate. The key passes through our server, so visitors have to trust it (the About page has to say so, 3-4). No SDK means no streaming and no typed responses; neither is needed for one short JSON answer.
+
+## Citations checked on the server by normalized substring (2026-12-12)
+
+**What:** every quote the model returns must occur in the document it names, after both go through `normalize()`, the same folding search uses (`agent/citations.py`). A quote that fails is dropped. A `supported` or `contradicted` verdict with no quote left becomes `not_enough_evidence` with `downgraded: true`. The model sees short refs `D1`..`D8`, which the server maps back to document ids.
+
+**Instead of:** trusting the model's quotes, or asking a second LLM call to judge them. A made-up quote reads exactly like a real one; a second call doubles the cost and is itself a model that can be wrong.
+
+**Why:** it is cheap and certain. A substring test either finds the text or it does not. `normalize()` makes it fair to the model, which often rewrites traditional characters as simplified or full-width forms as half-width (tested: 錄節目 matches 录节目, ＨＥＬＬＯ matches hello). Quotes shorter than 2 characters after folding are refused, because one character occurs almost anywhere. Short refs avoid a 36-character UUID the model could miscopy.
+
+**Cost:** a quote that paraphrases a real post is dropped, so the check can downgrade a verdict that was right. 3-5 counts how often (`dropped_quotes`, `downgraded`). It proves the words exist, not that they support the verdict: a real quote can still be misread. That is what the claim eval's per-class accuracy measures.
+

@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from fanchive.agent.providers import PROVIDERS
+from fanchive.agent.verify import AgentFailureType
 from fanchive.models import DatePrecision, MediaRef, Role
 
 # Columns of `documents` that no response may carry, whatever its model is called.
@@ -76,7 +78,13 @@ class ServiceUnavailable(BaseModel):
     """Every 503 body. The PWA picks its message by `type`, never by `detail` text."""
 
     detail: str
-    type: Literal["database_unavailable", "search_timeout", "semantic_unavailable"]
+    type: Literal[
+        "database_unavailable",
+        "search_timeout",
+        "semantic_unavailable",
+        "agent_unavailable",
+        "agent_busy",
+    ]
 
 
 class TooManyRequests(BaseModel):
@@ -85,3 +93,44 @@ class TooManyRequests(BaseModel):
 
     detail: str
     type: Literal["rate_limited"]
+
+
+MAX_CLAIM_CHARS = 300
+
+
+class VerifyRequest(BaseModel):
+    """The body of POST /api/agent/verify (DESIGN 10.1, 3-3 details). The key is not
+    here: it comes in the Authorization header, so it never lands in a 422 echo."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claim: str = Field(min_length=1, max_length=MAX_CLAIM_CHARS)
+    provider: str
+    model: str | None = None  # None = the provider's default model
+
+    @field_validator("claim")
+    @classmethod
+    def _trim(cls, claim: str) -> str:
+        claim = claim.strip()
+        if not claim:
+            raise ValueError("the claim is empty")
+        return claim
+
+    @model_validator(mode="after")
+    def _known_provider_and_model(self) -> Self:
+        """Only the fixed list in agent/providers.py: the SSRF guard."""
+        provider = PROVIDERS.get(self.provider)
+        if provider is None:
+            raise ValueError(f"unknown provider; known: {', '.join(sorted(PROVIDERS))}")
+        if self.model is not None and self.model not in provider.models:
+            raise ValueError(f"unknown model; known: {', '.join(provider.models)}")
+        return self
+
+
+class AgentFailureBody(BaseModel):
+    """401, 402, 502 and 504 from the verify route. `attempts`: the LLM calls made,
+    each one paid for with the visitor's key."""
+
+    detail: str
+    type: Literal["missing_key"] | AgentFailureType
+    attempts: int
