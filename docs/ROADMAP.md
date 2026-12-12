@@ -76,9 +76,9 @@ Split in two (Yuhan, 2026-12-10): browse-only on Pages first, the server with se
 
 Plan: DESIGN §10.1 (draft 2026-12-11, open for Yuhan).
 
-- [ ] 3-1 Eval sets first: about 30 search queries with relevant ids, 60 labeled claims (20 dev, 40 test) (done 2026-12-11: 31 queries, 60 claims, checked by Yuhan)
+- [x] 3-1 Eval sets first: about 30 search queries with relevant ids, 60 labeled claims (20 dev, 40 test) (done 2026-12-11: 31 queries, 60 claims, checked by Yuhan)
 - [x] 3-2 pgvector (ADR 0002) + embeddings, hybrid ranking (RRF), `fanchive eval search`: done 2026-12-11 on the laptop; hybrid e5-small recall@10 0.89 against keyword 0.52 (DESIGN 10.1 "3-2 results")
-- [ ] 3-2b int8 e5-small measured (memory, same eval), `semantic` sort in the API and PWA, server deploy (pgvector image, migration 0003, model file)
+- [x] 3-2b int8 e5-small measured (memory, same eval), `semantic` sort in the API and PWA, server deploy (pgvector image, migration 0003, model file): done 2026-12-12, released in v0.4.0 (DESIGN 10.1 "Step 4 action 1-4 results")
 - [ ] 3-3 `/api/agent/verify` with BYOK, server-side citation check
 - [ ] 3-4 Agent page in the PWA
 - [ ] 3-5 Eval run: accuracy and citation precision, retrieval against the whole-archive baseline

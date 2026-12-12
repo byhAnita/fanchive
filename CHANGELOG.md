@@ -2,9 +2,9 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
-## Unreleased
+## 0.4.0 (2026-12-12)
 
-Phase 3 of the [roadmap](docs/ROADMAP.md), first part: **search by meaning** ([DESIGN.md](docs/DESIGN.md) §10.1). Not on the server yet.
+Phase 3 of the [roadmap](docs/ROADMAP.md), first part: **search by meaning** ([DESIGN.md](docs/DESIGN.md) §10.1).
 
 ### API
 

@@ -1,6 +1,6 @@
 [project]
 name = "fanchive"
-version = "0.3.0"
+version = "0.4.0"
 description = "Search an idol's early public posts: crawler, pipeline and read-only API."
 license = "MIT"
 authors = [
