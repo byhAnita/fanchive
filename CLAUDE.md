@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-11 (v0.2.0 live on GitHub Pages, static mode; Phase 2b on AWS Lightsail planned)
+## Pick up here — 2026-12-12 (v0.4.0 live; 3-3 built and smoke-tested; 3-4 design open for Yuhan)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -147,7 +147,8 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-12: OK'd pushing 82e7fbc and 4d6b059 (pushed); put `DEEPSEEK_API_KEY` in her `.env` for live tests, smoke runs and fix iterations ("we're rich on budget"). Load it with `set -a && . ./.env && set +a`; filter the key out of any printed output; never put it in a file, a log or the server's environment.
 - Done (3-3 live smoke run, 2026-12-12; DESIGN 10.1 "3-3 live smoke run"): the conftest network guard blocked the live test (it had never run); `live`-marked tests are exempt now. Live: thinking-off accepted, `model` field = `deepseek-flash`. Through the real API (`fanchive serve`, `AGENT_ENABLED=1`, dev database): dev split 14/20, every miss a retrieval miss (a Chinese claim was one whitespace "term", so only vectors ranked). **Fix built**: `search/bigrams.py` (IDF-weighted character bigrams in one SQL statement) and `blend()` in `agent/verify.py` (6 bigram slots + 2 vector); `cost_usd` rounded to 9 places. Dev split now **20/20**. Why: TECH_NOTES "Claim retrieval"; PROPOSALS: bigram index, fan-written claims.
 - Verified (smoke run batch): ruff, format, mypy (57 files); pytest 599 passed with the test database (new: `tests/unit/test_bigrams.py`, `tests/integration/test_bigrams_db.py`, one wiring test in `test_agent_db.py`); 15 of 16 mutants red, the survivor equivalent (the early return for no pieces; the SQL returns nothing either way); guard exemption: 2 of 2 mutants red through the existing `test_fetch.py` guard test. Test split, one real run: 33/40 (4 retrieval misses, 3 judgement calls; not tuned on it). Server stopped afterwards.
-- Next action: push this commit (her OK), then 3-4, the agent page in the PWA: write "3-4 details" in DESIGN first (key field in memory by default, the About text on where the claim and key go, `—` for unknown cost), then ask her. 3-5 (`fanchive eval claims`) can reuse the scratch smoke script's shape. Open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS).
+- Yuhan, 2026-12-12: OK'd pushing 02904ff (pushed) and "go ahead". Drafted (committed, not pushed): DESIGN 10.1 "3-4 details" (route `/check`, Home card as the entry, `GET /api/agent/providers`, `retrieved` as objects with a preview, key in memory with an opt-in "remember", the always-visible line on where claim and key go, error texts, About section) and a Phase 4 privacy line in DESIGN 5.3.
+- Next action: Yuhan answers the five points under "For Yuhan" in 3-4 details; then build 3-4 on `dev` (backend API changes first, then the page). 3-5 (`fanchive eval claims`) can reuse the scratch smoke script's shape. Open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS).
 
 ## Project
 
