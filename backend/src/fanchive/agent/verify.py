@@ -264,9 +264,12 @@ def verify(
     attempts = 0  # calls made, answered or not
 
     def usage() -> VerifyUsage:
-        inputs = _sum([r.usage.input_tokens for r in replies])
-        cached = _sum([r.usage.cached_input_tokens for r in replies])
-        outputs = _sum([r.usage.output_tokens for r in replies])
+        # A call that got no answer may still have used tokens nobody reported:
+        # its usage is unknown, so the sums are too (logged as None / "-", never 0).
+        unanswered: list[int | None] = [None] * (attempts - len(replies))
+        inputs = _sum([r.usage.input_tokens for r in replies] + unanswered)
+        cached = _sum([r.usage.cached_input_tokens for r in replies] + unanswered)
+        outputs = _sum([r.usage.output_tokens for r in replies] + unanswered)
         last = replies[-1] if replies else None
         return VerifyUsage(
             provider=provider.name,

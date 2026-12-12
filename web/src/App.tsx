@@ -3,6 +3,7 @@
 import { Link, createBrowserRouter } from "react-router";
 import type { RouteObject } from "react-router";
 import { About } from "./about/About";
+import { CheckPage } from "./check/CheckPage";
 import { DocumentPage } from "./document/DocumentPage";
 import { useT } from "./display/DisplayContext";
 import { Home } from "./home/Home";
@@ -27,6 +28,7 @@ export const ROUTES: RouteObject[] = [
       { path: "about", element: <About pack={PACK} /> },
       { path: "search", element: <Results /> },
       { path: "d/:id", element: <DocumentPage /> },
+      { path: "check", element: <CheckPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },

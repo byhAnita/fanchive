@@ -1,0 +1,457 @@
+// The fact-check page (DESIGN 10.1, 3-4 details), through the app's real routes
+// with a faked fetch. The canary key must reach the Authorization header and
+// nothing else: no URL, no body, no rendered text, no console call.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProviderOut, VerifyResponse } from "../api/agent";
+import zh from "../i18n/zh.json";
+import { format } from "../i18n/messages";
+import { SOURCES } from "../test/fixtures";
+import { renderRoute } from "../test/render";
+import { forgetAllKeysInMemory, storageKey } from "./keyStore";
+import { keepCheck } from "./session";
+
+const CANARY = "sk-CANARY-7f3a9c";
+const ID1 = "00000000-0000-0000-0000-0000000000a1";
+const ID2 = "00000000-0000-0000-0000-0000000000a2";
+
+const PROVIDERS: ProviderOut[] = [
+  {
+    name: "deepseek",
+    display_name: "DeepSeek",
+    prices_read: "2026-12-12",
+    peak_multiplier: 1,
+    models: [
+      {
+        id: "deepseek-flash",
+        default: true,
+        input_per_million: 0.15,
+        cached_input_per_million: 0.003,
+        output_per_million: 0.6,
+      },
+      {
+        id: "deepseek-v4-pro",
+        default: false,
+        input_per_million: 0.66,
+        cached_input_per_million: 0.022,
+        output_per_million: 1.98,
+      },
+    ],
+  },
+];
+
+function answer(overrides: Partial<VerifyResponse> = {}): VerifyResponse {
+  return {
+    verdict: "supported",
+    reason: "The 2008 post says so.",
+    downgraded: false,
+    quotes: [
+      {
+        document_id: ID1,
+        published_at: "2008-10-07T12:38:00Z",
+        source_key: "blog",
+        role: "idol",
+        text: "quoted words",
+      },
+    ],
+    dropped_quotes: 0,
+    attempts: 1,
+    retrieved: [
+      { document_id: ID1, published_at: "2008-10-07T12:38:00Z", source_key: "blog", title: null, preview: "preview one" },
+      { document_id: ID2, published_at: "2019-01-02T01:00:00Z", source_key: "mirror", title: "T2", preview: "preview two" },
+    ],
+    usage: {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      reported_model: "deepseek-flash-served",
+      system_fingerprint: "fp",
+      finish_reason: "stop",
+      input_tokens: 1000,
+      cached_input_tokens: 128,
+      output_tokens: 70,
+      latency_ms: 999,
+      retrieval_ms: 39,
+      total_ms: 1069,
+      cost_usd: 0.000168,
+    },
+    ...overrides,
+  };
+}
+
+interface Call {
+  url: string;
+  init: RequestInit | undefined;
+}
+
+type Reply = [number, unknown] | (() => Promise<Response>);
+
+function stub(verify: Reply, providers: Reply = [200, PROVIDERS]): Call[] {
+  const calls: Call[] = [];
+  const reply = (r: Reply) =>
+    typeof r === "function" ? r() : Promise.resolve(new Response(JSON.stringify(r[1]), { status: r[0] }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+      calls.push({ url, init });
+      const path = new URL(url, "http://test").pathname;
+      if (path === "/api/agent/providers") return reply(providers);
+      if (path === "/api/agent/verify") return reply(verify);
+      if (path === "/api/sources") return reply([200, SOURCES]);
+      return Promise.resolve(new Response("{}", { status: 599 }));
+    }),
+  );
+  return calls;
+}
+
+const CONSOLE = ["log", "info", "warn", "error", "debug"] as const;
+let spies: { mock: { calls: unknown[][] } }[] = [];
+
+beforeEach(() => {
+  forgetAllKeysInMemory();
+  keepCheck(null);
+  spies = CONSOLE.map((name) => vi.spyOn(console, name));
+});
+
+afterEach(() => {
+  for (const spy of spies) {
+    for (const args of spy.mock.calls) {
+      expect(JSON.stringify(args.map(String))).not.toContain(CANARY);
+    }
+  }
+  vi.restoreAllMocks();
+});
+
+async function openForm() {
+  const view = renderRoute("/check");
+  const claim = await screen.findByLabelText(zh["check.claim.label"]);
+  const key = screen.getByLabelText(format(zh["check.key.label"], { provider: "DeepSeek" }));
+  const submit = screen.getByRole("button", { name: zh["check.submit"] });
+  return { ...view, claim, key, submit };
+}
+
+async function check(claimText = "a claim", keyText = CANARY) {
+  const form = await openForm();
+  fireEvent.change(form.claim, { target: { value: claimText } });
+  fireEvent.change(form.key, { target: { value: keyText } });
+  fireEvent.click(form.submit);
+  return form;
+}
+
+function verifyCalls(calls: Call[]) {
+  return calls.filter((c) => c.url.endsWith("/api/agent/verify"));
+}
+
+function expectNoCanaryOutsideTheHeader(calls: Call[]) {
+  expect(document.body.textContent).not.toContain(CANARY);
+  expect(document.title).not.toContain(CANARY);
+  for (const call of calls) {
+    expect(call.url).not.toContain(CANARY);
+    expect(typeof call.init?.body === "string" ? call.init.body : "").not.toContain(CANARY);
+  }
+}
+
+describe("check form", () => {
+  it("shows the one provider as text, its models from the server, and the price ratio", async () => {
+    stub([200, answer()]);
+    await openForm();
+    screen.getByText(format(zh["check.provider.line"], { provider: "DeepSeek" }));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const flash = screen.getByRole<HTMLInputElement>("radio", { name: /deepseek-flash/ });
+    expect(flash.checked).toBe(true);
+    expect(flash.closest("fieldset")!.querySelector("p")).toBeNull(); // no ratio for the default
+    fireEvent.click(screen.getByRole("radio", { name: /deepseek-v4-pro/ }));
+    screen.getByText(
+      format(zh["check.model.ratio"], { model: "deepseek-v4-pro", base: "deepseek-flash", n: 4 }),
+    );
+  });
+
+  it("offers a picker once there are two providers", async () => {
+    const second = { ...PROVIDERS[0]!, name: "other", display_name: "Other" };
+    stub([200, answer()], [200, [...PROVIDERS, second]]);
+    renderRoute("/check");
+    const picker = await screen.findByRole<HTMLSelectElement>("combobox");
+    expect([...picker.options].map((o) => o.textContent)).toEqual(["DeepSeek", "Other"]);
+  });
+
+  it("enables the button only with a claim of 1-300 code points and a key", async () => {
+    stub([200, answer()]);
+    const { claim, key, submit } = await openForm();
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(claim, { target: { value: "   " } });
+    fireEvent.change(key, { target: { value: CANARY } });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(claim, { target: { value: "\u{1F350}".repeat(300) } });
+    expect((submit as HTMLButtonElement).disabled).toBe(false);
+    screen.getByText(format(zh["check.claim.count"], { n: 300, max: 300 }));
+    fireEvent.change(claim, { target: { value: "x".repeat(301) } });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect(claim.getAttribute("aria-invalid")).toBe("true");
+    screen.getByText(new RegExp(format(zh["check.claim.tooLong"], { max: 300 })));
+    fireEvent.change(claim, { target: { value: "ok" } });
+    fireEvent.change(key, { target: { value: "" } });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps the key as a password field with a show/hide toggle", async () => {
+    stub([200, answer()]);
+    const { key } = await openForm();
+    expect(key.getAttribute("type")).toBe("password");
+    expect(key.getAttribute("autocomplete")).toBe("off");
+    fireEvent.click(screen.getByRole("button", { name: zh["check.key.show"] }));
+    expect(key.getAttribute("type")).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: zh["check.key.hide"] }));
+    expect(key.getAttribute("type")).toBe("password");
+  });
+
+  it("always shows where the claim and the key go", async () => {
+    stub([200, answer()]);
+    await openForm();
+    screen.getByText(format(zh["check.disclosure"], { provider: "DeepSeek" }));
+  });
+});
+
+describe("the key", () => {
+  it("is not stored unless remembered; unticking deletes it; forgetting clears the field", async () => {
+    stub([200, answer()]);
+    const { key } = await openForm();
+    fireEvent.change(key, { target: { value: CANARY } });
+    expect(window.localStorage.getItem(storageKey("deepseek"))).toBeNull();
+    const remember = screen.getByRole("checkbox", { name: zh["check.key.remember"] });
+    fireEvent.click(remember);
+    expect(window.localStorage.getItem(storageKey("deepseek"))).toBe(CANARY);
+    fireEvent.click(remember);
+    expect(window.localStorage.getItem(storageKey("deepseek"))).toBeNull();
+    fireEvent.click(remember);
+    fireEvent.click(screen.getByRole("button", { name: zh["check.key.forget"] }));
+    expect(window.localStorage.getItem(storageKey("deepseek"))).toBeNull();
+    expect((key as HTMLInputElement).value).toBe("");
+    expect((remember as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("survives moving to another page in the tab", async () => {
+    stub([200, answer()]);
+    const { key, router } = await openForm();
+    fireEvent.change(key, { target: { value: CANARY } });
+    await act(() => router.navigate("/about"));
+    await act(() => router.navigate("/check"));
+    const again = await screen.findByLabelText(format(zh["check.key.label"], { provider: "DeepSeek" }));
+    expect((again as HTMLInputElement).value).toBe(CANARY);
+  });
+
+  it("goes only into the Authorization header", async () => {
+    const calls = stub([200, answer()]);
+    await check("claim text");
+    await screen.findByText(zh["check.verdict.supported"]);
+    const [call] = verifyCalls(calls);
+    expect(call!.init?.method).toBe("POST");
+    expect(new Headers(call!.init?.headers).get("Authorization")).toBe(`Bearer ${CANARY}`);
+    expect(JSON.parse(call!.init?.body as string)).toEqual({
+      claim: "claim text",
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+    expectNoCanaryOutsideTheHeader(calls);
+  });
+});
+
+describe("a running check", () => {
+  it("disables the button with the seconds waited, and never retries by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let release: (r: Response) => void = () => undefined;
+    const calls = stub(() => new Promise<Response>((resolve) => (release = resolve)));
+    const { submit } = await check();
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(true));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(submit.textContent).toBe(format(zh["check.running"], { s: 2 }));
+    await act(async () => {
+      release(new Response(JSON.stringify({ detail: "x", type: "provider_error", attempts: 1 }), { status: 502 }));
+      await Promise.resolve();
+    });
+    await screen.findByRole("alert");
+    expect(verifyCalls(calls)).toHaveLength(1);
+    expect(submit.textContent).toBe(zh["check.submit"]);
+    vi.useRealTimers();
+  });
+
+  it("stops waiting when the page is left", async () => {
+    const calls = stub(() => new Promise<Response>(() => undefined));
+    const { router } = await check();
+    await waitFor(() => expect(verifyCalls(calls)).toHaveLength(1));
+    const signal = verifyCalls(calls)[0]!.init?.signal;
+    expect(signal?.aborted).toBe(false);
+    await act(() => router.navigate("/"));
+    expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("result", () => {
+  it("shows the verdict with its fixed sub-line, the reason, linked quotes and the posts read", async () => {
+    stub([200, answer()]);
+    await check();
+    const band = await screen.findByRole("heading", { name: zh["check.verdict.supported"] });
+    expect(band).toBeDefined();
+    screen.getByText(zh["check.verdict.note"]);
+    screen.getByText("The 2008 post says so.");
+    const quote = screen.getByText("quoted words").closest("a")!;
+    expect(quote.getAttribute("href")).toBe(`/d/${ID1}`);
+    expect(quote.textContent).toContain("2008-10-07");
+    expect(quote.textContent).toContain("blog-zh");
+    const read = screen.getByText(format(zh["check.retrieved"], { n: 2 })).closest("details")!;
+    expect(read.open).toBe(false);
+    const links = within(read).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([`/d/${ID1}`, `/d/${ID2}`]);
+    expect(links[1]!.textContent).toContain("T2");
+    expect(links[1]!.textContent).toContain("preview two");
+    expect(links[1]!.textContent).toContain("2019-01-02");
+  });
+
+  it("shows the usage line: served model, tokens, seconds, cost as an estimate", async () => {
+    stub([200, answer()]);
+    await check();
+    await screen.findByText(zh["check.verdict.note"]);
+    screen.getByText("deepseek-flash-served");
+    screen.getByText(format(zh["check.usage.tokens"], { input: 1000, output: 70 }));
+    screen.getByText(format(zh["check.usage.time"], { s: "1.1" }));
+    screen.getByText(format(zh["check.usage.cost"], { cost: "$0.00017" }));
+    expect(screen.queryByText(format(zh["check.usage.attempts"], { n: 1 }))).toBeNull();
+  });
+
+  it("shows an unknown cost and unknown tokens as a dash, and the calls when not 1", async () => {
+    const base = answer();
+    stub([
+      200,
+      answer({
+        attempts: 2,
+        usage: { ...base.usage, cost_usd: null, input_tokens: null, reported_model: null },
+      }),
+    ]);
+    await check();
+    await screen.findByText(zh["check.verdict.note"]);
+    screen.getByText(format(zh["check.usage.costUnknown"], { cost: "—" }));
+    screen.getByText(format(zh["check.usage.tokens"], { input: "—", output: 70 }));
+    screen.getByText(format(zh["check.usage.attempts"], { n: 2 }));
+    screen.getByText("deepseek-flash");
+  });
+
+  it("names a downgraded verdict and dropped quotes", async () => {
+    stub([200, answer({ verdict: "not_enough_evidence", downgraded: true, dropped_quotes: 2, quotes: [] })]);
+    await check();
+    await screen.findByRole("heading", { name: zh["check.verdict.not_enough_evidence"] });
+    screen.getByText(zh["check.downgraded"]);
+    screen.getByText(format(zh["check.dropped"], { n: 2 }));
+    expect(screen.queryByText(zh["check.quotes"])).toBeNull();
+  });
+
+  it("shows a contradicted verdict by its words, not only its colour", async () => {
+    stub([200, answer({ verdict: "contradicted" })]);
+    await check();
+    await screen.findByRole("heading", { name: zh["check.verdict.contradicted"] });
+  });
+
+  it("is still there after opening a quoted post and coming back", async () => {
+    stub([200, answer()]);
+    const { router } = await check("kept claim");
+    await screen.findByText("quoted words");
+    await act(() => router.navigate(`/d/${ID1}`, { state: { from: "/check" } }));
+    await act(() => router.navigate("/check"));
+    await screen.findByText("quoted words");
+    const claim = screen.getByLabelText<HTMLTextAreaElement>(zh["check.claim.label"]);
+    expect(claim.value).toBe("kept claim");
+  });
+});
+
+describe("errors", () => {
+  const agentBody = (type: string, attempts: number) => ({ detail: `detail ${CANARY}?`, type, attempts });
+
+  it("puts a refused key under the key field, without a billing note", async () => {
+    const calls = stub([401, { detail: "x", type: "provider_auth", attempts: 1 }]);
+    const { key } = await check();
+    const message = await screen.findByText(
+      new RegExp(format(zh["check.error.keyRefused"], { provider: "DeepSeek" })),
+    );
+    expect(message.textContent).toBe(format(zh["check.error.keyRefused"], { provider: "DeepSeek" }));
+    expect(key.getAttribute("aria-invalid")).toBe("true");
+    expect(key.getAttribute("aria-describedby")).toBe(message.id);
+    expect(screen.getAllByRole("alert")).toEqual([message]); // under the field only, no second card
+    expectNoCanaryOutsideTheHeader(calls);
+    fireEvent.change(key, { target: { value: "sk-new" } });
+    expect(key.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  const cards: [number, string, keyof typeof zh, number][] = [
+    [402, "provider_balance", "check.error.balance.title", 1],
+    [429, "provider_rate_limited", "check.error.providerRateLimited.title", 1],
+    [504, "provider_timeout", "check.error.timeout.title", 1],
+    [502, "bad_model_output", "check.error.badOutput.title", 2],
+    [502, "provider_error", "check.error.provider.title", 0],
+  ];
+  for (const [status, type, titleKey, attempts] of cards) {
+    it(`shows ${type} as its own card, with the calls made`, async () => {
+      const calls = stub([status, agentBody(type, attempts)]);
+      await check();
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(format(zh[titleKey], { provider: "DeepSeek" }));
+      const note = format(zh["check.error.attempts"], { n: attempts });
+      if (attempts > 0) {
+        expect(alert.textContent).toContain(note);
+      } else {
+        expect(alert.textContent).not.toContain(zh["check.error.attempts"].slice(0, 4));
+      }
+      expect(within(alert).queryByRole("button")).toBeNull(); // no retry: each call costs
+      expectNoCanaryOutsideTheHeader(calls);
+    });
+  }
+
+  const ours: [number, unknown, keyof typeof zh][] = [
+    [429, { detail: "x", type: "rate_limited" }, "check.error.rateLimited.title"],
+    [503, { detail: "x", type: "agent_busy" }, "check.error.busy.title"],
+    [503, { detail: "x", type: "agent_unavailable" }, "check.unavailable.title"],
+    [422, { detail: [{ loc: ["body", "claim"], msg: "too long", type: "string_too_long" }] }, "check.error.claimLength.title"],
+  ];
+  for (const [status, body, titleKey] of ours) {
+    it(`shows HTTP ${status} ${titleKey}`, async () => {
+      stub([status, body]);
+      await check();
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(zh[titleKey]);
+    });
+  }
+
+  it("shows an unanswered call as unreachable, with no browser text", async () => {
+    const calls = stub(() => Promise.reject(new TypeError(`failed ${CANARY}`)));
+    await check();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(zh["error.unreachable.title"]);
+    expectNoCanaryOutsideTheHeader(calls);
+  });
+});
+
+describe("before the form", () => {
+  it("says the check is not open when the server has it off, and shows no form", async () => {
+    stub([200, answer()], [503, { detail: "x", type: "agent_unavailable" }]);
+    renderRoute("/check");
+    await screen.findByText(zh["check.unavailable.title"]);
+    expect(screen.queryByLabelText(zh["check.claim.label"])).toBeNull();
+  });
+
+  it("offers a retry when the provider list did not load", async () => {
+    stub([200, answer()], [503, { detail: "x", type: "database_unavailable" }]);
+    renderRoute("/check");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(zh["error.database.title"]);
+    within(alert).getByRole("button", { name: zh["error.retry"] });
+  });
+});
+
+describe("entries", () => {
+  it("links Home and About to the check", async () => {
+    stub([200, answer()]);
+    const home = renderRoute("/");
+    const card = await screen.findByRole("link", { name: new RegExp(zh["home.check"]) });
+    expect(card.getAttribute("href")).toBe("/check");
+    home.unmount();
+    renderRoute("/about");
+    await screen.findByRole("heading", { name: zh["about.check.title"] });
+  });
+});

@@ -79,6 +79,22 @@ describe("static mode", () => {
     }
   });
 
+  it("has no fact-check: no Home card, no About section, a notice on /check", async () => {
+    const calls = serveArchive();
+    const home = renderRoute("/");
+    await screen.findByRole("link", { name: /2009/ });
+    expect(screen.queryByRole("link", { name: new RegExp(zh["home.check"]) })).toBeNull();
+    home.unmount();
+    const page = renderRoute("/check");
+    await screen.findByText(zh["check.static"]);
+    expect(screen.queryByLabelText(zh["check.claim.label"])).toBeNull();
+    page.unmount();
+    renderRoute("/about");
+    await screen.findByRole("heading", { name: zh["about.privacy.title"] });
+    expect(screen.queryByRole("heading", { name: zh["about.check.title"] })).toBeNull();
+    expect(calls.some((c) => c.includes("/api/"))).toBe(false);
+  });
+
   it("says on About that this version browses only", async () => {
     serveArchive();
     renderRoute("/about");

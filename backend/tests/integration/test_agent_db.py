@@ -214,6 +214,38 @@ def test_provider_timeout_is_a_504(db, archive):
     assert response.json()["type"] == "provider_timeout"
 
 
+def test_a_call_with_no_answer_logs_unknown_usage_not_zero(db, archive, caplog):
+    # A timed-out call may still have used (and billed) tokens nobody reported:
+    # the log says unknown, never 0 (3-4 screenshots found input=0 cost_usd=0.000000).
+    _, encoder = archive
+
+    def slow(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    caplog.set_level(logging.INFO, logger="fanchive.agent.verify")
+    assert post(app_client(db, encoder, slow)).status_code == 504
+    [line] = [r.getMessage() for r in caplog.records if r.name == "fanchive.agent.verify"]
+    for part in ("input=None", "cached=None", "output=None", "cost_usd=-", "attempts=1"):
+        assert part in line
+
+
+def test_an_answered_call_then_an_unanswered_one_is_unknown_too(db, archive, caplog):
+    _, encoder = archive
+    replies = [ok(""), None]  # a blank reply (retried), then a timeout
+
+    def blank_then_slow(request):
+        reply = replies.pop(0)
+        if reply is None:
+            raise httpx.ReadTimeout("slow", request=request)
+        return reply
+
+    caplog.set_level(logging.INFO, logger="fanchive.agent.verify")
+    assert post(app_client(db, encoder, blank_then_slow)).status_code == 504
+    [line] = [r.getMessage() for r in caplog.records if r.name == "fanchive.agent.verify"]
+    for part in ("input=None", "output=None", "cost_usd=-", "attempts=2"):
+        assert part in line
+
+
 def test_off_unless_enabled_and_the_model_is_loaded(db, archive):
     _, encoder = archive
     fake = FakeDeepSeek()

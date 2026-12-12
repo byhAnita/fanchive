@@ -29,6 +29,8 @@ describe("paragraphs", () => {
 describe("backHref", () => {
   it("goes back only to one of our results pages", () => {
     expect(backHref({ from: "/search?all=a" })).toBe("/search?all=a");
+    expect(backHref({ from: "/check" })).toBe("/check");
+    expect(backHref({ from: "/checkout" })).toBeNull();
     expect(backHref({ from: "https://evil.example/" })).toBeNull();
     expect(backHref({ from: 3 })).toBeNull();
     expect(backHref(null)).toBeNull();
@@ -61,6 +63,12 @@ describe("DocumentPage", () => {
     await screen.findByRole("link", { name: zh["doc.back"] });
     expect(router.state.location.state).toEqual({ from: "/search?all=a" });
     expect(screen.getByRole("link", { name: zh["doc.back"] }).getAttribute("href")).toBe("/search?all=a");
+  });
+
+  it("links back to the check when opened from it", async () => {
+    show(documentOut(), { from: "/check" });
+    const back = await screen.findByRole("link", { name: zh["doc.backCheck"] });
+    expect(back.getAttribute("href")).toBe("/check");
   });
 
   it("offers only the earlier post at the latest one", async () => {

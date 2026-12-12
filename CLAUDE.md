@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-12 (v0.4.0 live; 3-3 built and smoke-tested; 3-4 design open for Yuhan)
+## Pick up here — 2026-12-12 (v0.4.0 live; 3-4 page built, zh review open for Yuhan)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -150,7 +150,10 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-12: OK'd pushing 02904ff (pushed) and "go ahead". Drafted (committed, not pushed): DESIGN 10.1 "3-4 details" (route `/check`, Home card as the entry, `GET /api/agent/providers`, `retrieved` as objects with a preview, key in memory with an opt-in "remember", the always-visible line on where claim and key go, error texts, About section) and a Phase 4 privacy line in DESIGN 5.3.
 - Yuhan, 2026-12-12: all five 3-4 points approved; asked to record DeepSeek's latency and cache hits and to compare the retrieval techniques on performance. **3-4 backend done** (DESIGN 10.1 "3-4 backend built"): `GET /api/agent/providers`, `retrieved` with previews, `retrieval_ms` / `total_ms` / `finish_reason` / `system_fingerprint` per call. **Post-mortem:** `fanchive serve` had never printed the per-call `agent verify` line (no handler on the `fanchive` logger under uvicorn; `caplog` hid it in tests); fixed with a test through `serve`. Live cache and timing run written up in `docs/PERFORMANCE.md` (LLM ~93% of a verify, retrieval ~4%; cache hits 12-14% for a new claim, 72-82% for a repeated prompt).
 - Verified (3-4 backend): ruff, format, mypy (57 files); pytest 605 passed with the test database; 18 of 18 + 5 of 5 mutants red; one live verify through `serve` printed the line, key absent. Local servers stopped (port 8000 free).
-- Next action: the 3-4 page in `web/` per DESIGN 10.1 "3-4 details" (types from `web/openapi.json`, already regenerated), then screenshots for Yuhan's zh review. Open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
+- **3-4 page built (2026-12-12, committed, not pushed)**: `web/src/check/`, `/check`, Home card, About 核实 section, key in module memory (opt-in `localStorage`), last result kept in memory; details and *(build)* changes in DESIGN 10.1 "3-4 page built". Found by the screenshots: unanswered calls logged usage as 0 (fixed in `agent/verify.py`, two regression tests); the model's reason cites the prompt's D1-D8 labels (open).
+- Verified (3-4 page): web typecheck, lint, 380 vitest, build, 48 of 48 mutants red; backend ruff, format, mypy, pytest 607 with the test database; real app in Edge at 390 px, light and dark, 5 paid DeepSeek checks, key in no console line or server log. Servers stopped, ports 8000/4173 free.
+- Not verified: the phone; a one-off screenshot-run hang after the key error (not reproduced).
+- Next action: Yuhan reviews the zh texts on the screenshots and the D1-D8 prompt fix (DESIGN 10.1); then that fix with a dev-split rerun, then v0.5.0 (needs her OK). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
 
 ## Project
 

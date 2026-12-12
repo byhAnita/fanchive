@@ -30,6 +30,10 @@
   text-decoration: none;
 }
 
+.fromStart + .fromStart {
+  margin-top: var(--sp-2);
+}
+
 .fromStart > :first-child {
   font-size: 1.375rem;
 }
