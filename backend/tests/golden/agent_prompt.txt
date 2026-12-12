@@ -18,6 +18,9 @@ Rules:
   that.
 - With "not_enough_evidence", quotes may be empty.
 - The reason is one or two sentences, in the language of the claim.
+- Readers never see the refs. In the reason, name a document by its date and kind
+  instead, for example "2008-03-02 的博客" or "the Weibo post of 2019-05-01";
+  never write D1, D2, ... there.
 
 Answer with one json object only, keys in this order:
 {"quotes": [{"ref": "D1", "text": "exact words from D1"}], "verdict": "supported", "reason": "..."}

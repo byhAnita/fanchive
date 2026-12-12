@@ -153,7 +153,9 @@ Context for Claude Code and Codex working in this repo.
 - **3-4 page built (2026-12-12, committed, not pushed)**: `web/src/check/`, `/check`, Home card, About 核实 section, key in module memory (opt-in `localStorage`), last result kept in memory; details and *(build)* changes in DESIGN 10.1 "3-4 page built". Found by the screenshots: unanswered calls logged usage as 0 (fixed in `agent/verify.py`, two regression tests); the model's reason cites the prompt's D1-D8 labels (open).
 - Verified (3-4 page): web typecheck, lint, 380 vitest, build, 48 of 48 mutants red; backend ruff, format, mypy, pytest 607 with the test database; real app in Edge at 390 px, light and dark, 10 paid DeepSeek checks (about $0.0007), key in no console line or server log. Servers stopped, ports 8000/4173 free.
 - Not verified: the phone. Known: a screenshot script running more than 5 checks a minute gets our own 429 (by design, 3-3); a 429 writes no `agent verify` log line.
-- Next action: Yuhan reviews the zh texts on the screenshots and the D1-D8 prompt fix (DESIGN 10.1); then that fix with a dev-split rerun, then v0.5.0 (needs her OK). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
+- Yuhan, 2026-12-13: 3-4 zh texts OK; "all approved" (read as the D1-D8 fix and pushing 6a65552 + 4cec492: pushed). Asked to move the key out of the /check page into a settings panel with a short guide, event-simulator style (direction recorded in DESIGN 10.1 "Settings panel").
+- Done (2026-12-13): reason names posts by date (one prompt rule); dev split 0/20 reasons with a D-label (was 10/20), accuracy 20/20 (DESIGN 10.1 "Reason names posts by date"). Open: English claims get Chinese reasons (9 of 9); fix proposed there (reply language from the UI).
+- Next action: the settings panel (DESIGN 10.1), then the reply-language prompt fix, then v0.5.0 (needs her OK). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
 
 ## Project
 
