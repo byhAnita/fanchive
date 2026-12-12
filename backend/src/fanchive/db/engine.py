@@ -21,4 +21,8 @@ def database_url() -> str:
 
 
 def make_engine(url: str) -> Engine:
-    return create_engine(url, connect_args={"connect_timeout": CONNECT_TIMEOUT_S})
+    # pool_pre_ping: a pooled connection is tested before use, so one that Postgres
+    # closed (a restart) is replaced instead of failing the next request.
+    return create_engine(
+        url, connect_args={"connect_timeout": CONNECT_TIMEOUT_S}, pool_pre_ping=True
+    )
