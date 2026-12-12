@@ -264,6 +264,23 @@ def _search(args: argparse.Namespace) -> int:
     return 0
 
 
+class _AppLogHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """Marks the handler serve attaches, so a second start replaces it."""
+
+
+def _log_app_to_stderr() -> None:
+    """uvicorn configures only its own loggers. Without a handler on `fanchive`, the
+    INFO lines of our modules (one per agent call, DESIGN 10.1) are dropped."""
+    logger = logging.getLogger("fanchive")
+    for old in [h for h in logger.handlers if isinstance(h, _AppLogHandler)]:
+        logger.removeHandler(old)  # replaced, never doubled, and bound to today's stderr
+    handler = _AppLogHandler()  # sys.stderr, as uvicorn's own lines
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False  # a root handler (if any) would print every line twice
+
+
 def _serve(args: argparse.Namespace) -> int:
     try:
         settings = read_settings()
@@ -287,6 +304,7 @@ def _serve(args: argparse.Namespace) -> int:
     proxy = {}
     if args.forwarded_allow_ips:
         proxy = {"proxy_headers": True, "forwarded_allow_ips": args.forwarded_allow_ips}
+    _log_app_to_stderr()
     uvicorn.run(create_app(engine, settings, encoder), host=args.host, port=args.port, **proxy)
     return 0
 

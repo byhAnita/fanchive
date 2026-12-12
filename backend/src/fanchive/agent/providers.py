@@ -27,6 +27,7 @@ class Price:
 @dataclass(frozen=True)
 class Provider:
     name: str
+    display_name: str  # what the PWA shows
     base_url: str  # no trailing slash; the client appends /chat/completions
     models: Mapping[str, Price]
     default_model: str
@@ -42,6 +43,7 @@ class Provider:
 # completion. Thinking is on by default; `thinking: disabled` is the documented switch.
 DEEPSEEK = Provider(
     name="deepseek",
+    display_name="DeepSeek",
     base_url="https://api.deepseek.com",
     models={
         "deepseek-flash": Price(cached_input=0.003, input=0.15, output=0.60),

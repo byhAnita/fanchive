@@ -18,7 +18,13 @@ from fanchive.agent.citations import Quote, check, quote_found
 from fanchive.agent.llm import LlmError, chat
 from fanchive.agent.prompt import SYSTEM, PromptDoc, as_data, render
 from fanchive.agent.providers import DEEPSEEK, PROVIDERS, estimate_cost, is_peak
-from fanchive.agent.verify import BadModelOutput, BlankReply, parse_answer
+from fanchive.agent.verify import (
+    PREVIEW_CHARS,
+    BadModelOutput,
+    BlankReply,
+    parse_answer,
+    retrieved_doc,
+)
 from fanchive.api.agent import AgentBusy, MissingKey, Slots, bearer_key
 from fanchive.api.ratelimit import RateLimited, TokenBucketLimiter
 from fanchive.api.schemas import VerifyRequest
@@ -383,3 +389,30 @@ def test_verify_request_takes_only_listed_providers_and_models():
     ]:
         with pytest.raises(ValueError):
             VerifyRequest(**bad)
+
+
+def test_chat_records_finish_reason_and_fingerprint():
+    body = reply_body("{}", system_fingerprint="fp_abc")
+    body["choices"][0]["finish_reason"] = "length"
+    reply = chat(
+        client_for(lambda r: httpx.Response(200, json=body)), DEEPSEEK, "deepseek-flash", KEY,
+        MESSAGES, 10,
+    )  # fmt: skip
+    assert (reply.finish_reason, reply.system_fingerprint) == ("length", "fp_abc")
+
+
+def test_chat_reports_absent_finish_reason_and_fingerprint_as_none():
+    body = {"choices": [{"message": {"content": "{}"}, "finish_reason": 3}]}
+    reply = chat(
+        client_for(lambda r: httpx.Response(200, json=body)), DEEPSEEK, "deepseek-flash", KEY,
+        MESSAGES, 10,
+    )  # fmt: skip
+    assert (reply.finish_reason, reply.system_fingerprint) == (None, None)
+
+
+def test_retrieved_preview_folds_whitespace_and_cuts_at_80_code_points():
+    text = "第一行\n\n  第二行 " + "长" * 200
+    out = retrieved_doc(doc("D1", text, title="标题"))
+    assert out.preview == ("第一行 第二行 " + "长" * 200)[:PREVIEW_CHARS]
+    assert len(out.preview) == PREVIEW_CHARS == 80
+    assert out.title == "标题"

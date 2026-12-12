@@ -380,6 +380,39 @@
         }
       }
     },
+    "/api/agent/providers": {
+      "get": {
+        "summary": "Agent Providers",
+        "description": "The providers and models the fact-check accepts (DESIGN 10.1, 3-4 details);\n503 `agent_unavailable` when the fact-check is off, so the page can say so first.",
+        "operationId": "agent_providers_api_agent_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderOut"
+                  },
+                  "type": "array",
+                  "title": "Response Agent Providers Api Agent Providers Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the service cannot answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/verify": {
       "post": {
         "summary": "Agent Verify",
@@ -819,6 +852,120 @@
         ],
         "title": "MediaRef"
       },
+      "ModelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default"
+          },
+          "input_per_million": {
+            "type": "number",
+            "title": "Input Per Million"
+          },
+          "cached_input_per_million": {
+            "type": "number",
+            "title": "Cached Input Per Million"
+          },
+          "output_per_million": {
+            "type": "number",
+            "title": "Output Per Million"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "default",
+          "input_per_million",
+          "cached_input_per_million",
+          "output_per_million"
+        ],
+        "title": "ModelOut",
+        "description": "One model of a provider, with its base (off-peak) price in USD per 1M tokens."
+      },
+      "ProviderOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOut"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "prices_read": {
+            "type": "string",
+            "title": "Prices Read"
+          },
+          "peak_multiplier": {
+            "type": "number",
+            "title": "Peak Multiplier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "display_name",
+          "models",
+          "prices_read",
+          "peak_multiplier"
+        ],
+        "title": "ProviderOut",
+        "description": "GET /api/agent/providers (DESIGN 10.1, 3-4 details): the PWA's picker, derived\nfrom agent/providers.py so there is no second list to keep in step."
+      },
+      "RetrievedDoc": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "source_key": {
+            "type": "string",
+            "title": "Source Key"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "published_at",
+          "source_key",
+          "title",
+          "preview"
+        ],
+        "title": "RetrievedDoc",
+        "description": "A post the model was given, for the list under the verdict (3-4 details)."
+      },
       "SearchPage": {
         "properties": {
           "total": {
@@ -1213,8 +1360,7 @@
           },
           "retrieved": {
             "items": {
-              "type": "string",
-              "format": "uuid"
+              "$ref": "#/components/schemas/RetrievedDoc"
             },
             "type": "array",
             "title": "Retrieved"
@@ -1257,6 +1403,28 @@
             ],
             "title": "Reported Model"
           },
+          "system_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Fingerprint"
+          },
+          "finish_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish Reason"
+          },
           "input_tokens": {
             "anyOf": [
               {
@@ -1294,6 +1462,14 @@
             "type": "integer",
             "title": "Latency Ms"
           },
+          "retrieval_ms": {
+            "type": "integer",
+            "title": "Retrieval Ms"
+          },
+          "total_ms": {
+            "type": "integer",
+            "title": "Total Ms"
+          },
           "cost_usd": {
             "anyOf": [
               {
@@ -1311,10 +1487,14 @@
           "provider",
           "model",
           "reported_model",
+          "system_fingerprint",
+          "finish_reason",
           "input_tokens",
           "cached_input_tokens",
           "output_tokens",
           "latency_ms",
+          "retrieval_ms",
+          "total_ms",
           "cost_usd"
         ],
         "title": "VerifyUsage"

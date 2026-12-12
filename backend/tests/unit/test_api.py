@@ -3,6 +3,7 @@ unreachable, and `fanchive serve` (DESIGN 8.3, 8.4)."""
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -203,3 +204,34 @@ def test_serve_refuses_bad_settings(monkeypatch, capsys, ran, env, message):
     assert cli.main(["serve"]) == cli.EXIT_USAGE
     assert message in capsys.readouterr().err
     assert ran == []
+
+
+@pytest.fixture
+def app_logger():
+    """Whatever serve attaches to the `fanchive` logger is taken off again."""
+    logger = logging.getLogger("fanchive")
+    handlers, level, propagate = list(logger.handlers), logger.level, logger.propagate
+    yield logger
+    logger.handlers[:] = handlers
+    logger.setLevel(level)
+    logger.propagate = propagate
+
+
+def test_serve_prints_the_apps_info_lines(monkeypatch, capfd, app_logger):
+    """The per-call `agent verify` line is INFO from a fanchive.* logger. uvicorn sets up
+    only its own loggers, so serve must give ours a handler, or the line goes nowhere
+    (found in the 3-4 live run: no agent call had ever been logged by `serve`)."""
+
+    def run(app, **kw):  # stands in for a request being served
+        logging.getLogger("fanchive.agent.verify").info("agent verify: probe-line")
+
+    monkeypatch.setattr(cli.uvicorn, "run", run)
+    monkeypatch.setenv("DATABASE_URL", CLOSED)
+    logging.getLogger().addHandler(stray := logging.StreamHandler())  # e.g. a basicConfig
+    try:
+        assert cli.main(["serve"]) == 0
+        assert cli.main(["serve"]) == 0  # a second start in one process adds no second handler
+    finally:
+        logging.getLogger().removeHandler(stray)
+    err = capfd.readouterr().err
+    assert err.count("agent verify: probe-line") == 2

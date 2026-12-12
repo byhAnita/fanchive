@@ -52,6 +52,8 @@ class LlmReply:
     reported_model: str | None  # the response's `model` field, not the one we asked for
     usage: Usage
     latency_ms: int
+    finish_reason: str | None = None  # "stop", "length", ...; None if absent
+    system_fingerprint: str | None = None  # the provider's build id, when it gives one
 
 
 def make_client() -> httpx.Client:
@@ -98,18 +100,24 @@ def chat(
         raise _failure(response.status_code)
     try:
         data = response.json()
-        content = data["choices"][0]["message"]["content"]
+        choice = data["choices"][0]
+        content = choice["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError):
         raise LlmError("provider_error", "the provider's answer had no message", 200) from None
     if not isinstance(content, str):
         content = ""
-    reported = data.get("model")
     return LlmReply(
         content=content,
-        reported_model=reported if isinstance(reported, str) else None,
+        reported_model=_text(data.get("model")),
         usage=_usage(data.get("usage")),
         latency_ms=latency_ms,
+        finish_reason=_text(choice.get("finish_reason")) if isinstance(choice, dict) else None,
+        system_fingerprint=_text(data.get("system_fingerprint")),
     )
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _failure(status: int) -> LlmError:

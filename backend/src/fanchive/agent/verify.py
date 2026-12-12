@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ TOP_K = 8
 KEYWORD_SLOTS = 6  # of the 8: measured on the eval claims (DESIGN 10.1, live smoke run)
 MAX_ATTEMPTS = 2  # a blank reply (DeepSeek's JSON-mode caveat) is retried once
 MAX_OUTPUT_TOKENS = 800
+PREVIEW_CHARS = 80  # code points of a retrieved post shown under the verdict
 NOTHING_RETRIEVED = "No document in the archive matches this claim."
 
 Verdict = Literal["supported", "contradicted", "not_enough_evidence"]
@@ -83,14 +85,28 @@ class Citation(BaseModel):
     text: str
 
 
+class RetrievedDoc(BaseModel):
+    """A post the model was given, for the list under the verdict (3-4 details)."""
+
+    document_id: uuid.UUID
+    published_at: datetime
+    source_key: str
+    title: str | None
+    preview: str  # the first PREVIEW_CHARS code points of the text, whitespace folded
+
+
 class VerifyUsage(BaseModel):
     provider: str
     model: str  # the model asked for
     reported_model: str | None  # the response's `model` field; null if absent
+    system_fingerprint: str | None  # the provider's build id from the last reply, if given
+    finish_reason: str | None  # of the last reply: "stop", "length", ...
     input_tokens: int | None
-    cached_input_tokens: int | None
+    cached_input_tokens: int | None  # prefix-cache hits, part of input_tokens
     output_tokens: int | None
-    latency_ms: int
+    latency_ms: int  # time waiting for the provider, all attempts
+    retrieval_ms: int  # embedding the claim plus the database lists, on this server
+    total_ms: int  # the whole verify on this server
     cost_usd: float | None  # an estimate; null = unknown, shown as a dash
 
 
@@ -101,7 +117,7 @@ class VerifyResponse(BaseModel):
     quotes: list[Citation]
     dropped_quotes: int
     attempts: int  # LLM calls made, each one paid for
-    retrieved: list[uuid.UUID]
+    retrieved: list[RetrievedDoc]
     usage: VerifyUsage
 
 
@@ -179,6 +195,16 @@ def retrieve(
     ]
 
 
+def retrieved_doc(doc: PromptDoc) -> RetrievedDoc:
+    return RetrievedDoc(
+        document_id=doc.document_id,
+        published_at=doc.published_at,
+        source_key=doc.source_key,
+        title=doc.title,
+        preview=" ".join(doc.text.split())[:PREVIEW_CHARS],
+    )
+
+
 def parse_answer(content: str, refs: set[str]) -> tuple[Answer, int]:
     """The answer and how many quotes beyond MAX_QUOTES were cut (counted as dropped)."""
     if not content.strip():
@@ -227,8 +253,11 @@ def verify(
     *,
     timeout_ms: int,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], float] = time.perf_counter,
 ) -> VerifyResponse:
+    began = clock()
     docs = retrieve(engine, encoder, claim, timeout_ms)
+    retrieval_ms = round((clock() - began) * 1000)
     by_ref = {d.ref: d for d in docs}
     started_at = now()
     replies: list[LlmReply] = []  # answers received; a call that failed has none
@@ -238,32 +267,41 @@ def verify(
         inputs = _sum([r.usage.input_tokens for r in replies])
         cached = _sum([r.usage.cached_input_tokens for r in replies])
         outputs = _sum([r.usage.output_tokens for r in replies])
+        last = replies[-1] if replies else None
         return VerifyUsage(
             provider=provider.name,
             model=model,
-            reported_model=replies[-1].reported_model if replies else None,
+            reported_model=last.reported_model if last else None,
+            system_fingerprint=last.system_fingerprint if last else None,
+            finish_reason=last.finish_reason if last else None,
             input_tokens=inputs,
             cached_input_tokens=cached,
             output_tokens=outputs,
             latency_ms=sum(r.latency_ms for r in replies),
+            retrieval_ms=retrieval_ms,
+            total_ms=round((clock() - began) * 1000),
             cost_usd=estimate_cost(provider, model, inputs, cached, outputs, started_at),
         )
 
     def logged(outcome: str, u: VerifyUsage, kept: int = 0, dropped: int = 0) -> None:
         cost = "-" if u.cost_usd is None else f"{u.cost_usd:.6f}"
         log.info(
-            "agent verify: provider=%s model=%s reported_model=%s input=%s cached=%s "
-            "output=%s latency_ms=%d cost_usd=%s outcome=%s quotes_kept=%d "
-            "quotes_dropped=%d attempts=%d retrieved=%d",
-            u.provider, u.model, u.reported_model, u.input_tokens, u.cached_input_tokens,
-            u.output_tokens, u.latency_ms, cost, outcome, kept, dropped, attempts,
-            len(docs),
+            "agent verify: provider=%s model=%s reported_model=%s fingerprint=%s "
+            "finish=%s input=%s cached=%s output=%s latency_ms=%d retrieval_ms=%d "
+            "total_ms=%d cost_usd=%s outcome=%s quotes_kept=%d quotes_dropped=%d "
+            "attempts=%d retrieved=%d",
+            u.provider, u.model, u.reported_model, u.system_fingerprint, u.finish_reason,
+            u.input_tokens, u.cached_input_tokens, u.output_tokens, u.latency_ms,
+            u.retrieval_ms, u.total_ms, cost, outcome, kept, dropped, attempts, len(docs),
         )  # fmt: skip
 
     if not docs:
         none = VerifyUsage(
-            provider=provider.name, model=model, reported_model=None, input_tokens=0,
-            cached_input_tokens=0, output_tokens=0, latency_ms=0, cost_usd=0.0,
+            provider=provider.name, model=model, reported_model=None,
+            system_fingerprint=None, finish_reason=None, input_tokens=0,
+            cached_input_tokens=0, output_tokens=0, latency_ms=0,
+            retrieval_ms=retrieval_ms, total_ms=round((clock() - began) * 1000),
+            cost_usd=0.0,
         )  # fmt: skip
         logged("not_enough_evidence", none)
         return VerifyResponse(
@@ -315,6 +353,6 @@ def verify(
         ],
         dropped_quotes=failed + cut,
         attempts=attempts,
-        retrieved=[d.document_id for d in docs],
+        retrieved=[retrieved_doc(d) for d in docs],
         usage=u,
     )

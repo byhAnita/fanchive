@@ -19,10 +19,12 @@ from fanchive.api.schemas import (
     AgentFailureBody,
     DocumentOut,
     Health,
+    ProviderOut,
     ServiceUnavailable,
     SourceOut,
     TooManyRequests,
     VerifyRequest,
+    providers_out,
 )
 from fanchive.api.settings import ApiSettings
 from fanchive.search.query import SearchQuery
@@ -97,6 +99,24 @@ def health(engine: EngineDep) -> Health:
     return Health(status="ok")
 
 
+def _agent_encoder(request: Request, settings: ApiSettings) -> QueryEncoder:
+    """The encoder, or AgentUnavailable (503) when the agent is off on this server."""
+    encoder: QueryEncoder | None = request.app.state.encoder
+    if not settings.agent_enabled or encoder is None:
+        raise AgentUnavailable("the fact-check is not available on this server")
+    return encoder
+
+
+@router.get("/agent/providers", dependencies=[Cacheable])
+def agent_providers(
+    request: Request, settings: Annotated[ApiSettings, Depends(_settings)]
+) -> list[ProviderOut]:
+    """The providers and models the fact-check accepts (DESIGN 10.1, 3-4 details);
+    503 `agent_unavailable` when the fact-check is off, so the page can say so first."""
+    _agent_encoder(request, settings)
+    return providers_out()
+
+
 @router.post(
     "/agent/verify",
     responses={
@@ -118,9 +138,7 @@ def agent_verify(
 ) -> VerifyResponse:
     """Checks a claim against the archive with the visitor's own key (DESIGN 10.1, 3-3).
     The key is used for this request only, never stored or logged. `no-store`."""
-    encoder: QueryEncoder | None = request.app.state.encoder
-    if not settings.agent_enabled or encoder is None:
-        raise AgentUnavailable("the fact-check is not available on this server")
+    encoder = _agent_encoder(request, settings)
     key = bearer_key(request.headers.get("authorization"))
     limiter: TokenBucketLimiter = request.app.state.agent_limiter
     limiter.check(client_key(request.client.host if request.client else None))

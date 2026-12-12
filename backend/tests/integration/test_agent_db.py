@@ -18,7 +18,8 @@ import pytest
 from fastapi.testclient import TestClient
 from test_semantic_db import ON, FakeEncoder, add  # noqa: F401  (add is a fixture)
 
-from fanchive.agent.verify import retrieve
+from fanchive.agent.providers import DEEPSEEK, PROVIDERS
+from fanchive.agent.verify import retrieve, verify
 from fanchive.api.app import create_app
 from fanchive.embed.store import embed_documents
 
@@ -45,7 +46,8 @@ def ok(content: dict | str, model: str = "deepseek-flash") -> httpx.Response:
         200,
         json={
             "model": model,
-            "choices": [{"message": {"content": text}}],
+            "system_fingerprint": "fp_test_build",
+            "choices": [{"message": {"content": text}, "finish_reason": "stop"}],
             "usage": {
                 "prompt_tokens": 900,
                 "completion_tokens": 60,
@@ -102,7 +104,11 @@ def test_verify_end_to_end(db, archive):
     assert body["attempts"] == 1
     assert body["dropped_quotes"] == 0
     # Oldest first: the dog post (2008) is D1, the Beijing post (2009) is D2.
-    assert body["retrieved"] == [str(ids["dog"]), str(ids["beijing"])]
+    assert [r["document_id"] for r in body["retrieved"]] == [str(ids["dog"]), str(ids["beijing"])]
+    first = body["retrieved"][0]
+    assert first["published_at"] == "2008-06-01T04:00:00Z"
+    assert first["source_key"] == "sina_blog:1"
+    assert first["preview"] == "我的狗叫豆豆"
     [quote] = body["quotes"]
     assert quote["document_id"] == str(ids["beijing"])
     assert quote["text"] == "第一次去北京"
@@ -116,6 +122,9 @@ def test_verify_end_to_end(db, archive):
         60,
     )
     assert usage["cost_usd"] > 0
+    assert usage["finish_reason"] == "stop"
+    assert usage["system_fingerprint"] == "fp_test_build"
+    assert usage["retrieval_ms"] >= 0 and usage["total_ms"] >= usage["retrieval_ms"]
     # What was sent: the default model, both posts as data, the claim.
     [sent] = fake.requests
     payload = json.loads(sent.content)
@@ -306,11 +315,16 @@ def test_one_log_line_per_verify_with_tokens_and_cost(db, archive, caplog):
     good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
     client = app_client(db, encoder, FakeDeepSeek(ok(good)))
     caplog.set_level(logging.INFO, logger="fanchive.agent.verify")
-    post(client)
+    usage = post(client).json()["usage"]
     [line] = [r.getMessage() for r in caplog.records if r.name == "fanchive.agent.verify"]
+    # The logged timings are the ones the visitor got back, not placeholders.
+    assert f"latency_ms={usage['latency_ms']} retrieval_ms={usage['retrieval_ms']} " in line
+    assert f" total_ms={usage['total_ms']} " in line
+    assert usage["total_ms"] > 0
     for part in ("provider=deepseek", "model=deepseek-flash", "reported_model=deepseek-flash",
                  "input=900", "cached=500", "output=60", "outcome=not_enough_evidence",
-                 "attempts=1", "retrieved=2"):  # fmt: skip
+                 "attempts=1", "retrieved=2", "finish=stop",
+                 "fingerprint=fp_test_build"):  # fmt: skip
         assert part in line
     assert "cost_usd=-" not in line
 
@@ -352,3 +366,54 @@ def test_a_post_sharing_the_claims_words_is_retrieved_even_with_a_far_vector(db,
     embed_documents(db, encoder)
     texts = [d.text for d in retrieve(db, encoder, "她第一次去北京", timeout_ms=2000)]
     assert len(texts) == 8 and "今天第一次去北京录节目" in texts
+
+
+def test_timings_split_retrieval_from_the_whole_verify(db, archive):
+    """retrieval_ms is the clock around retrieval only; total_ms runs to the answer."""
+    _, encoder = archive
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    llm = httpx.Client(transport=httpx.MockTransport(FakeDeepSeek(ok(good))))
+    ticks = iter([100.0, 100.040, 101.5])  # start, after retrieval, at the answer
+    answer = verify(
+        db, encoder, llm, DEEPSEEK, "deepseek-flash", KEY, "她2008年第一次去北京",
+        timeout_ms=2000, clock=lambda: next(ticks),
+    )  # fmt: skip
+    assert (answer.usage.retrieval_ms, answer.usage.total_ms) == (40, 1500)
+
+
+def test_providers_lists_what_verify_accepts(db, archive):
+    _, encoder = archive
+    client = app_client(db, encoder, FakeDeepSeek())
+    response = client.get("/api/agent/providers")
+    assert response.status_code == 200
+    assert response.headers["cache-control"].startswith("public")
+    body = response.json()
+    assert [p["name"] for p in body] == list(PROVIDERS)
+    [deepseek] = body
+    assert deepseek["display_name"] == "DeepSeek"
+    assert [m["id"] for m in deepseek["models"]] == list(DEEPSEEK.models)
+    assert [m["id"] for m in deepseek["models"] if m["default"]] == [DEEPSEEK.default_model]
+    flash = deepseek["models"][0]
+    price = DEEPSEEK.models[flash["id"]]
+    assert flash["input_per_million"] == price.input
+    assert flash["cached_input_per_million"] == price.cached_input
+    assert flash["output_per_million"] == price.output
+    assert deepseek["prices_read"] == DEEPSEEK.prices_read
+    assert deepseek["peak_multiplier"] == DEEPSEEK.peak_multiplier
+    # Every listed model is one verify accepts.
+    for model in deepseek["models"]:
+        good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+        one = app_client(db, encoder, FakeDeepSeek(ok(good)))
+        assert post(one, model=model["id"]).status_code == 200
+
+
+def test_providers_is_503_when_the_agent_is_off(db, archive):
+    _, encoder = archive
+    for client in (
+        app_client(db, encoder, FakeDeepSeek(), settings=ON),
+        app_client(db, None, FakeDeepSeek()),
+    ):
+        response = client.get("/api/agent/providers")
+        assert response.status_code == 503
+        assert response.json()["type"] == "agent_unavailable"
+        assert response.headers["cache-control"] == "no-store"

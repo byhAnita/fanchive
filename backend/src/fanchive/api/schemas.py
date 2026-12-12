@@ -127,6 +127,49 @@ class VerifyRequest(BaseModel):
         return self
 
 
+class ModelOut(BaseModel):
+    """One model of a provider, with its base (off-peak) price in USD per 1M tokens."""
+
+    id: str
+    default: bool
+    input_per_million: float
+    cached_input_per_million: float
+    output_per_million: float
+
+
+class ProviderOut(BaseModel):
+    """GET /api/agent/providers (DESIGN 10.1, 3-4 details): the PWA's picker, derived
+    from agent/providers.py so there is no second list to keep in step."""
+
+    name: str
+    display_name: str
+    models: list[ModelOut]
+    prices_read: str
+    peak_multiplier: float  # prices are this many times higher in the provider's peak hours
+
+
+def providers_out() -> list[ProviderOut]:
+    return [
+        ProviderOut(
+            name=p.name,
+            display_name=p.display_name,
+            models=[
+                ModelOut(
+                    id=model_id,
+                    default=model_id == p.default_model,
+                    input_per_million=price.input,
+                    cached_input_per_million=price.cached_input,
+                    output_per_million=price.output,
+                )
+                for model_id, price in p.models.items()
+            ],
+            prices_read=p.prices_read,
+            peak_multiplier=p.peak_multiplier,
+        )
+        for p in PROVIDERS.values()
+    ]
+
+
 class AgentFailureBody(BaseModel):
     """401, 402, 502 and 504 from the verify route. `attempts`: the LLM calls made,
     each one paid for with the visitor's key."""
