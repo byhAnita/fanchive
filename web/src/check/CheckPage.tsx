@@ -1,6 +1,7 @@
 // The fact-check page, /check (DESIGN 10.1, 3-4 details). The visitor brings
 // their own key; each check is one paid call, so nothing here retries on its own.
-import { useEffect, useId, useRef, useState } from "react";
+// Key and model live in the key panel; this page shows the task and a status row.
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { fetchProviders, postVerify } from "../api/agent";
 import type { ModelOut, ProviderOut, VerifyResponse } from "../api/agent";
@@ -16,7 +17,8 @@ import { PACK } from "../pack";
 import { Glyph } from "../ui/Glyph";
 import ui from "../ui/controls.module.css";
 import { CheckResult } from "./CheckResult";
-import { CLAIM_MAX, codePoints, costRatio } from "./cost";
+import { CLAIM_MAX, codePoints } from "./cost";
+import { KeyPanel } from "./KeyPanel";
 import { forgetKey, loadKey, saveKey } from "./keyStore";
 import { keepCheck, lastCheck } from "./session";
 import styles from "./Check.module.css";
@@ -139,7 +141,8 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
   const [claim, setClaim] = useState(() => lastCheck()?.claim ?? "");
   const [key, setKey] = useState(() => loadKey(providerName).key);
   const [remembered, setRemembered] = useState(() => loadKey(providerName).remembered);
-  const [showKey, setShowKey] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<VerifyResponse | null>(() => lastCheck()?.result ?? null);
@@ -160,7 +163,13 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
 
   const length = codePoints(claim.trim());
   const tooLong = length > CLAIM_MAX;
-  const canSubmit = !running && length > 0 && !tooLong && key.trim() !== "" && model !== undefined;
+  // No key yet is not a reason to grey the button out: pressing it opens the panel.
+  const canSubmit = !running && length > 0 && !tooLong && model !== undefined;
+
+  const closePanel = useCallback(() => {
+    setPanelOpen(false);
+    opener.current?.focus();
+  }, []);
 
   const changeProvider = (name: string) => {
     const next = providers.find((p) => p.name === name);
@@ -198,6 +207,10 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
     if (!canSubmit || model === undefined) {
       return;
     }
+    if (key.trim() === "") {
+      setPanelOpen(true);
+      return;
+    }
     const call = new AbortController();
     controller.current = call;
     const sent = claim.trim();
@@ -215,7 +228,11 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
       keepCheck({ claim: sent, result: answer });
     } catch (error) {
       if (!call.signal.aborted) {
-        setProblem(describeCheckError(error, navigator.onLine));
+        const found = describeCheckError(error, navigator.onLine);
+        setProblem(found);
+        if (found.kind === "key_refused") {
+          setPanelOpen(true); // the fix is in the panel; the message waits there
+        }
       }
     } finally {
       if (!call.signal.aborted) {
@@ -226,8 +243,7 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
 
   const name = provider.display_name;
   const keyRefused = problem?.kind === "key_refused";
-  const reference = defaultModel(provider);
-  const ratio = model && reference && model.id !== reference.id ? costRatio(model, reference) : null;
+  const hasKey = key.trim() !== "";
 
   return (
     <>
@@ -250,104 +266,43 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
           </p>
         </div>
 
-        <div className={styles.field}>
-          {providers.length > 1 ? (
-            <>
-              <label htmlFor={`${ids}-provider`}>{t("check.provider")}</label>
-              <select
-                id={`${ids}-provider`}
-                className={ui.field}
-                value={providerName}
-                onChange={(e) => changeProvider(e.target.value)}
-              >
-                {providers.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.display_name}
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <p className={styles.providerLine}>{t("check.provider.line", { provider: name })}</p>
-          )}
-        </div>
-
-        <fieldset className={styles.field}>
-          <legend>{t("check.model")}</legend>
-          <div className={ui.segmented}>
-            {provider.models.map((m) => (
-              <label key={m.id} className={ui.segment}>
-                <input
-                  type="radio"
-                  name={`${ids}-model`}
-                  value={m.id}
-                  checked={model?.id === m.id}
-                  onChange={() => setModelId(m.id)}
-                />
-                {m.id}
-                {m.default && ` (${t("check.model.default")})`}
-              </label>
-            ))}
-          </div>
-          {ratio !== null && model && reference && (
-            <p className={styles.muted}>
-              {t("check.model.ratio", { model: model.id, base: reference.id, n: ratio })}
-            </p>
-          )}
-        </fieldset>
-
-        <div className={styles.field}>
-          <label htmlFor={`${ids}-key`}>{t("check.key.label", { provider: name })}</label>
-          <div className={styles.keyRow}>
-            <input
-              id={`${ids}-key`}
-              className={ui.field}
-              type={showKey ? "text" : "password"}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="off"
-              value={key}
-              aria-invalid={keyRefused || undefined}
-              aria-describedby={keyRefused ? `${ids}-key-error` : undefined}
-              onChange={(e) => changeKey(e.target.value)}
-            />
-            <button
-              type="button"
-              className={ui.secondary}
-              aria-pressed={showKey}
-              onClick={() => setShowKey((s) => !s)}
-            >
-              {showKey ? t("check.key.hide") : t("check.key.show")}
-            </button>
-          </div>
-          {keyRefused && (
-            <p id={`${ids}-key-error`} className={styles.keyError} role="alert">
-              {/* No "may have been billed" here: a provider does not bill a key it refused. */}
-              {t("check.error.keyRefused", { provider: name })}
-            </p>
-          )}
-          <div className={styles.keyActions}>
-            <label className={ui.toggleChip}>
-              <input
-                type="checkbox"
-                checked={remembered}
-                onChange={(e) => changeRemember(e.target.checked)}
-              />
-              {t("check.key.remember")}
-            </label>
-            <button type="button" className={ui.secondary} onClick={forget} disabled={key === "" && !remembered}>
-              {t("check.key.forget")}
-            </button>
-          </div>
+        <div className={`${ui.card} ${styles.status}`}>
+          <Glyph name="key" />
+          <p className={keyRefused ? styles.statusRefused : styles.statusText}>
+            {keyRefused
+              ? t("check.status.refused", { provider: name })
+              : hasKey
+                ? t("check.status.ready", { model: model?.id ?? "" })
+                : t("check.status.none", { provider: name })}
+          </p>
+          <button ref={opener} type="button" className={ui.secondary} onClick={() => setPanelOpen(true)}>
+            {hasKey && !keyRefused ? t("check.status.open") : t("check.status.fill")}
+          </button>
         </div>
 
         <p className={styles.disclosure}>{t("check.disclosure", { provider: name })}</p>
-
         <button type="submit" className={`${ui.primary} ${styles.submit}`} disabled={!canSubmit}>
           {running ? t("check.running", { s: elapsed }) : t("check.submit")}
         </button>
       </form>
 
+      {panelOpen && (
+        <KeyPanel
+          providers={providers}
+          provider={provider}
+          model={model}
+          reference={defaultModel(provider)}
+          keyValue={key}
+          remembered={remembered}
+          keyRefused={keyRefused}
+          onProvider={changeProvider}
+          onModel={setModelId}
+          onKey={changeKey}
+          onRemember={changeRemember}
+          onForget={forget}
+          onClose={closePanel}
+        />
+      )}
       {problem && !keyRefused && <ProblemCard problem={problem} provider={name} />}
       {result && (
         <CheckResult result={result} sources={sources.status === "ok" ? sources.data : null} />

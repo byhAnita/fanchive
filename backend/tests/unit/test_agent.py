@@ -112,6 +112,15 @@ def test_every_provider_default_is_one_of_its_models():
         assert not provider.base_url.endswith("/")
 
 
+def test_every_provider_key_page_is_https_on_the_providers_own_site():
+    """The PWA links visitors there to make a key: never plain http, never another site."""
+    for provider in PROVIDERS.values():
+        assert provider.key_url.startswith("https://")
+        key_host = httpx.URL(provider.key_url).host
+        api_host = httpx.URL(provider.base_url).host
+        assert key_host.split(".")[-2:] == api_host.split(".")[-2:]
+
+
 # --- llm.chat ----------------------------------------------------------------
 
 

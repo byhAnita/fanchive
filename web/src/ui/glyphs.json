@@ -13,5 +13,10 @@
   "check": "⚖️",
   "supported": "✅",
   "contradicted": "❌",
-  "noEvidence": "❔"
+  "noEvidence": "❔",
+  "key": "🔑",
+  "guide": "💡",
+  "warning": "⚠️",
+  "renew": "🔄",
+  "lock": "🔒"
 }

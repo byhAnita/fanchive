@@ -91,42 +91,33 @@
   font-weight: 600;
 }
 
-.providerLine {
-  margin: 0;
-}
-
-.keyRow {
+.status {
   display: flex;
-  gap: var(--sp-2);
-}
-
-.keyRow input {
-  flex: 1;
-  min-width: 0;
-}
-
-.keyRow button {
-  flex: none;
-}
-
-.keyActions {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
 }
 
-.keyError {
+.statusText,
+.statusRefused {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  color: var(--danger);
   font-size: var(--fs-small);
+}
+
+.statusRefused {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.status button {
+  flex: none;
 }
 
 .disclosure {
   margin: 0;
-  padding: var(--sp-3);
-  border-radius: var(--r-card);
-  background: var(--tint);
+  color: var(--muted);
   font-size: var(--fs-small);
   line-height: 1.5;
 }

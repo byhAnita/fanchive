@@ -196,5 +196,21 @@
   "about.check.p3": "本站服务器只记录每次核实用的模型、token 数、耗时、费用和结论，不记录句子，也不记录密钥。",
   "about.check.p4": "结论只说明档案里的帖子怎么说，不代表事实本身。是否记住密钥由你决定：记住的密钥只保存在这个浏览器里，可以随时忘记。",
   "doc.backCheck": "返回核实",
-  "check.provider.line": "模型服务：{provider}"
+  "check.provider.line": "模型服务：{provider}",
+  "check.panel.title": "模型与密钥",
+  "check.panel.close": "关闭",
+  "check.panel.done": "完成",
+  "check.status.ready": "{model} · 密钥已填",
+  "check.status.none": "还没有填 {provider} 密钥",
+  "check.status.refused": "{provider} 拒绝了这个密钥",
+  "check.status.open": "设置",
+  "check.status.fill": "填写密钥",
+  "check.guide.title": "如何获取 {provider} 密钥",
+  "check.guide.step1": "打开 {provider} 平台的 API Keys 页面，注册并登录：",
+  "check.guide.step2": "在「充值」页面充一点钱就够了，每次核实约 $0.0002。",
+  "check.guide.step3": "在 API Keys 页面创建一个密钥。",
+  "check.guide.step4": "复制这个密钥，粘贴到上面的输入框。",
+  "check.tip.share": "不要把密钥给别人，否则余额可能被别人用掉。",
+  "check.tip.lost": "密钥丢了或泄露了？在 {provider} 平台删掉旧密钥，再建一个新的。",
+  "check.tip.kept": "密钥只留在这个标签页，关掉就没了；勾选「记住在这台设备上」才会存进这台设备的浏览器。"
 }

@@ -431,6 +431,7 @@ def test_providers_lists_what_verify_accepts(db, archive):
     assert flash["cached_input_per_million"] == price.cached_input
     assert flash["output_per_million"] == price.output
     assert deepseek["prices_read"] == DEEPSEEK.prices_read
+    assert deepseek["key_url"] == DEEPSEEK.key_url
     assert deepseek["peak_multiplier"] == DEEPSEEK.peak_multiplier
     # Every listed model is one verify accepts.
     for model in deepseek["models"]:

@@ -8,6 +8,7 @@ import zh from "../i18n/zh.json";
 import { format } from "../i18n/messages";
 import { SOURCES } from "../test/fixtures";
 import { renderRoute } from "../test/render";
+import { GLYPHS } from "../ui/Glyph";
 import { forgetAllKeysInMemory, storageKey } from "./keyStore";
 import { keepCheck } from "./session";
 
@@ -20,6 +21,7 @@ const PROVIDERS: ProviderOut[] = [
     name: "deepseek",
     display_name: "DeepSeek",
     prices_read: "2026-12-12",
+    key_url: "https://platform.example.com/api_keys",
     peak_multiplier: 1,
     models: [
       {
@@ -122,18 +124,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const KEY_LABEL = format(zh["check.key.label"], { provider: "DeepSeek" });
+
 async function openForm() {
   const view = renderRoute("/check");
   const claim = await screen.findByLabelText(zh["check.claim.label"]);
-  const key = screen.getByLabelText(format(zh["check.key.label"], { provider: "DeepSeek" }));
   const submit = screen.getByRole("button", { name: zh["check.submit"] });
-  return { ...view, claim, key, submit };
+  return { ...view, claim, submit };
+}
+
+/** The status row's button: "add key" without a usable key, "settings" with one. */
+function opener() {
+  return screen.getByRole("button", { name: new RegExp(`^(${zh["check.status.fill"]}|${zh["check.status.open"]})$`) });
+}
+
+function openPanel() {
+  fireEvent.click(opener());
+  const panel = screen.getByRole("dialog", { name: zh["check.panel.title"] });
+  return { panel, key: within(panel).getByLabelText<HTMLInputElement>(KEY_LABEL) };
+}
+
+function closePanel() {
+  fireEvent.click(screen.getByRole("button", { name: zh["check.panel.done"] }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 }
 
 async function check(claimText = "a claim", keyText = CANARY) {
   const form = await openForm();
   fireEvent.change(form.claim, { target: { value: claimText } });
-  fireEvent.change(form.key, { target: { value: keyText } });
+  const { key } = openPanel();
+  fireEvent.change(key, { target: { value: keyText } });
+  closePanel();
   fireEvent.click(form.submit);
   return form;
 }
@@ -152,16 +173,26 @@ function expectNoCanaryOutsideTheHeader(calls: Call[]) {
 }
 
 describe("check form", () => {
-  it("shows the one provider as text, its models from the server, and the price ratio", async () => {
+  it("shows only the task on the page: no key field, model or provider until the panel opens", async () => {
     stub([200, answer()]);
     await openForm();
-    screen.getByText(format(zh["check.provider.line"], { provider: "DeepSeek" }));
-    expect(screen.queryByRole("combobox")).toBeNull();
-    const flash = screen.getByRole<HTMLInputElement>("radio", { name: /deepseek-flash/ });
+    expect(screen.queryByLabelText(KEY_LABEL)).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    screen.getByText(format(zh["check.status.none"], { provider: "DeepSeek" }));
+    expect(opener().textContent).toBe(zh["check.status.fill"]);
+  });
+
+  it("shows the one provider as text in the panel, its models from the server, and the price ratio", async () => {
+    stub([200, answer()]);
+    await openForm();
+    const { panel } = openPanel();
+    within(panel).getByText(format(zh["check.provider.line"], { provider: "DeepSeek" }));
+    expect(within(panel).queryByRole("combobox")).toBeNull();
+    const flash = within(panel).getByRole<HTMLInputElement>("radio", { name: /deepseek-flash/ });
     expect(flash.checked).toBe(true);
     expect(flash.closest("fieldset")!.querySelector("p")).toBeNull(); // no ratio for the default
-    fireEvent.click(screen.getByRole("radio", { name: /deepseek-v4-pro/ }));
-    screen.getByText(
+    fireEvent.click(within(panel).getByRole("radio", { name: /deepseek-v4-pro/ }));
+    within(panel).getByText(
       format(zh["check.model.ratio"], { model: "deepseek-v4-pro", base: "deepseek-flash", n: 4 }),
     );
   });
@@ -169,17 +200,17 @@ describe("check form", () => {
   it("offers a picker once there are two providers", async () => {
     const second = { ...PROVIDERS[0]!, name: "other", display_name: "Other" };
     stub([200, answer()], [200, [...PROVIDERS, second]]);
-    renderRoute("/check");
-    const picker = await screen.findByRole<HTMLSelectElement>("combobox");
+    await openForm();
+    const { panel } = openPanel();
+    const picker = within(panel).getByRole<HTMLSelectElement>("combobox");
     expect([...picker.options].map((o) => o.textContent)).toEqual(["DeepSeek", "Other"]);
   });
 
-  it("enables the button only with a claim of 1-300 code points and a key", async () => {
+  it("enables the button only with a claim of 1-300 code points", async () => {
     stub([200, answer()]);
-    const { claim, key, submit } = await openForm();
+    const { claim, submit } = await openForm();
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(claim, { target: { value: "   " } });
-    fireEvent.change(key, { target: { value: CANARY } });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(claim, { target: { value: "\u{1F350}".repeat(300) } });
     expect((submit as HTMLButtonElement).disabled).toBe(false);
@@ -188,55 +219,137 @@ describe("check form", () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     expect(claim.getAttribute("aria-invalid")).toBe("true");
     screen.getByText(new RegExp(format(zh["check.claim.tooLong"], { max: 300 })));
+  });
+
+  it("opens the panel instead of sending when there is no key yet", async () => {
+    const calls = stub([200, answer()]);
+    const { claim, submit } = await openForm();
     fireEvent.change(claim, { target: { value: "ok" } });
-    fireEvent.change(key, { target: { value: "" } });
-    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(submit);
+    const panel = screen.getByRole("dialog", { name: zh["check.panel.title"] });
+    expect(document.activeElement).toBe(within(panel).getByLabelText(KEY_LABEL));
+    expect(verifyCalls(calls)).toHaveLength(0);
   });
 
   it("keeps the key as a password field with a show/hide toggle", async () => {
     stub([200, answer()]);
-    const { key } = await openForm();
+    await openForm();
+    const { panel, key } = openPanel();
     expect(key.getAttribute("type")).toBe("password");
     expect(key.getAttribute("autocomplete")).toBe("off");
-    fireEvent.click(screen.getByRole("button", { name: zh["check.key.show"] }));
+    fireEvent.click(within(panel).getByRole("button", { name: zh["check.key.show"] }));
     expect(key.getAttribute("type")).toBe("text");
-    fireEvent.click(screen.getByRole("button", { name: zh["check.key.hide"] }));
+    fireEvent.click(within(panel).getByRole("button", { name: zh["check.key.hide"] }));
     expect(key.getAttribute("type")).toBe("password");
   });
 
-  it("always shows where the claim and the key go", async () => {
+  it("always shows where the claim and the key go, on the page and in the panel", async () => {
     stub([200, answer()]);
     await openForm();
-    screen.getByText(format(zh["check.disclosure"], { provider: "DeepSeek" }));
+    const line = format(zh["check.disclosure"], { provider: "DeepSeek" });
+    screen.getByText(line);
+    const { panel } = openPanel();
+    within(panel).getByText(line);
+  });
+});
+
+describe("the key panel", () => {
+  it("guides to the provider's key page from the server's list, in a new tab", async () => {
+    stub([200, answer()]);
+    await openForm();
+    const { panel } = openPanel();
+    within(panel).getByRole("heading", { name: format(zh["check.guide.title"], { provider: "DeepSeek" }) });
+    const link = within(panel).getByRole("link", { name: "platform.example.com/api_keys" });
+    expect(link.getAttribute("href")).toBe("https://platform.example.com/api_keys");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(within(panel).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      `${format(zh["check.guide.step1"], { provider: "DeepSeek" })} platform.example.com/api_keys`,
+      zh["check.guide.step2"],
+      zh["check.guide.step3"],
+      zh["check.guide.step4"],
+      GLYPHS.warning + zh["check.tip.share"],
+      GLYPHS.renew + format(zh["check.tip.lost"], { provider: "DeepSeek" }),
+      GLYPHS.lock + zh["check.tip.kept"],
+    ]);
+  });
+
+  it("links nothing when the key page is not http(s)", async () => {
+    stub([200, answer()], [200, [{ ...PROVIDERS[0]!, key_url: "javascript:alert(1)" }]]);
+    await openForm();
+    const { panel } = openPanel();
+    expect(within(panel).queryByRole("link")).toBeNull();
+  });
+
+  it("closes on Escape, on the backdrop and on Done, and gives the focus back", async () => {
+    stub([200, answer()]);
+    await openForm();
+    const button = opener();
+    openPanel();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    const { panel } = openPanel();
+    fireEvent.click(panel); // inside: stays open
+    screen.getByRole("dialog");
+    fireEvent.click(panel.parentElement!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openPanel();
+    closePanel();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("puts the focus on the close button when a key is already there", async () => {
+    stub([200, answer()]);
+    await openForm();
+    const { key } = openPanel();
+    fireEvent.change(key, { target: { value: CANARY } });
+    closePanel();
+    openPanel();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: zh["check.panel.close"] }));
+  });
+
+  it("shows the chosen model and that a key is set in the status row", async () => {
+    stub([200, answer()]);
+    await openForm();
+    const { panel, key } = openPanel();
+    fireEvent.change(key, { target: { value: CANARY } });
+    fireEvent.click(within(panel).getByRole("radio", { name: /deepseek-v4-pro/ }));
+    closePanel();
+    screen.getByText(format(zh["check.status.ready"], { model: "deepseek-v4-pro" }));
+    expect(opener().textContent).toBe(zh["check.status.open"]);
   });
 });
 
 describe("the key", () => {
   it("is not stored unless remembered; unticking deletes it; forgetting clears the field", async () => {
     stub([200, answer()]);
-    const { key } = await openForm();
+    await openForm();
+    const { panel, key } = openPanel();
     fireEvent.change(key, { target: { value: CANARY } });
     expect(window.localStorage.getItem(storageKey("deepseek"))).toBeNull();
-    const remember = screen.getByRole("checkbox", { name: zh["check.key.remember"] });
+    const remember = within(panel).getByRole("checkbox", { name: zh["check.key.remember"] });
     fireEvent.click(remember);
     expect(window.localStorage.getItem(storageKey("deepseek"))).toBe(CANARY);
     fireEvent.click(remember);
     expect(window.localStorage.getItem(storageKey("deepseek"))).toBeNull();
     fireEvent.click(remember);
-    fireEvent.click(screen.getByRole("button", { name: zh["check.key.forget"] }));
+    fireEvent.click(within(panel).getByRole("button", { name: zh["check.key.forget"] }));
     expect(window.localStorage.getItem(storageKey("deepseek"))).toBeNull();
-    expect((key as HTMLInputElement).value).toBe("");
+    expect(key.value).toBe("");
     expect((remember as HTMLInputElement).checked).toBe(false);
   });
 
   it("survives moving to another page in the tab", async () => {
     stub([200, answer()]);
-    const { key, router } = await openForm();
+    const { router } = await openForm();
+    const { key } = openPanel();
     fireEvent.change(key, { target: { value: CANARY } });
+    closePanel();
     await act(() => router.navigate("/about"));
     await act(() => router.navigate("/check"));
-    const again = await screen.findByLabelText(format(zh["check.key.label"], { provider: "DeepSeek" }));
-    expect((again as HTMLInputElement).value).toBe(CANARY);
+    await screen.findByText(format(zh["check.status.ready"], { model: "deepseek-flash" }));
+    expect(openPanel().key.value).toBe(CANARY);
   });
 
   it("goes only into the Authorization header", async () => {
@@ -364,19 +477,24 @@ describe("result", () => {
 describe("errors", () => {
   const agentBody = (type: string, attempts: number) => ({ detail: `detail ${CANARY}?`, type, attempts });
 
-  it("puts a refused key under the key field, without a billing note", async () => {
+  it("opens the panel on a refused key, with the message under the key field, without a billing note", async () => {
     const calls = stub([401, { detail: "x", type: "provider_auth", attempts: 1 }]);
-    const { key } = await check();
-    const message = await screen.findByText(
-      new RegExp(format(zh["check.error.keyRefused"], { provider: "DeepSeek" })),
-    );
-    expect(message.textContent).toBe(format(zh["check.error.keyRefused"], { provider: "DeepSeek" }));
+    await check();
+    const panel = await screen.findByRole("dialog", { name: zh["check.panel.title"] });
+    const key = within(panel).getByLabelText(KEY_LABEL);
+    const text = format(zh["check.error.keyRefused"], { provider: "DeepSeek" });
+    const message = within(panel).getByText(new RegExp(text));
+    expect(message.textContent).toBe(text);
     expect(key.getAttribute("aria-invalid")).toBe("true");
     expect(key.getAttribute("aria-describedby")).toBe(message.id);
+    expect(document.activeElement).toBe(key);
     expect(screen.getAllByRole("alert")).toEqual([message]); // under the field only, no second card
+    screen.getByText(format(zh["check.status.refused"], { provider: "DeepSeek" }));
     expectNoCanaryOutsideTheHeader(calls);
     fireEvent.change(key, { target: { value: "sk-new" } });
     expect(key.getAttribute("aria-invalid")).toBeNull();
+    closePanel();
+    screen.getByText(format(zh["check.status.ready"], { model: "deepseek-flash" }));
   });
 
   const cards: [number, string, keyof typeof zh, number][] = [

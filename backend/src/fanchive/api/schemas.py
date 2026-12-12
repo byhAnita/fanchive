@@ -145,6 +145,7 @@ class ProviderOut(BaseModel):
     display_name: str
     models: list[ModelOut]
     prices_read: str
+    key_url: str  # the provider's page for making a key (the PWA's guide)
     peak_multiplier: float  # prices are this many times higher in the provider's peak hours
 
 
@@ -164,6 +165,7 @@ def providers_out() -> list[ProviderOut]:
                 for model_id, price in p.models.items()
             ],
             prices_read=p.prices_read,
+            key_url=p.key_url,
             peak_multiplier=p.peak_multiplier,
         )
         for p in PROVIDERS.values()

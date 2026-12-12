@@ -907,6 +907,10 @@
             "type": "string",
             "title": "Prices Read"
           },
+          "key_url": {
+            "type": "string",
+            "title": "Key Url"
+          },
           "peak_multiplier": {
             "type": "number",
             "title": "Peak Multiplier"
@@ -918,6 +922,7 @@
           "display_name",
           "models",
           "prices_read",
+          "key_url",
           "peak_multiplier"
         ],
         "title": "ProviderOut",

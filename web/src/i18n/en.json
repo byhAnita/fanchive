@@ -196,5 +196,21 @@
   "about.check.p3": "This site's server logs only the model, token counts, time, cost and verdict of each check; never the sentence, never the key.",
   "about.check.p4": "A verdict says what the archive's posts say, not what is true. Remembering the key is your choice: a remembered key stays in this browser only, and you can forget it at any time.",
   "doc.backCheck": "Back to the check",
-  "check.provider.line": "Provider: {provider}"
+  "check.provider.line": "Provider: {provider}",
+  "check.panel.title": "Model and key",
+  "check.panel.close": "Close",
+  "check.panel.done": "Done",
+  "check.status.ready": "{model} · key set",
+  "check.status.none": "No {provider} key yet",
+  "check.status.refused": "{provider} refused this key",
+  "check.status.open": "Settings",
+  "check.status.fill": "Add key",
+  "check.guide.title": "How to get a {provider} key",
+  "check.guide.step1": "Open the API Keys page of the {provider} platform, sign up and log in:",
+  "check.guide.step2": "Top up a small amount; a check costs about $0.0002.",
+  "check.guide.step3": "Create a key on the API Keys page.",
+  "check.guide.step4": "Copy the key and paste it into the field above.",
+  "check.tip.share": "Don't share your key, or others can spend your balance.",
+  "check.tip.lost": "Lost or leaked it? Delete the old key on the {provider} platform and make a new one.",
+  "check.tip.kept": "The key stays in this tab only and is gone when you close it; tick “Remember on this device” to keep it in this browser."
 }

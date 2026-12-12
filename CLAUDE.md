@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-12 (v0.4.0 live; 3-4 page built, zh review open for Yuhan)
+## Pick up here — 2026-12-13 (v0.4.0 live; 3-4 page + key panel built, review open for Yuhan)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -155,7 +155,8 @@ Context for Claude Code and Codex working in this repo.
 - Not verified: the phone. Known: a screenshot script running more than 5 checks a minute gets our own 429 (by design, 3-3); a 429 writes no `agent verify` log line.
 - Yuhan, 2026-12-13: 3-4 zh texts OK; "all approved" (read as the D1-D8 fix and pushing 6a65552 + 4cec492: pushed). Asked to move the key out of the /check page into a settings panel with a short guide, event-simulator style (direction recorded in DESIGN 10.1 "Settings panel").
 - Done (2026-12-13): reason names posts by date (one prompt rule); dev split 0/20 reasons with a D-label (was 10/20), accuracy 20/20 (DESIGN 10.1 "Reason names posts by date"). Open: English claims get Chinese reasons (9 of 9); fix proposed there (reply language from the UI).
-- Next action: the settings panel (DESIGN 10.1), then the reply-language prompt fix, then v0.5.0 (needs her OK). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
+- Done (2026-12-13): the key panel (DESIGN 10.1 "Settings panel for the key"): /check shows the claim, a status row and the button; provider, model, key, remember/forget and a four-step guide with `key_url` from the server live in `check/KeyPanel.tsx`. Verified there (387 vitest, 22+3 mutants red, pytest 608, Edge screenshots light/dark, one paid check). Screenshots for Yuhan: scratchpad `kp/shots/`. Her UI direction (panel for settings, emoji-led tips, brief) is written in that DESIGN entry.
+- Next action: Yuhan looks at the panel screenshots and the new zh texts (DESIGN 10.1); then the reply-language prompt fix (English claims get Chinese reasons), then v0.5.0 (needs her OK). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
 
 ## Project
 

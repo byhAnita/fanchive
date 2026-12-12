@@ -32,6 +32,7 @@ class Provider:
     models: Mapping[str, Price]
     default_model: str
     prices_read: str  # the date the price table was copied from the provider's page
+    key_url: str  # where a visitor makes a key; the PWA's guide links here
     # Fields added to every request body, e.g. the switch that turns thinking off.
     extra_body: Mapping[str, Any] = field(default_factory=dict)
     # Weekday (Monday = 0..4) UTC hour windows [start, end) charged at peak_multiplier.
@@ -51,6 +52,8 @@ DEEPSEEK = Provider(
     },
     default_model="deepseek-flash",
     prices_read="2026-12-12",
+    # the "apply for an API key" link on api-docs.deepseek.com, read 2026-12-13
+    key_url="https://platform.deepseek.com/api_keys",
     extra_body={"thinking": {"type": "disabled"}},
     peak_hours_utc=((1, 4), (6, 10)),  # Chinese public holidays are not modelled
     peak_multiplier=2.0,
