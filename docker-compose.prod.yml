@@ -45,8 +45,8 @@ services:
       MODELS_DIR: /data/models
     volumes:
       - ./data/models:/data/models:ro # written only by `fanchive models fetch` (DESIGN 10.1)
-    # Laptop peak with the model 941 MiB; action 4 sets this from the server's own peak.
-    mem_limit: ${API_MEM_LIMIT:-1100m}
+    # Server loading peak with the model 1040-1070 MiB (DESIGN 10.1, step 4 action 4).
+    mem_limit: ${API_MEM_LIMIT:-1150m}
     depends_on:
       db:
         condition: service_healthy
