@@ -582,3 +582,13 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Cost:** a quote that paraphrases a real post is dropped, so the check can downgrade a verdict that was right. 3-5 counts how often (`dropped_quotes`, `downgraded`). It proves the words exist, not that they support the verdict: a real quote can still be misread. That is what the claim eval's per-class accuracy measures.
 
+
+## Claim retrieval: IDF-weighted character bigrams, then the vector list (2026-12-12)
+
+**What:** the fact-check's keyword side cuts the normalized claim into overlapping two-character pieces of each Chinese run (Latin letters and digits stay whole) and scores each post by the sum of `ln(N / df)` over the pieces it contains, in one SQL statement (`search/bigrams.py`). The top 6 by that score go into the prompt first; the vector list fills the last 2 (`blend()` in `agent/verify.py`).
+
+**Instead of:** the search box's hybrid retrieval (whitespace terms + vectors, merged by RRF). The search box gets short queries like `忘`; a claim is a sentence, and Chinese has no spaces, so the whole sentence was one term that matched nothing. Only the vector list ranked, and e5-small's sentence vectors found a gold post for 21 of 40 claims. Raising the top-k from 8 to 32 only reached 27.
+
+**Why:** bigrams are how search engines index Chinese when no word segmenter is used (Elasticsearch's CJK analyzer does the same). A two-character piece is roughly the size of a Chinese word, and IDF makes rare pieces count and the idol's name (in most posts) count for nothing. Measured on the 40 eval claims with gold posts: bigrams alone 34, plain RRF with the vector list 30 (the vectors pushed exact matches out), **6 bigram + 2 vector slots 37**. Verdicts on the dev split went from 14/20 to 20/20 (real DeepSeek calls); every earlier miss had been "the documents do not mention this".
+
+**Cost:** one `strpos` per piece per post on every verify (a 300-character claim is ~300 pieces × 325 posts here, a few ms); an archive many times bigger needs an index (PROPOSALS). The eval claims were written from the posts' own wording, which flatters word overlap; a fan's paraphrase or an English claim leans on the 2 vector slots. The 6/2 split was chosen while looking at the test split too, so it is tuned, not blind (DESIGN 10.1, live smoke run).

@@ -83,4 +83,5 @@ def estimate_cost(
         + (input_tokens - cached) * price.input
         + output_tokens * price.output
     ) / PER_MILLION
-    return base * (provider.peak_multiplier if is_peak(provider, at) else 1.0)
+    cost = base * (provider.peak_multiplier if is_peak(provider, at) else 1.0)
+    return round(cost, 9)  # prices are whole nano-dollars per token: this drops float noise

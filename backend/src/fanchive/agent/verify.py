@@ -1,8 +1,8 @@
 """verify(): one claim checked against the archive (DESIGN 10, 10.1 item 3, 3-3 details).
 
-Hybrid retrieval (top 8, no filters), one prompt, one LLM call (a blank reply is
-retried once), the reply parsed, every quote checked against its document, and one
-log line per verify. The claim and the key are never logged.
+Retrieval (top 8, no filters: the 6 best by bigram score, then the vector list), one
+prompt, one LLM call (a blank reply is retried once), the reply parsed, every quote
+checked against its document, and one log line per verify. The claim and the key are never logged.
 """
 
 from __future__ import annotations
@@ -24,7 +24,8 @@ from fanchive.agent.citations import Quote, check
 from fanchive.agent.llm import LlmError, LlmReply, chat
 from fanchive.agent.prompt import MAX_QUOTES, VERDICTS, PromptDoc, render
 from fanchive.agent.providers import Provider, estimate_cost
-from fanchive.search.hybrid import keyword_list, rrf, vector_list
+from fanchive.search.bigrams import bigram_list
+from fanchive.search.hybrid import Ranked, vector_list
 from fanchive.search.query import SearchQuery
 from fanchive.search.service import QueryEncoder, search_error, set_timeout
 from fanchive.search.sql import DOCS
@@ -32,6 +33,7 @@ from fanchive.search.sql import DOCS
 log = logging.getLogger(__name__)
 
 TOP_K = 8
+KEYWORD_SLOTS = 6  # of the 8: measured on the eval claims (DESIGN 10.1, live smoke run)
 MAX_ATTEMPTS = 2  # a blank reply (DeepSeek's JSON-mode caveat) is retried once
 MAX_OUTPUT_TOKENS = 800
 NOTHING_RETRIEVED = "No document in the archive matches this claim."
@@ -110,21 +112,36 @@ class Answer:
     reason: str
 
 
+def blend(
+    keyword: Ranked, vector: Ranked, top: int, keyword_slots: int = KEYWORD_SLOTS
+) -> list[uuid.UUID]:
+    """The first `keyword_slots` of the keyword list, then the vector list, then the
+    rest of the keyword list, each post once, `top` in all. Plain RRF let the vector
+    list push out exact word matches (DESIGN 10.1, live smoke run)."""
+    out: dict[uuid.UUID, None] = {}
+    for doc_id, _ in [*keyword[:keyword_slots], *vector, *keyword[keyword_slots:]]:
+        if len(out) == top:
+            break
+        out[doc_id] = None
+    return list(out)
+
+
 def retrieve(
     engine: Engine, encoder: QueryEncoder, claim: str, timeout_ms: int, top: int = TOP_K
 ) -> list[PromptDoc]:
-    """Hybrid search on the claim, no filters: a year filter would hide the post
-    that contradicts a claim with the wrong year. Oldest first, refs D1.. in that order."""
+    """Bigram and vector lists on the claim, blended, no filters: a year filter would
+    hide the post that contradicts a claim with the wrong year. Oldest first, refs
+    D1.. in that order."""
     vector = encoder.encode([claim], "query").vectors[0].tolist()
     filters = SearchQuery()
     try:
         with engine.begin() as conn:
             set_timeout(conn, timeout_ms)
-            lists = [
-                keyword_list(conn, claim, filters),
+            ids = blend(
+                bigram_list(conn, claim),
                 vector_list(conn, vector, encoder.spec.name, filters),
-            ]
-            ids = [doc_id for doc_id, _ in rrf(lists)[:top]]
+                top,
+            )
             rows = []
             if ids:
                 stmt = (

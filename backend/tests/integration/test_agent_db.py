@@ -338,3 +338,17 @@ def test_retrieval_takes_the_top_eight_oldest_first_with_no_year_filter(db, add)
     assert [d.ref for d in docs] == [f"D{n}" for n in range(1, 9)]
     assert [d.text for d in docs] == [f"post number {n}" for n in range(8)]
     assert [d.published_at for d in docs] == sorted(d.published_at for d in docs)
+
+
+def test_a_post_sharing_the_claims_words_is_retrieved_even_with_a_far_vector(db, add):  # noqa: F811
+    vectors = {}
+    for n in range(10):
+        body = f"post number {n}"
+        add(f"p{n}", body, at=T0 + timedelta(days=n))
+        vectors[body] = [1.0, n / 10, 0.0]  # all closer to the claim than the trip post
+    add("trip", "今天第一次去北京录节目", at=T0 + timedelta(days=99))
+    encoder = FakeEncoder({**vectors, "今天第一次去北京录节目": [0.0, 0.0, 1.0],
+                           "她第一次去北京": [1.0, 0.0, 0.0]})  # fmt: skip
+    embed_documents(db, encoder)
+    texts = [d.text for d in retrieve(db, encoder, "她第一次去北京", timeout_ms=2000)]
+    assert len(texts) == 8 and "今天第一次去北京录节目" in texts
