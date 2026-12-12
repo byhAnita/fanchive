@@ -17,12 +17,16 @@ from fanchive.api.ratelimit import RateLimited, TokenBucketLimiter
 from fanchive.api.routes import router
 from fanchive.api.schemas import ServiceUnavailable, TooManyRequests
 from fanchive.api.settings import ApiSettings
-from fanchive.search.service import BadQuery, SearchTimeout
+from fanchive.search.service import BadQuery, QueryEncoder, SearchTimeout, SemanticUnavailable
 
 log = logging.getLogger(__name__)
 
 
-def create_app(engine: Engine, settings: ApiSettings | None = None) -> FastAPI:
+def create_app(
+    engine: Engine, settings: ApiSettings | None = None, encoder: QueryEncoder | None = None
+) -> FastAPI:
+    """`encoder`: the loaded model for sort=semantic (`fanchive serve` loads it from
+    the settings); None turns that sort off with a 503 (DESIGN 10.1, 3-2b step 2)."""
     app = FastAPI(
         title="Fanchive API",
         version=version("fanchive"),
@@ -32,6 +36,7 @@ def create_app(engine: Engine, settings: ApiSettings | None = None) -> FastAPI:
     )
     app.state.engine = engine
     app.state.settings = settings or ApiSettings()
+    app.state.encoder = encoder
     app.state.search_limiter = TokenBucketLimiter(
         per_minute=app.state.settings.search_rate_per_minute,
         burst=app.state.settings.search_burst,
@@ -40,6 +45,7 @@ def create_app(engine: Engine, settings: ApiSettings | None = None) -> FastAPI:
 
     app.add_exception_handler(BadQuery, _bad_query)
     app.add_exception_handler(SearchTimeout, _search_timeout)
+    app.add_exception_handler(SemanticUnavailable, _semantic_unavailable)
     app.add_exception_handler(OperationalError, _database_down)
     app.add_exception_handler(RateLimited, _rate_limited)
     app.middleware("http")(_response_headers)
@@ -66,6 +72,10 @@ def _unavailable(body: ServiceUnavailable) -> JSONResponse:
 
 async def _search_timeout(request: Request, exc: Exception) -> JSONResponse:
     return _unavailable(ServiceUnavailable(detail=str(exc), type="search_timeout"))
+
+
+async def _semantic_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    return _unavailable(ServiceUnavailable(detail=str(exc), type="semantic_unavailable"))
 
 
 async def _database_down(request: Request, exc: Exception) -> JSONResponse:

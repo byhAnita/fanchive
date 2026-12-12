@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:0.8.7-pg16-trixie # Postgres 16 + pgvector (ADR 0002)
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
@@ -38,6 +38,15 @@ services:
       SEARCH_TIMEOUT_MS: ${SEARCH_TIMEOUT_MS:-2000}
       SEARCH_RATE_PER_MINUTE: ${SEARCH_RATE_PER_MINUTE:-30}
       SEARCH_BURST: ${SEARCH_BURST:-30}
+      # The embedding model (DESIGN 10.1, step 4). Empty SEMANTIC_MODEL = off.
+      # `fanchive embed` and the API read the same folder with no flags.
+      SEMANTIC_MODEL: ${SEMANTIC_MODEL:-}
+      DATA_DIR: /data
+      MODELS_DIR: /data/models
+    volumes:
+      - ./data/models:/data/models:ro # written only by `fanchive models fetch` (DESIGN 10.1)
+    # Server loading peak with the model 1040-1070 MiB (DESIGN 10.1, step 4 action 4).
+    mem_limit: ${API_MEM_LIMIT:-1150m}
     depends_on:
       db:
         condition: service_healthy

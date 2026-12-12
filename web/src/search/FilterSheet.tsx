@@ -10,7 +10,7 @@ import { FieldMessage } from "./FieldMessage";
 import { sourceName } from "./filters";
 import type { Choice, FilterChoices } from "./filters";
 import type { SourceOut } from "../api/client";
-import { splitTerms } from "./url";
+import { splitTerms, withSort } from "./url";
 import type { SearchQuery, Sort } from "./url";
 import ui from "../ui/controls.module.css";
 import sheet from "../ui/sheet.module.css";
@@ -42,22 +42,38 @@ function draftOf(query: SearchQuery): Draft {
   };
 }
 
-/** The query Apply makes: the sheet's fields replaced, the page back to 1. */
+/**
+ * The query Apply makes: the sheet's fields replaced, the page back to 1. A
+ * change of order goes through withSort(), which moves the text between `q` and
+ * `all` and, into the relevance ranking, drops any / not / regex (the sheet hides
+ * them and says so).
+ */
 export function applyDraft(query: SearchQuery, draft: Draft): SearchQuery {
-  return {
+  const fields: SearchQuery = {
     ...query,
     from: draft.from === "" ? null : Number(draft.from),
     to: draft.to === "" ? null : Number(draft.to),
     source: draft.source,
     platform: draft.platform,
     role: draft.role,
-    sort: draft.sort,
     any: splitTerms(draft.any),
     not: splitTerms(draft.not),
     regex: draft.regex === "" ? null : draft.regex,
-    page: 1,
   };
+  return withSort(fields, draft.sort);
 }
+
+/** The orders the sheet offers: relevance whenever the query has text (API mode). */
+export function sheetSorts(query: SearchQuery): Sort[] {
+  const text = query.q !== null || query.all.length > 0;
+  return !IS_STATIC && text ? ["semantic", "oldest", "newest"] : ["oldest", "newest"];
+}
+
+const SORT_LABEL: Record<Sort, MessageKey> = {
+  semantic: "results.sort.semantic",
+  oldest: "results.sort.oldest",
+  newest: "results.sort.newest",
+};
 
 const ROLE_KEYS: Record<string, MessageKey> = {
   idol: "role.idol",
@@ -94,6 +110,8 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // any / not / regex: API mode only, and not with the relevance ranking (it refuses them)
+  const words = !IS_STATIC && draft.sort !== "semantic";
   const years = choices.years;
   const yearSelect = (field: "from" | "to") => (
     <label className={styles.year}>
@@ -200,7 +218,7 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
           <fieldset className={sheet.group}>
             <legend>{t("results.sort")}</legend>
             <div className={ui.segmented}>
-              {(["oldest", "newest"] as const).map((sort) => (
+              {sheetSorts(query).map((sort) => (
                 <label key={sort} className={ui.segment}>
                   <input
                     type="radio"
@@ -209,14 +227,15 @@ export function FilterSheet({ query, choices, sources, errors, onApply, onClose 
                     checked={draft.sort === sort}
                     onChange={() => set({ sort })}
                   />
-                  <span>{t(sort === "newest" ? "results.sort.newest" : "results.sort.oldest")}</span>
+                  <span>{t(SORT_LABEL[sort])}</span>
                 </label>
               ))}
             </div>
           </fieldset>
-          {!IS_STATIC && textField("any", "sheet.any", "sheet.any.hint")}
-          {!IS_STATIC && textField("not", "sheet.not", "sheet.not.hint")}
-          {!IS_STATIC && textField("regex", "sheet.regex", "sheet.regex.hint")}
+          {words && textField("any", "sheet.any", "sheet.any.hint")}
+          {words && textField("not", "sheet.not", "sheet.not.hint")}
+          {words && textField("regex", "sheet.regex", "sheet.regex.hint")}
+          {!IS_STATIC && !words && <p className={styles.hint}>{t("sheet.rankedNote")}</p>}
         </div>
         <div className={styles.actions}>
           <button

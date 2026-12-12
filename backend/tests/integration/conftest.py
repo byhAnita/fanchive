@@ -64,7 +64,7 @@ def engine(test_url: str) -> Iterator[Engine]:
 def db(engine: Engine) -> Engine:
     """The migrated test database, with every table empty."""
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE documents, crawl_runs, aliases, sources"))
+        conn.execute(text("TRUNCATE embeddings, documents, crawl_runs, aliases, sources"))
     return engine
 
 

@@ -57,7 +57,7 @@ RESULT_COLUMNS = (
 )
 
 
-def _contains(term: str) -> ColumnElement[bool]:
+def contains_term(term: str) -> ColumnElement[bool]:
     """strpos, not LIKE: the term is literal, so % _ and \\ in it need no escaping."""
     return or_(
         func.strpos(DOCS.c.text_norm, term) > 0,
@@ -87,10 +87,10 @@ def conditions(q: SearchQuery) -> list[ColumnElement[bool]]:
     ):
         if values:
             out.append(column.in_(values))
-    out.extend(_contains(term) for term in q.all_terms)
+    out.extend(contains_term(term) for term in q.all_terms)
     if q.any_terms:
-        out.append(or_(*(_contains(term) for term in q.any_terms)))
-    out.extend(not_(_contains(term)) for term in q.not_terms)
+        out.append(or_(*(contains_term(term) for term in q.any_terms)))
+    out.extend(not_(contains_term(term)) for term in q.not_terms)
     if q.regex is not None:
         out.append(_matches(q.regex))
     return out

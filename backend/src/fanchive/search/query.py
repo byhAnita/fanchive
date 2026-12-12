@@ -19,6 +19,7 @@ from fanchive.normalize.text import normalize, simplify
 MAX_TERMS = 10
 MAX_TERM_LEN = 50  # code points, as typed
 MAX_REGEX_LEN = 200
+MAX_TEXT_LEN = 200  # the free text of a semantic search, as typed
 MAX_FILTER_VALUES = 20
 MAX_PAGE_SIZE = 50
 FIRST_YEAR = 1900
@@ -44,7 +45,8 @@ class SearchQuery(BaseModel):
     source: Filter = []
     role: Annotated[list[Role], Field(max_length=MAX_FILTER_VALUES)] = []
     lang: Filter = []
-    sort: Literal["newest", "oldest"] = "newest"
+    q: str | None = Field(default=None, max_length=MAX_TEXT_LEN)
+    sort: Literal["newest", "oldest", "semantic"] = "newest"
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=MAX_PAGE_SIZE)
 
@@ -69,6 +71,32 @@ class SearchQuery(BaseModel):
     @classmethod
     def _simplify_regex(cls, pattern: str | None) -> str | None:
         return None if pattern is None else simplify(pattern)
+
+    @field_validator("q")
+    @classmethod
+    def _trim_text(cls, text: str | None) -> str | None:
+        """Kept as typed (the model was measured on that), only trimmed. Refused when
+        normalize() leaves nothing: there would be no keyword list to fuse."""
+        if text is None:
+            return None
+        typed = text.strip()
+        if not normalize(typed).strip():
+            raise ValueError("q has nothing to search for once normalized")
+        return typed
+
+    @model_validator(mode="after")
+    def _semantic_takes_text_only(self) -> Self:
+        """sort=semantic ranks `q` (DESIGN 10.1, step 2): it needs `q`, and `q` needs
+        it, since a `q` left unread would widen the query without a word. The keyword
+        fields have no place in the ranking, so they are refused, not ignored."""
+        if self.sort == "semantic":
+            if self.q is None:
+                raise ValueError("sort=semantic needs q")
+            if self.all_terms or self.any_terms or self.not_terms or self.regex is not None:
+                raise ValueError("sort=semantic takes q and filters; all/any/not/regex are refused")
+        elif self.q is not None:
+            raise ValueError("q is read only with sort=semantic")
+        return self
 
     @model_validator(mode="after")
     def _years_in_order(self) -> Self:

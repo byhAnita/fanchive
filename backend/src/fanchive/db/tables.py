@@ -8,7 +8,7 @@ a named CHECK constraint, not Postgres ENUM types (DESIGN 4.3).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Any, get_args
 
@@ -23,7 +23,9 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import UserDefinedType
 
 from fanchive.models import DatePrecision, Role
 
@@ -140,3 +142,51 @@ class DocumentRow(Base):
     content_hash: Mapped[str] = mapped_column(Text)
     fetched_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)
     parser_version: Mapped[str] = mapped_column(Text)
+
+
+class Vector(UserDefinedType[list[float]]):
+    """pgvector's `vector`, with no fixed dimension (ADR 0002).
+
+    Written by hand instead of adding the `pgvector` package for one type: values go
+    in as pgvector's text form '[0.1,0.2]' and come back as a list of floats."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return "VECTOR"
+
+    def bind_processor(self, dialect: Any) -> Any:
+        def process(value: Sequence[float] | None) -> str | None:
+            return None if value is None else vector_literal(value)
+
+        return process
+
+    def result_processor(self, dialect: Any, coltype: Any) -> Any:
+        def process(value: str | None) -> list[float] | None:
+            return None if value is None else [float(x) for x in value.strip("[]").split(",")]
+
+        return process
+
+
+# Reflection (the drift test in tests/integration/test_migrations.py) reads the column's
+# type by name; without this it sees an unknown type and skips comparing it.
+ischema_names["vector"] = Vector
+
+
+def vector_literal(values: Sequence[float]) -> str:
+    """pgvector's text form. repr() of a float round-trips exactly."""
+    return "[" + ",".join(repr(float(v)) for v in values) + "]"
+
+
+class EmbeddingRow(Base):
+    """One vector per document and model (DESIGN 10.1, 3-2 details)."""
+
+    __tablename__ = "embeddings"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    input_sha256: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector)
+    embedded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)

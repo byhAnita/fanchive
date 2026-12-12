@@ -2,7 +2,7 @@
 # Values come from .env (copy .env.example). The API and web services join in Phase 1.
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:0.8.7-pg16-trixie # Postgres 16 + pgvector (ADR 0002)
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}

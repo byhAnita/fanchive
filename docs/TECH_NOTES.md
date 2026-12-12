@@ -491,3 +491,73 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** a reader paging and tapping years stays far under 30 a minute, a script is held to one search every 2 s. The tests drive the bucket with a fake clock, and run uvicorn's real middleware to show a forged header is ignored from an untrusted sender. On the server: 31 searches 200, the 32nd 429; a forged `X-Forwarded-For` logged as the real sender.
 
 **Cost:** memory per client (at most 10000 buckets, least recently used dropped, which lets someone with many `/64`s reset buckets); the buckets reset on restart; many fans behind one carrier NAT share a bucket. Changing Caddy's address in the compose file without changing `--forwarded-allow-ips` silently turns every visitor into one client: they sit next to each other in `docker-compose.prod.yml`. Today the `sslip.io` name has no AAAA record, so the IPv6 half is ready but unused until our own domain.
+
+## Eval sets before model code, with a held-out split (2026-12-11)
+
+**What:** `eval/search.jsonl` (31 queries with the posts that answer them) and `eval/claims.jsonl` (60 claims, 20 per label, with the posts that settle them), written before any embedding or LLM code. Claims are split 20 dev / 40 test: prompts may be tuned on dev only, test is run for reported numbers. Gold posts are named `source_key/external_id`. One loader (`evalsets.py`) serves the unit test, `fanchive eval check` and the later eval commands. Each line has `checked: false` until Yuhan agrees with it.
+
+**Instead of:** trying the model on a few claims by hand and judging the answers by eye (no number, and the next prompt change cannot be compared with the last), or one set used for both tuning and reporting (the reported accuracy would include what was tuned to).
+
+**Why:** the search set already says something before 3-2: today's keyword search finds 41 of 45 relevant posts for the 17 exact and variant queries (the 4 misses are on the topic without the word, such as 首张专辑 for 新专辑) and 2 of 44 for the 14 paraphrase and English ones (run on the dev database, 2026-12-11; whole query as one term, all results). That gap is what embeddings must close, and now it is a number. Claims include traps written on purpose: a post that is on the topic but does not settle it (`near`), a gap in the archive (2010-2018) that is not evidence, cross-post inference (an event date from a countdown post).
+
+**Cost:** Claude drafted every line, from the archive only; until Yuhan checks them they are one reader's judgement, and 3-5 refuses unchecked files. 60 claims gives wide error bars (one claim is 2.5 points of test accuracy). Three posts about private disputes and choices are left out on purpose (DESIGN 10.1), so the set does not test the hardest real questions.
+
+## Vectors in Postgres (pgvector), one row per document and model (2026-12-11)
+
+**What:** the `pgvector/pgvector:0.8.7-pg16-trixie` image (official Postgres 16 plus the extension) and a table `embeddings(document_id, model, input_sha256, embedding vector, embedded_at)`. Ranking is `ORDER BY embedding <=> :query` (cosine distance) with the same filters as keyword search. No index: an exact scan of 324 rows. ADR 0002.
+
+**Instead of:** a vector database next to Postgres (a second service to run, back up and keep in step, and the year and source filters copied into it), or numpy over every vector on each query (fine at 324 rows, does not grow). Also instead of a `vector(384)` column on `documents`: that holds one model only, and the comparison needed three side by side.
+
+**Why:** one service and one backup; a filter is a `WHERE` clause shared with keyword search. The image swap was checked first: same Postgres 16.16 and glibc 2.41 as the old image, so the existing volume was reused (a glibc change reorders `en_US.utf8` text and silently corrupts text indexes).
+
+**Cost:** an untyped `vector` column cannot take an HNSW index; when one is needed it is an expression index per model, `((embedding::vector(384))) WHERE model = 'e5-small'`. The image is no longer the plain official one, so a pgvector upgrade is an image change. Reflection did not know the type at first, and the migration drift test then *skipped* that column without failing (a warning only); registering `vector` with the dialect made it compare, checked by a mutant.
+
+## Embedding models run with ONNX Runtime, pinned by file hash (2026-12-11)
+
+**What:** each model is a spec (`embed/specs.py`): Hugging Face repo and commit, the SHA-256 of every file, pooling (mean over real tokens, or the first token), the query and passage prefixes, the token limit. `fanchive models fetch` downloads into `data/models/` and refuses a file whose hash differs. The encoder (`embed/encoder.py`, about 60 lines) tokenises with `tokenizers`, runs the model's ONNX export with `onnxruntime`, pools over the attention mask and scales to length 1.
+
+**Instead of:** `sentence-transformers` (pulls PyTorch, over a gigabyte installed: too much for the 2 GB server), or `fastembed` (hides pooling and prefixes, which are exactly what differs between these three models), or downloading "the latest" files (a model that changes under the same name makes old vectors silently incomparable).
+
+**Why:** the steps that decide quality are in plain sight and tested with a tiny tokenizer and a fake session; the same code runs all three models. Checked against bge-m3's own `sentence_embedding` output: our CLS pooling differs by at most 7e-9. e5 needs `query: ` / `passage: ` in front of the text (its model card); leaving them out is a silent quality loss, so a test pins them.
+
+**Cost:** fp32 e5-small takes about 0.75 GiB in memory after loading, 1.1 GiB at the peak while loading (laptop, Windows): too close for the 2 GB server. The int8 file is the next measurement (it lost 0.05 recall; the fix turned out to be the tokenizer, next entry). `tokenizers` brings `huggingface-hub`, `fsspec`, `hf-xet` and `tqdm` with it, unused by us. `onnxruntime` ships no type information: a mypy override for that module only. Its Linux build (1.32) reports to Microsoft (`mobile.events.data.microsoft.com`, seen in a packet capture) unless `ORT_DISABLE_TELEMETRY=1` is set when it is imported; `load_encoder()` sets it, a subprocess test checks the order (DESIGN 10.1 step 4 action 1). In the Linux image (cgroup `memory.peak`): API with the model 941 MiB loading peak, 616 MiB steady; `embed` of all 324 posts 935 MiB peak.
+
+## e5-small's tokenizer from its sentencepiece file, not tokenizer.json (2026-12-11)
+
+**What:** e5-small (an XLM-R model) tokenises through `onnx/sentencepiece.bpe.model` and the `sentencepiece` package, with the XLM-R id mapping done in our code (`XlmrSentencePiece` in `embed/encoder.py`, about 30 lines: `<s>` 0, `<pad>` 1, `</s>` 2, `<unk>` 3, every other piece one place up; cut at 510 pieces, wrap, pad). The spec field `tokenizer_kind` says which reader a spec uses; MiniLM and bge-m3 stay on `tokenizer.json`.
+
+**Instead of:** the repo's `tokenizer.json` through `tokenizers` (what 3-2 used), or the int8 weights file.
+
+**Why:** measured on the laptop, loading `tokenizer.json` costs 251 MiB (a 250k-word vocabulary held as Rust strings and maps); the sentencepiece file costs 41 MiB. e5-small after loading went from 776 to **561 MiB** with the same weights, so no quality is lost: the ids are the same on every dev-database document and every eval line, and the vectors equal the stored ones (max difference 0 over 324 documents). The int8 weights saved more memory (443 MiB) but lost 0.05 recall@10. The models test (`pytest -m models`) keeps `tokenizer.json` as a reference and checks ids and vectors against it.
+
+**Cost:** one more runtime dependency (`sentencepiece`, wheels for Windows and manylinux x86-64). The id mapping is ours to get right: a wrong offset still runs and gives plausible but worse vectors, which is why the models test compares against the reference instead of checking that search "still works". `tokenizer.json` stays in the spec's files (17 MB on disk, never loaded outside the test). The loading peak is unchanged (about 920 MiB on Windows): it comes from ONNX Runtime reading the 470 MB weights file, and no session option lowered it.
+
+## Hybrid ranking by reciprocal rank fusion (2026-12-11)
+
+**What:** two ranked lists for one query, keyword (documents matching any space-separated term, most terms first) and vector (cosine distance), each cut at 50, fused by RRF: every document scores `1/(60 + rank)` in each list it is in, summed. `search/hybrid.py`.
+
+**Instead of:** vector search alone, or a weighted sum of the two scores. Scores from a keyword count and a cosine distance are on different scales; a weight between them has to be tuned and drifts when the model changes. RRF only uses ranks, so it needs no tuning. `k = 60` is the value from the original paper (Cormack, Clarke and Büttcher, 2009) and keeps rank 1 from dominating.
+
+**Why:** measured on the search set (DESIGN 10.1 "3-2 results"): with e5-small, vector alone 0.87 recall@10, hybrid 0.89, keyword 0.52; on exact queries vector alone loses some keyword hits (0.93) and hybrid keeps them (0.97). With a weaker model the gain is larger: MiniLM vector 0.54, hybrid 0.79.
+
+**Cost:** two queries instead of one. A Chinese query has no spaces, so its keyword side is the whole query as one term (today's search behaviour). No word segmentation for now.
+
+## The semantic sort: model loaded at startup, refused without vectors (2026-12-11)
+
+**What:** `sort=semantic` in `/api/search` ranks the free text `q` by the hybrid ranking above, cut to the top 50. `fanchive serve` loads the model once at startup when `SEMANTIC_MODEL` is set, and refuses to start if the model files are missing or no document has a vector for that model (`api/semantic.py`). With no model, `sort=semantic` answers 503 `semantic_unavailable`; keyword search does not change.
+
+**Instead of:** loading the model on the first semantic search, and falling back to keyword ranking when the model or the vectors are missing. Lazy loading puts the 1.5 s load and the loading peak (923 MiB on the laptop) on a visitor's request, at a time nobody is watching the memory. The fallback is worse: with no vectors the vector list is empty, so RRF returns the keyword list in keyword order, and results labelled "by relevance" would be keyword results that nobody could tell apart.
+
+**Why:** the failure moves to where someone sees it: the deploy, which watches the container start and its memory. Measured on the laptop with the dev database: startup prints 324 documents with a vector, 0 without; a whole semantic search takes 50-90 ms (embedding the query 16-24 ms, keyword list 10 ms, vector list 5-19 ms) against 14 ms for a keyword search.
+
+**Cost:** the API needs the database at startup when the sort is on (before, it connected on the first request), and the API process holds about 560 MiB for its whole life. A count of 50 is a ranking, not a number of matches, so the PWA has to word it differently (DESIGN 10.1, step 3). Documents loaded after the last `embed` run are only counted in the startup line, not refused: `fanchive embed` has to follow every `load`.
+
+## Retrieval metrics: recall@10 and nDCG@10 (2026-12-11)
+
+**What:** for each query in the search set, recall@10 (the share of its relevant posts in the top 10) and nDCG@10 (the same hits weighted by position, a hit at rank r counting 1/log2(r + 1), divided by the best possible for that query). Means overall and per kind. `evalsearch.py`, `fanchive eval search`.
+
+**Instead of:** trying queries by hand and judging by eye, or one accuracy number. Recall says whether the posts are found at all; nDCG says whether they are near the top, which matters on a phone where a fan reads the first few cards.
+
+**Why:** it turned the model choice into numbers and overturned the expectation: e5-small (118M parameters) beat bge-m3 (568M) on this archive. Per-kind columns show where a model fails: MiniLM found neither traditional-character query.
+
+**Cost:** 31 queries: one query moves the overall mean by about 0.03, so small differences are noise. Relevance is yes/no. The set was written by Claude from the archive and checked by Yuhan; queries written by real fans might differ.

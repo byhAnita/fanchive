@@ -5,6 +5,7 @@ renders the tables as SQL, and the two must hold the same statements. Lines insi
 a CREATE TABLE are compared as a set, so only the order of constraints may differ.
 A later migration's ALTER TABLE ... ADD is replayed into its table's CREATE
 statement first; any other ALTER fails the test until the replay learns it.
+CREATE EXTENSION has no counterpart in tables.py; it is set aside and checked alone.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ def _statements(sql: str) -> set[Statement]:
         ]
         if not lines or lines[0] in ("BEGIN", "COMMIT") or "alembic_version" in lines[0]:
             continue
+        if lines[0].startswith("CREATE EXTENSION "):
+            continue  # tables.py cannot say it; test_the_vector_extension_is_created
         if lines[0].startswith("CREATE TABLE "):
             tables[lines[0]] = set(lines[1:])
         elif m := ADD_RE.fullmatch(" ".join(lines)):
@@ -116,6 +119,12 @@ def test_check_lists_match_the_pydantic_literals(
     # The migration freezes the lists as text; tables.py derives them from models.py.
     # The drift test above then fails when models.py gains a value without a migration.
     assert one_of(column, values) == f"{column} IN ({expected_in_sql})"
+
+
+def test_the_vector_extension_is_created_before_the_embeddings_table() -> None:
+    sql = _migration_sql()
+    assert "CREATE EXTENSION IF NOT EXISTS vector;" in sql
+    assert sql.index("CREATE EXTENSION IF NOT EXISTS vector") < sql.index("CREATE TABLE embeddings")
 
 
 def test_migration_chain_is_linear_from_0001() -> None:

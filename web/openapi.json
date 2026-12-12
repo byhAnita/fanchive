@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Fanchive API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/search": {
@@ -171,13 +171,31 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
             "schema": {
               "enum": [
                 "newest",
-                "oldest"
+                "oldest",
+                "semantic"
               ],
               "type": "string",
               "default": "newest",
@@ -764,7 +782,8 @@
             "type": "string",
             "enum": [
               "database_unavailable",
-              "search_timeout"
+              "search_timeout",
+              "semantic_unavailable"
             ],
             "title": "Type"
           }

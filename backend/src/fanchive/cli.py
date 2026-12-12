@@ -1,7 +1,9 @@
 """Command-line entry point: `fanchive <command>`.
 
 crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4), serve (DESIGN 8.3),
-openapi and export-web (DESIGN 9.2 7a), export-static (DESIGN 11.2) are here.
+openapi and export-web (DESIGN 9.2 7a), export-static (DESIGN 11.2),
+eval check (DESIGN 10.1, 3-1), models fetch, embed and eval search (DESIGN 10.1, 3-2)
+are here.
 """
 
 from __future__ import annotations
@@ -14,14 +16,22 @@ from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
+import httpx
 import uvicorn
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from fanchive.api.app import create_app
+from fanchive.api.semantic import SemanticSetupError, load_semantic
 from fanchive.api.settings import SettingsError, read_settings
 from fanchive.crawl import SourceSetupError, crawl
 from fanchive.db.engine import NoDatabaseUrl, database_url, make_engine
+from fanchive.embed.encoder import ModelMissing, load_encoder
+from fanchive.embed.fetch import ModelFetchError, fetch_model
+from fanchive.embed.specs import SPECS
+from fanchive.embed.store import embed_documents
+from fanchive.evalsearch import NoEmbeddings, document_keys, report, run_model
+from fanchive.evalsets import EvalSetError, all_keys, load_claims, load_search, missing_keys
 from fanchive.export import openapi_document, web_pack, write
 from fanchive.fetch.http import Fetcher, FetchError, NotFound
 from fanchive.fetch.limiter import MIN_DELAY_FLOOR_S, RateLimiter
@@ -97,6 +107,31 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="also write the file's SHA-256, e.g. ../web/static-data.sha256",
     )
+
+    p_eval = commands.add_parser("eval", help="the Phase 3 eval sets (DESIGN 10.1)")
+    eval_commands = p_eval.add_subparsers(dest="eval_command", required=True)
+    p_check = eval_commands.add_parser(
+        "check", help="load both sets and check every document key against $DATABASE_URL"
+    )
+    p_check.add_argument("--dir", type=Path, required=True, help="e.g. ../eval")
+    p_esearch = eval_commands.add_parser(
+        "search", help="recall@10 and nDCG@10: keyword, vector and hybrid, per model"
+    )
+    p_esearch.add_argument("--dir", type=Path, required=True, help="e.g. ../eval")
+    p_esearch.add_argument("--model", action="append", required=True, choices=sorted(SPECS))
+    p_esearch.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
+
+    p_models = commands.add_parser("models", help="embedding model files (DESIGN 10.1)")
+    models_commands = p_models.add_subparsers(dest="models_command", required=True)
+    p_fetch = models_commands.add_parser(
+        "fetch", help="download a model's pinned files into <data-dir>/models/"
+    )
+    p_fetch.add_argument("name", choices=sorted(SPECS))
+    p_fetch.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
+
+    p_embed = commands.add_parser("embed", help="embed changed documents in $DATABASE_URL")
+    p_embed.add_argument("--model", required=True, choices=sorted(SPECS))
+    p_embed.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
     return parser
 
 
@@ -118,6 +153,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _export_web(args)
     if args.command == "export-static":
         return _export_static(args)
+    if args.command == "eval":
+        if args.eval_command == "search":
+            return _eval_search(parser, args)
+        return _eval_check(args)
+    if args.command == "models":
+        return _models_fetch(parser, args)
+    if args.command == "embed":
+        return _embed(parser, args)
     return 0
 
 
@@ -228,10 +271,23 @@ def _serve(args: argparse.Namespace) -> int:
     except (NoDatabaseUrl, SettingsError) as exc:
         print(f"fanchive serve: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    try:
+        semantic = load_semantic(engine, settings)  # connects to the database when on
+    except (SemanticSetupError, SQLAlchemyError) as exc:
+        print(f"fanchive serve: semantic sort: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    if semantic is not None:
+        c = semantic.counts
+        print(
+            f"fanchive serve: semantic sort on ({semantic.encoder.spec.name}): "
+            f"{c.current} documents with a vector, {c.pending} without (run embed)",
+            file=sys.stderr,
+        )
+    encoder = semantic.encoder if semantic is not None else None
     proxy = {}
     if args.forwarded_allow_ips:
         proxy = {"proxy_headers": True, "forwarded_allow_ips": args.forwarded_allow_ips}
-    uvicorn.run(create_app(engine, settings), host=args.host, port=args.port, **proxy)
+    uvicorn.run(create_app(engine, settings, encoder), host=args.host, port=args.port, **proxy)
     return 0
 
 
@@ -263,6 +319,86 @@ def _export_static(args: argparse.Namespace) -> int:
     if args.sha256_out is not None:
         args.sha256_out.write_bytes(f"{digest}\n".encode("ascii"))
     print(f"{len(archive.rows)} documents, {len(data)} bytes, sha256 {digest}")
+    return 0
+
+
+def _eval_check(args: argparse.Namespace) -> int:
+    try:
+        search_cases = load_search(args.dir)
+        claim_cases = load_claims(args.dir)
+        engine = make_engine(database_url())
+    except (EvalSetError, NoDatabaseUrl, OSError) as exc:
+        print(f"fanchive eval check: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    keys = all_keys(search_cases, claim_cases)
+    try:
+        missing = missing_keys(engine, keys)
+    except SQLAlchemyError as exc:
+        print(f"fanchive eval check: the database refused: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    unchecked = sum(not case.checked for case in [*search_cases, *claim_cases])
+    print(
+        f"{len(search_cases)} queries, {len(claim_cases)} claims, {len(keys)} posts named, "
+        f"{len(missing)} missing, {unchecked} lines not yet checked by Yuhan"
+    )
+    for key in missing:
+        print(f"missing: {key}")
+    return EXIT_STOPPED if missing else 0
+
+
+def _eval_search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    models_dir = _data_dir(parser, args) / "models"
+    try:
+        cases = load_search(args.dir)
+        engine = make_engine(database_url())
+        encoders = [load_encoder(SPECS[name], models_dir) for name in dict.fromkeys(args.model)]
+    except (EvalSetError, NoDatabaseUrl, ModelMissing, OSError) as exc:
+        print(f"fanchive eval search: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        keys = document_keys(engine)
+        runs = [run_model(engine, cases, encoder, keys) for encoder in encoders]
+    except NoEmbeddings as exc:
+        print(f"fanchive eval search: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except SQLAlchemyError as exc:
+        print(f"fanchive eval search: the database refused: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    print("\n".join(report(runs, cases)))
+    return 0
+
+
+def _models_fetch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    spec = SPECS[args.name]
+    models_dir = _data_dir(parser, args) / "models"
+    try:
+        with httpx.Client(follow_redirects=True, timeout=60.0) as client:
+            fetched = fetch_model(spec, models_dir, client)
+    except ModelFetchError as exc:
+        print(f"fanchive models fetch: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    print(f"{spec.name}: {len(fetched)} files fetched, all {len(spec.files)} match their pins")
+    return 0
+
+
+def _embed(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    spec = SPECS[args.model]
+    try:
+        encoder = load_encoder(spec, _data_dir(parser, args) / "models")
+        engine = make_engine(database_url())
+    except (ModelMissing, NoDatabaseUrl) as exc:
+        print(f"fanchive embed: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        c = embed_documents(engine, encoder)
+    except SQLAlchemyError as exc:
+        print(f"fanchive embed: the database refused: {exc}", file=sys.stderr)
+        return EXIT_STOPPED
+    print(
+        f"{spec.name}: {c.inserted} inserted, {c.updated} updated, {c.unchanged} unchanged, "
+        f"{c.deleted} deleted, {c.no_text} without text, {c.truncated} cut at "
+        f"{spec.max_tokens} tokens, {c.seconds:.1f} s"
+    )
     return 0
 
 
