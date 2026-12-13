@@ -60,3 +60,5 @@ Every verify returns, and `fanchive serve` logs one line with: provider, request
 ## Fact-check eval runs (2026-12-13)
 
 From `fanchive eval claims` (in process, no HTTP; `docs/EVAL.md`), deepseek-flash, thinking off. Retrieve-8, claim first (shipped): LLM latency median 674-737 ms, p90 804-951 ms; input cached 32% on a first pass over the test split, 83% when the same prompts repeat. Whole archive (325 posts, about 17,900 input tokens a call), documents first: median 967-1011 ms, p90 1097-1331 ms, 94-99% cached. Same archive, claim first: median 945 ms, 1.5% cached. Thinking on: median 1111 ms, p90 2071 ms. deepseek-v4-pro: median 1540 ms.
+
+Since 3-6 the whole archive, documents first, is the shipped path (retrieve-8 is the fallback). Runs I and J on it: LLM latency median 866-891 ms, p90 994-1047 ms; 98.8% of input cached (key already warm); about $0.00014 a check (estimate). `retrieval_ms` now covers loading all posts (one `SELECT` of 325 rows) instead of the bigram and vector lists: **not measured** separately yet; read it from the `agent verify` log line after the next live check.

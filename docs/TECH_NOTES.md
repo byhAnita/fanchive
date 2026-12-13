@@ -621,4 +621,9 @@ One entry per technique: anything where a reader could ask "why not just do the 
 
 **Measured (test split, deepseek-flash):** claim first, whole archive: 1.5% of input cached, $0.108 per 40 claims. Documents first: 94-99% cached, $0.0054 per 40 claims, LLM latency median about 0.98 s. Retrieve-8 (shipped): $0.0032-0.0066 per 40 claims, about 0.70 s. Accuracy, three runs each: whole archive 96.7% mean, retrieve-8 83.3% (EVAL.md).
 
-**Cost:** not shipped; it is a design change for Yuhan (PROPOSALS, "The whole archive in the fact-check prompt"). DeepSeek caches per account, so with visitors' own keys each visitor's first check would be uncached (about $0.0027, calculated); the archive must stay small enough for the context window.
+**Cost:** DeepSeek caches per account, so with visitors' own keys each visitor's first check is uncached (about $0.0027, calculated, not yet measured); the archive must stay small enough for the context window.
+
+**Shipped in 3-6 (2026-12-13, Yuhan's OK):** the default for `POST /api/agent/verify`. Two parts make it safe to ship rather than an eval trick:
+- **A size guard with a fallback, not a hard limit.** Past `ARCHIVE_MAX_CHARS` (40,000 code points of titles and texts; 12,029 now) `verify()` falls back to retrieve-8 with the claim first, the layout measured for retrieval. Each layout has its own golden file. The response and the log line say which context served the check (`context`, `given`), so a fallback is visible, not silent.
+- **A server switch as the rollback.** `AGENT_CONTEXT=retrieved` restores v0.5.0's behaviour with a container restart, no new image.
+Shipped-path runs (EVAL.md I, J): dev 20/20; test 94.2% with the relabelled set (97.5% with the 3-5 labels), $0.0167 for 120 checks, about 0.9 s median.

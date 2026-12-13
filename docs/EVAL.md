@@ -1,4 +1,4 @@
-# Fact-check evaluation (Phase 3, item 3-5)
+# Fact-check evaluation (Phase 3, items 3-5 and 3-6)
 
 How well the fact-check (核实一句话, `POST /api/agent/verify`) judges a sentence against the archive, what it costs, and where it fails. Numbers only, no pass/fail. Design: DESIGN 10.1 "3-5 details"; command: `fanchive eval claims`.
 
@@ -6,7 +6,7 @@ How well the fact-check (核实一句话, `POST /api/agent/verify`) judges a sen
 
 ## The set
 
-- `eval/claims.jsonl`: 60 claims, 20 per label (`supported`, `contradicted`, `not_enough_evidence`); dev 20 (7/7/6), test 40 (13/13/14). Each claim names its gold posts (the posts that settle it) by stable key.
+- `eval/claims.jsonl`: 60 claims, 20 per label (`supported`, `contradicted`, `not_enough_evidence`); dev 20 (7/7/6), test 40 (13/13/14). Since 3-6: 20/18/22, test 13/11/16 (c31 and c34 relabelled, below); runs A-H were scored with the old labels. Each claim names its gold posts (the posts that settle it) by stable key.
 - Drafted by Claude from the posts only (DESIGN 10.1, "3-1 details"), every line checked by Yuhan (91 lines across both eval sets, 87 right as drafted). Four claims she knows to be false in the world stay `not_enough_evidence`, because no post says so: the fact-check judges the archive, not the world.
 - Languages: dev 19 Chinese + 1 English; test 32 Chinese + 8 English. The dev split has too few English claims to tune anything English on (see "What the numbers do not show").
 - Written from the posts' own wording, which flatters word-overlap retrieval. A fan's paraphrase is not in the set (PROPOSALS, "Claims a fan would write").
@@ -75,7 +75,22 @@ The order of the prompt decides the price. With the claim first, as shipped, the
 
 **Is it just more posts? No (run H).** Retrieving 30 posts instead of 8 lifts recall from 23/26 to 25/26 (also 25/26 at 50, measured free with `--no-llm`) but not accuracy: 82.5% over three runs, the same as top 8. c33's post is now among the 30 and c33 is answered right; but c09's post is still not found, c14 (three posts needed) gets two, c20 (two needed) gets one, and c16 has its gold post among the 30 yet stays `not_enough_evidence` in all three runs, while with the whole archive (several posts mention 豆豆) it is right. What the whole archive adds is the *other* posts a claim leans on, not a better rank for the one gold post. So a bigger top-k is not a cheaper middle path.
 
-This is not shipped. It changes the design (retrieval out of the fact-check path, the prompt order, what the page lists), and it has costs this eval cannot see: DeepSeek caches per account, and every visitor uses their own key, so each visitor's first check pays for the whole archive uncached (about $0.0027, calculated); and it only works while the archive fits comfortably in the context window. Written up for Yuhan's decision in PROPOSALS, "The whole archive in the fact-check prompt".
+This was not shipped in 3-5 (it is the default since 3-6, below). It changes the design (retrieval out of the fact-check path, the prompt order, what the page lists), and it has costs this eval cannot see: DeepSeek caches per account, and every visitor uses their own key, so each visitor's first check pays for the whole archive uncached (about $0.0027, calculated); and it only works while the archive fits comfortably in the context window. Written up for Yuhan's decision in PROPOSALS, "The whole archive in the fact-check prompt".
+
+## 3-6: the whole archive as the default (I, J)
+
+Yuhan approved the 3-5 proposals on 2026-12-13 (DESIGN 10.1, "3-6 details"): the fact-check now gives the model every post, documents first (retrieval only past a size guard, or with `AGENT_CONTEXT=retrieved`); an unreadable reply is retried once; c31 and c34 were relabelled `not_enough_evidence` and c26 got two more gold posts. Runs on commit `3e5a9d0`, the shipped path with no flags (`--context all`, layout docs-first):
+
+| Run | Split | Setup | Accuracy | Cost (est.) | LLM latency median / p90 |
+|---|---|---|---|---|---|
+| I | dev | shipped (3-6) | 20/20; citation precision 17/17 | $0.0027 | 866 / 994 ms |
+| J | test | shipped (3-6), 3 runs | 38, 36, 39 / 40 (mean 94.2%) with the new labels; 40, 38, 39 (97.5%) with the 3-5 labels | $0.0167 | 881-891 / 1009-1047 ms |
+
+- **The relabel and the model disagree.** With the whole archive the model calls c31 and c34 `contradicted` in 5 of 6 answers, with reasons a fan would accept: "the 2009-07-09 blog says the MV was for 青蛙合唱团, not 五月天"; "the 2025-02-07 post says 剑桥的冬天, so the trip was in winter". It reads "the MV" and "the trip" as the one the posts describe; the prompt's rule ("cannot be true together") says otherwise. With retrieve-8 it had answered `not_enough_evidence` on c31 every time and on c34 once. So the label change cost these runs 5 points without the model changing; which reading the set should reward is Yuhan's call again (PROPOSALS, "Closed-world contradictions").
+- **The other misses**: c17 and c28 once each became `not_enough_evidence` (run 2).
+- **The retry worked once**: run 3 made 41 calls for 40 claims; c20's first reply was unreadable and the second was right. 0 failed claims in 120.
+- **First check on a key**: the dev run's first claim was already 99% cached (17,664 of 17,873 input tokens), because this key had sent the same archive minutes before. The uncached first check (about $0.0027) is still a calculation, not a measurement.
+- **English drafts** (`eval/claims-draft.jsonl`, 10 dev claims not yet checked by Yuhan, so indicative only): retrieve-8 finds a gold post for 2 of the 8 claims that have one, the same weakness as in the test split. Nothing to retrieve with the whole archive.
 
 ## Found on the way
 

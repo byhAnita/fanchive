@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
+## Unreleased
+
+- Fact-check: the model reads the whole archive (every post, oldest first, placed before the sentence so DeepSeek caches it) instead of the 8 posts retrieval picks; retrieval stays as the fallback past a size guard and as the server switch `AGENT_CONTEXT=retrieved`. Test split accuracy 94.2% (97.5% with the earlier labels) against 83% (`docs/EVAL.md`).
+- Fact-check: a reply that is not the JSON asked for is retried once, like a blank one.
+- The result says the model read all posts instead of listing them; About explains that the first check with a key costs more.
+- `fanchive eval claims`: the shipped path is the default (`--context all`, layout follows it).
+- Eval set: c31 and c34 relabelled, c26 gets two gold posts; ten English dev claims drafted for review.
+
 ## 0.5.0 (2026-12-13)
 
 Phase 3 of the [roadmap](docs/ROADMAP.md), second part: **check a sentence against the archive** ([DESIGN.md](docs/DESIGN.md) §10.1, 3-3 and 3-4). It uses the visitor's own DeepSeek API key; the server holds none.
