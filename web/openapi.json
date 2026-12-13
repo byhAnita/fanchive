@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Fanchive API",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/api/search": {
@@ -1372,6 +1372,18 @@
             "type": "integer",
             "title": "Attempts"
           },
+          "context": {
+            "type": "string",
+            "enum": [
+              "all",
+              "retrieved"
+            ],
+            "title": "Context"
+          },
+          "given": {
+            "type": "integer",
+            "title": "Given"
+          },
           "retrieved": {
             "items": {
               "$ref": "#/components/schemas/RetrievedDoc"
@@ -1391,6 +1403,8 @@
           "quotes",
           "dropped_quotes",
           "attempts",
+          "context",
+          "given",
           "retrieved",
           "usage"
         ],

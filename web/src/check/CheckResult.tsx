@@ -131,6 +131,10 @@ export function CheckResult({ result, sources }: Props) {
         </details>
       )}
 
+      {result.context === "all" && (
+        <p className={styles.readAll}>{t("check.readAll", { n: result.given })}</p>
+      )}
+
       <p className={styles.usage}>
         <span>{usage.reported_model ?? usage.model}</span>
         <span>

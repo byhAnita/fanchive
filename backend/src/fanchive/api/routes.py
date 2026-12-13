@@ -156,4 +156,5 @@ def agent_verify(
             body.claim,
             body.lang,
             timeout_ms=settings.search_timeout_ms,
+            context=settings.agent_context,
         )

@@ -33,7 +33,9 @@ Rules:
 - Choose one verdict, judged only against these documents:
   - "supported": a quoted document says the claim is true.
   - "contradicted": a quoted document says something that cannot be true together
-    with the claim (for example another date, place or person).
+    with the claim (for example another date, place or person). A claim about one
+    event (an MV shoot, a trip) is about the event the documents describe: if they
+    give that event another date, season, place or person, it is "contradicted".
   - "not_enough_evidence": the documents do not settle it either way.
 - If the claim is about a private dispute between people, or asks why someone did
   something, answer "not_enough_evidence" and say in the reason that you do not judge
@@ -84,14 +86,18 @@ ReplyLang = Literal["zh", "en"]
 REPLY_LANGUAGES: dict[ReplyLang, str] = {"zh": "Chinese (simplified)", "en": "English"}
 
 
-def render(claim: str, docs: Sequence[PromptDoc], lang: ReplyLang) -> list[dict[str, str]]:
-    parts = [
+def render(
+    claim: str, docs: Sequence[PromptDoc], lang: ReplyLang, *, docs_first: bool = False
+) -> list[dict[str, str]]:
+    """`docs_first` puts the documents before the reply language and the claim, so a
+    fixed document set (the eval's whole archive) is a prefix the provider can cache
+    across claims (DESIGN 10.1, 3-5 results). The route never sets it."""
+    head = [
         f"<reply_language>{REPLY_LANGUAGES[lang]}</reply_language>",
         f"<claim>\n{as_data(claim)}\n</claim>",
-        "<documents>",
     ]
-    parts += [_doc(d) for d in docs]
-    parts.append("</documents>")
+    documents = ["<documents>", *(_doc(d) for d in docs), "</documents>"]
+    parts = [*documents, *head] if docs_first else [*head, *documents]
     return [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": "\n".join(parts)},

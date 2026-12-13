@@ -1,7 +1,7 @@
 // The key panel (DESIGN 10.1, "Settings panel for the key"): provider, model,
 // key, remember / forget, a short guide to getting a key, and this tab's usage. /check shows only
 // the task and a status row that opens this.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ModelOut, ProviderOut } from "../api/agent";
 import { useT } from "../display/DisplayContext";
 import { safeHref } from "../search/filters";
@@ -46,7 +46,9 @@ export function KeyPanel(props: Props) {
   // and typing must not move the focus afterwards.
   const keyFirst = useRef(keyValue === "" || keyRefused);
 
-  useEffect(() => {
+  // A layout effect runs in the same commit that shows the dialog, so there is no
+  // moment when the dialog is on screen and the focus is still behind it.
+  useLayoutEffect(() => {
     (keyFirst.current ? keyField.current : closeButton.current)?.focus();
   }, []);
 

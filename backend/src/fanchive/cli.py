@@ -2,8 +2,8 @@
 
 crawl (DESIGN 5.5), load (DESIGN 4.3), search (DESIGN 7.4), serve (DESIGN 8.3),
 openapi and export-web (DESIGN 9.2 7a), export-static (DESIGN 11.2),
-eval check (DESIGN 10.1, 3-1), models fetch, embed and eval search (DESIGN 10.1, 3-2)
-are here.
+eval check (DESIGN 10.1, 3-1), models fetch, embed and eval search (DESIGN 10.1, 3-2),
+eval claims (DESIGN 10.1, 3-5) are here.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
@@ -21,6 +22,9 @@ import uvicorn
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from fanchive.agent.llm import CONNECT_TIMEOUT_S
+from fanchive.agent.providers import DEEPSEEK, PROVIDERS
+from fanchive.agent.verify import MAX_OUTPUT_TOKENS, TOP_K
 from fanchive.api.app import create_app
 from fanchive.api.semantic import SemanticSetupError, load_semantic
 from fanchive.api.settings import SettingsError, read_settings
@@ -30,6 +34,24 @@ from fanchive.embed.encoder import ModelMissing, load_encoder
 from fanchive.embed.fetch import ModelFetchError, fetch_model
 from fanchive.embed.specs import SPECS
 from fanchive.embed.store import embed_documents
+from fanchive.evalclaims import (
+    EVAL_LLM_TIMEOUT_S,
+    EVAL_MODEL,
+    KEY_ENV,
+    THINKING_OUTPUT_TOKENS,
+    EvalRun,
+    Outcome,
+    default_layout,
+    default_out,
+    git_commit,
+    load_run,
+    predicted,
+    provider_for,
+    run_claims,
+    save,
+)
+from fanchive.evalclaims import Flags as ClaimFlags
+from fanchive.evalclaims import report as claims_report
 from fanchive.evalsearch import NoEmbeddings, document_keys, report, run_model
 from fanchive.evalsets import EvalSetError, all_keys, load_claims, load_search, missing_keys
 from fanchive.export import openapi_document, web_pack, write
@@ -121,6 +143,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_esearch.add_argument("--model", action="append", required=True, choices=sorted(SPECS))
     p_esearch.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
 
+    p_eclaims = eval_commands.add_parser(
+        "claims",
+        help="fact-check every claim of one split through verify() (DESIGN 10.1, 3-5); "
+        "spends credits unless --no-llm or --report",
+    )
+    p_eclaims.add_argument("--dir", type=Path, help="e.g. ../eval")
+    p_eclaims.add_argument("--split", choices=["dev", "test"], help="no default, on purpose")
+    p_eclaims.add_argument("--data-dir", type=Path, help="default: $DATA_DIR")
+    p_eclaims.add_argument("--provider", default=DEEPSEEK.name, choices=sorted(PROVIDERS))
+    p_eclaims.add_argument("--model", help="default: the provider's default model")
+    p_eclaims.add_argument(
+        "--context",
+        choices=["all", "retrieved"],
+        default="all",
+        help="all: the whole archive, as shipped (falls back to retrieval past its size guard)",
+    )
+    p_eclaims.add_argument("--thinking", choices=["off", "on"], default="off")
+    p_eclaims.add_argument(
+        "--layout",
+        choices=["claim-first", "docs-first"],
+        help="default as shipped: docs-first with --context all, claim-first with retrieved",
+    )
+    p_eclaims.add_argument("--repeat", type=int, default=1)
+    p_eclaims.add_argument(
+        "--top", type=int, default=TOP_K, help=f"posts retrieved (default {TOP_K}, as shipped)"
+    )
+    p_eclaims.add_argument(
+        "--max-output-tokens",
+        type=int,
+        help=f"default {MAX_OUTPUT_TOKENS}, or {THINKING_OUTPUT_TOKENS} with --thinking on",
+    )
+    p_eclaims.add_argument("--no-llm", action="store_true", help="retrieval recall only, free")
+    p_eclaims.add_argument("--out", type=Path, help="default: <data-dir>/eval-runs/<stamp>-...")
+    p_eclaims.add_argument("--report", type=Path, help="reprint a stored run; no call made")
+
     p_models = commands.add_parser("models", help="embedding model files (DESIGN 10.1)")
     models_commands = p_models.add_subparsers(dest="models_command", required=True)
     p_fetch = models_commands.add_parser(
@@ -156,6 +213,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "eval":
         if args.eval_command == "search":
             return _eval_search(parser, args)
+        if args.eval_command == "claims":
+            return _eval_claims(parser, args)
         return _eval_check(args)
     if args.command == "models":
         return _models_fetch(parser, args)
@@ -384,6 +443,102 @@ def _eval_search(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
         return EXIT_STOPPED
     print("\n".join(report(runs, cases)))
     return 0
+
+
+def _eval_claims(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    if args.report is not None:
+        try:
+            stored = load_run(args.report)
+        except (OSError, ValidationError) as exc:
+            print(f"fanchive eval claims: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        print("\n".join(claims_report(stored)))
+        return 0
+    if args.dir is None or args.split is None:
+        parser.error("eval claims: pass --dir and --split (dev or test), or --report PATH")
+    if args.top < 1:
+        parser.error("eval claims: --top must be at least 1")
+    if args.repeat < 1:
+        parser.error("eval claims: --repeat must be at least 1")
+    provider = PROVIDERS[args.provider]
+    model = args.model or provider.default_model
+    if model not in provider.models:
+        parser.error(f"eval claims: {provider.name} has no model {model!r}")
+    key = "" if args.no_llm else os.environ.get(KEY_ENV.get(provider.name, ""), "")
+    if not args.no_llm and not key:
+        print(
+            f"fanchive eval claims: set {KEY_ENV.get(provider.name)} in the shell "
+            "(or pass --no-llm); this run spends credits",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    try:
+        cases = [c for c in load_claims(args.dir) if c.split == args.split]
+    except (EvalSetError, OSError) as exc:
+        print(f"fanchive eval claims: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    unchecked = [c.id for c in cases if not c.checked]
+    if unchecked:
+        print(
+            f"fanchive eval claims: not yet checked by Yuhan: {', '.join(unchecked)}",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    data_dir = _data_dir(parser, args)
+    provider = provider_for(provider, args.thinking)
+    flags = ClaimFlags(
+        split=args.split,
+        provider=provider.name,
+        model=model,
+        context=args.context,
+        thinking=args.thinking,
+        layout=args.layout or default_layout(args.context),
+        repeat=args.repeat,
+        top=args.top,
+        no_llm=args.no_llm,
+        max_output_tokens=args.max_output_tokens
+        or (THINKING_OUTPUT_TOKENS if args.thinking == "on" else MAX_OUTPUT_TOKENS),
+    )
+    try:
+        settings = read_settings(os.environ)
+        engine = make_engine(database_url())
+        encoder = load_encoder(SPECS[EVAL_MODEL], data_dir / "models")
+    except (SettingsError, NoDatabaseUrl, ModelMissing) as exc:
+        print(f"fanchive eval claims: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    run = EvalRun(
+        started_at=datetime.now(UTC),
+        commit=git_commit(),
+        flags=flags,
+        claims=len(cases),
+        runs=[],
+    )
+    out = args.out or default_out(data_dir, run)
+
+    def progress(current: EvalRun, o: Outcome) -> None:
+        save(current, out)
+        if flags.no_llm:
+            hit = bool(set(o.case.gold) & set(o.retrieved_keys))
+            note = "gold retrieved" if hit else ("no gold" if not o.case.gold else "GOLD MISSED")
+            print(f"{o.case.id} {note}", flush=True)
+            return
+        got = predicted(o)
+        mark = "ok" if got == o.case.label else "XX"
+        print(f"{o.case.id} {o.case.label[:5]:5} -> {got[:5]:5} {mark}", flush=True)
+
+    timeout = httpx.Timeout(EVAL_LLM_TIMEOUT_S, connect=CONNECT_TIMEOUT_S)
+    with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False) as client:
+        try:
+            run_claims(
+                engine, encoder, client, provider, key, cases, run,
+                timeout_ms=settings.search_timeout_ms, on_outcome=progress,
+            )  # fmt: skip
+        except SQLAlchemyError as exc:
+            run.stopped = f"the database refused: {exc}"
+            save(run, out)
+    print("\n".join(claims_report(run)))
+    print(f"stored: {out}")
+    return EXIT_STOPPED if run.stopped else 0
 
 
 def _models_fetch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:

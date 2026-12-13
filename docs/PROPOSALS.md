@@ -25,3 +25,8 @@ Changes deliberately not made, each with the measurement that would settle it.
 - **What**: add 10-20 claims to `eval/claims.jsonl` written as a fan would say them (paraphrased, nicknames, English), not from the posts' wording.
 - **Why not now**: the 91 lines were just checked by Yuhan; new lines need her review too.
 - **What would settle it**: run `bigram top 6 + vector 2` against `vector only` and `bigram only` on the new lines. If the vector slots catch most paraphrases the bigrams miss, keep the split; if not, consider asking the model to rewrite the claim into search words first (one more call per verify).
+
+## The first check on a new key, measured
+
+- **What**: each visitor's first check sends the archive uncached: about 17,900 input tokens, **about $0.0027 by calculation** from the price table. Not measured: the eval key had the archive cached from earlier runs, and DeepSeek's cache lifetime is not documented in what we read.
+- **What would settle it**: one check with a key that has never sent the archive (or after a long pause), its `cached_input_tokens` and cost from the usage line; and the same check again after 1 h and 24 h, to learn how long the cache lives. Then the About text's "about $0.003" is a measurement.

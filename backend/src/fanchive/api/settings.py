@@ -9,8 +9,10 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import get_args
 from urllib.parse import urlsplit
 
+from fanchive.agent.verify import Context
 from fanchive.embed.specs import SPECS
 
 DEFAULT_SEARCH_TIMEOUT_MS = 2000
@@ -40,6 +42,9 @@ class ApiSettings:
     agent_rate_per_minute: int = DEFAULT_AGENT_RATE_PER_MINUTE
     agent_burst: int = DEFAULT_AGENT_BURST
     agent_max_concurrent: int = DEFAULT_AGENT_MAX_CONCURRENT
+    # What the model is given: the whole archive (default) or retrieved posts; the
+    # rollback to v0.5.0's behaviour (DESIGN 10.1, 3-6 details).
+    agent_context: Context = "all"
 
 
 def read_settings(env: Mapping[str, str] = os.environ) -> ApiSettings:
@@ -59,7 +64,16 @@ def read_settings(env: Mapping[str, str] = os.environ) -> ApiSettings:
         ),
         agent_burst=_positive("AGENT_BURST", env, DEFAULT_AGENT_BURST),
         agent_max_concurrent=_positive("AGENT_MAX_CONCURRENT", env, DEFAULT_AGENT_MAX_CONCURRENT),
+        agent_context=_context(env),
     )
+
+
+def _context(env: Mapping[str, str]) -> Context:
+    value = env.get("AGENT_CONTEXT", "").strip() or "all"
+    for choice in get_args(Context):
+        if value == choice:
+            return choice  # type: ignore[no-any-return]
+    raise SettingsError(f"AGENT_CONTEXT: {value!r} must be all or retrieved")
 
 
 def _switch(name: str, env: Mapping[str, str]) -> bool:

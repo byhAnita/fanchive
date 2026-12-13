@@ -45,6 +45,8 @@ def test_the_fact_check_is_off_unless_the_server_env_turns_it_on():
     """Empty default (off); no provider key in the compose file (visitors send theirs)."""
     env = api_service()["environment"]
     assert env["AGENT_ENABLED"] == "${AGENT_ENABLED:-}"
+    # Empty default = the whole archive (3-6); the server env can roll back to retrieved.
+    assert env["AGENT_CONTEXT"] == "${AGENT_CONTEXT:-}"
     assert not [name for name in env if "KEY" in name.upper() or "DEEPSEEK" in name.upper()]
 
 
