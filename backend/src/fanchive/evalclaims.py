@@ -78,6 +78,7 @@ class Failure(BaseModel):
     kind: AgentFailureType | Literal["search_error"]
     message: str
     attempts: int
+    raw: str | None = None  # the model's reply when it could not be read
 
 
 class Outcome(BaseModel):
@@ -442,7 +443,9 @@ def run_claims(
                     )  # fmt: skip
                     o = outcome(case, keys, started, clock, response=response)
             except AgentFailure as exc:
-                failure = Failure(kind=exc.kind, message=str(exc), attempts=exc.attempts)
+                failure = Failure(
+                    kind=exc.kind, message=str(exc), attempts=exc.attempts, raw=exc.raw
+                )
                 o = outcome(case, keys, started, clock, failure=failure)
                 if exc.kind in STOP_KINDS:
                     run.stopped = f"{case.id}: {exc.kind}: {exc}"

@@ -126,6 +126,7 @@ def test_bad_output_is_recorded_and_the_run_goes_on(db, archive):
     assert go(db, archive, fake, cases, run) == ["c01", "c02"]
     first, second = run.runs[0]
     assert first.failure is not None and first.failure.kind == "bad_model_output"
+    assert first.failure.raw == "not json"  # kept for reading, in the run file only
     assert second.response is not None and run.stopped is None
 
 

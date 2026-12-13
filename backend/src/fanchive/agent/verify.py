@@ -68,11 +68,16 @@ FAILURE_STATUS: dict[str, int] = {
 class AgentFailure(Exception):
     """No verdict. The message is fixed text, safe to show; `kind` picks the status."""
 
-    def __init__(self, kind: AgentFailureType, message: str, attempts: int) -> None:
+    def __init__(
+        self, kind: AgentFailureType, message: str, attempts: int, raw: str | None = None
+    ) -> None:
         super().__init__(message)
         self.kind: AgentFailureType = kind
         self.status = FAILURE_STATUS[kind]
         self.attempts = attempts
+        # The model's last reply, for the eval's stored run only; never sent or logged
+        # (it may repeat the claim).
+        self.raw = raw
 
 
 class BadModelOutput(ValueError):
@@ -369,7 +374,8 @@ def verify(
             raise AgentFailure("bad_model_output", str(exc), attempts) from None
         except BadModelOutput as exc:
             logged("bad_model_output", usage())
-            raise AgentFailure("bad_model_output", str(exc), attempts) from None
+            raw = replies[-1].content
+            raise AgentFailure("bad_model_output", str(exc), attempts, raw) from None
 
     kept, failed = check(answer.quotes, by_ref)
     verdict: Verdict = answer.verdict

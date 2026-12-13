@@ -210,6 +210,7 @@ def test_a_malformed_reply_is_not_retried(db, archive):
         "type": "bad_model_output",
         "attempts": 1,
     }
+    assert "D9" not in response.text  # the raw reply stays in the eval's run file only
 
 
 @pytest.mark.parametrize(
