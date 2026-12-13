@@ -288,9 +288,11 @@ def verify(
     clock: Callable[[], float] = time.perf_counter,
     documents: Retriever | None = None,
     max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    docs_first: bool = False,
 ) -> VerifyResponse:
-    """`documents` and `max_output_tokens` exist for the eval (whole-archive baseline,
-    thinking on); the route always uses retrieve() and MAX_OUTPUT_TOKENS."""
+    """`documents`, `max_output_tokens` and `docs_first` exist for the eval
+    (whole-archive baseline, thinking on, cache layout); the route leaves all three
+    at their defaults."""
     began = clock()
     docs = (documents or retrieve)(engine, encoder, claim, timeout_ms)
     retrieval_ms = round((clock() - began) * 1000)
@@ -348,7 +350,7 @@ def verify(
             quotes=[], dropped_quotes=0, attempts=0, retrieved=[], usage=none,
         )  # fmt: skip
 
-    messages = render(claim, docs, lang)
+    messages = render(claim, docs, lang, docs_first=docs_first)
     answer: Answer | None = None
     cut = 0
     while answer is None:

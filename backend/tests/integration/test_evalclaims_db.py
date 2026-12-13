@@ -92,6 +92,16 @@ def test_context_all_sends_every_post(db, archive, add):  # noqa: F811
     assert o.retrieved_keys[-1] == "sina_blog:1/b1"
 
 
+def test_docs_first_layout_reaches_the_request(db, archive):
+    fake = FakeDeepSeek(answer("D3", "第一次去北京"), answer("D3", "第一次去北京"))
+    cases = [claim("c01", "她第一次去北京")]
+    go(db, archive, fake, cases, new_run())
+    go(db, archive, fake, cases, new_run(layout="docs-first"))
+    first, second = (json.loads(r.content)["messages"][1]["content"] for r in fake.requests)
+    assert first.index("<claim>") < first.index("<documents>")
+    assert second.index("</documents>") < second.index("<reply_language>")
+
+
 def test_max_output_tokens_reaches_the_request(db, archive):
     fake = FakeDeepSeek(answer("D3", "第一次去北京"))
     go(db, archive, fake, [claim("c01", "她第一次去北京")], new_run(max_output_tokens=8000))

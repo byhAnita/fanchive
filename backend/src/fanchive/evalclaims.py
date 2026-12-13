@@ -55,6 +55,7 @@ EVAL_LLM_TIMEOUT_S = 180.0  # the whole-archive prompt is about 25 times the usu
 
 Context = Literal["retrieved", "all"]
 Thinking = Literal["off", "on"]
+Layout = Literal["claim-first", "docs-first"]
 
 
 class Flags(BaseModel):
@@ -68,6 +69,7 @@ class Flags(BaseModel):
     repeat: int
     no_llm: bool
     max_output_tokens: int
+    layout: Layout = "claim-first"  # absent in runs stored before the option existed
 
 
 class Failure(BaseModel):
@@ -296,7 +298,7 @@ def report(run: EvalRun) -> list[str]:
     f = run.flags
     head = (
         f"eval claims: split {f.split}, {f.provider}/{f.model}, context {f.context}, "
-        f"thinking {f.thinking}, max_output_tokens {f.max_output_tokens}"
+        f"thinking {f.thinking}, layout {f.layout}, max_output_tokens {f.max_output_tokens}"
         + (", no LLM" if f.no_llm else "")
     )
     lines = [head, f"commit {run.commit}, started {run.started_at.isoformat()}"]
@@ -362,7 +364,9 @@ def outcome(
 def default_out(data_dir: Path, run: EvalRun) -> Path:
     f = run.flags
     stamp = run.started_at.strftime("%Y%m%dT%H%M%SZ")
-    kind = "nollm" if f.no_llm else f"{f.model}-{f.context}-think{f.thinking}-x{f.repeat}"
+    kind = (
+        "nollm" if f.no_llm else f"{f.model}-{f.context}-{f.layout}-think{f.thinking}-x{f.repeat}"
+    )
     return data_dir / "eval-runs" / f"{stamp}-{f.split}-{kind}.json"
 
 
@@ -434,6 +438,7 @@ def run_claims(
                         engine, encoder, client, provider, f.model, key, case.claim, case.lang,
                         timeout_ms=timeout_ms, documents=documents,
                         max_output_tokens=f.max_output_tokens, clock=clock,
+                        docs_first=f.layout == "docs-first",
                     )  # fmt: skip
                     o = outcome(case, keys, started, clock, response=response)
             except AgentFailure as exc:

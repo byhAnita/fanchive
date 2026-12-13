@@ -84,14 +84,18 @@ ReplyLang = Literal["zh", "en"]
 REPLY_LANGUAGES: dict[ReplyLang, str] = {"zh": "Chinese (simplified)", "en": "English"}
 
 
-def render(claim: str, docs: Sequence[PromptDoc], lang: ReplyLang) -> list[dict[str, str]]:
-    parts = [
+def render(
+    claim: str, docs: Sequence[PromptDoc], lang: ReplyLang, *, docs_first: bool = False
+) -> list[dict[str, str]]:
+    """`docs_first` puts the documents before the reply language and the claim, so a
+    fixed document set (the eval's whole archive) is a prefix the provider can cache
+    across claims (DESIGN 10.1, 3-5 results). The route never sets it."""
+    head = [
         f"<reply_language>{REPLY_LANGUAGES[lang]}</reply_language>",
         f"<claim>\n{as_data(claim)}\n</claim>",
-        "<documents>",
     ]
-    parts += [_doc(d) for d in docs]
-    parts.append("</documents>")
+    documents = ["<documents>", *(_doc(d) for d in docs), "</documents>"]
+    parts = [*documents, *head] if docs_first else [*head, *documents]
     return [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": "\n".join(parts)},

@@ -439,3 +439,21 @@ def test_retrieved_preview_folds_whitespace_and_cuts_at_80_code_points():
     assert out.preview == ("第一行 第二行 " + "长" * 200)[:PREVIEW_CHARS]
     assert len(out.preview) == PREVIEW_CHARS == 80
     assert out.title == "标题"
+
+
+def test_docs_first_keeps_the_same_parts_with_the_documents_as_the_prefix():
+    """The eval's cache layout (DESIGN 10.1, 3-5): same system message, same lines,
+    documents first, so two claims share every line up to </documents>."""
+    docs = [
+        doc("D1", "今天去北京录节目", at=datetime(2008, 3, 1, 16, 30, tzinfo=UTC)),
+        doc("D2", "我的狗叫豆豆", at=datetime(2009, 5, 1, 2, 0, tzinfo=UTC)),
+    ]
+    a = render("claim one", docs, "zh", docs_first=True)
+    b = render("claim two", docs, "en", docs_first=True)
+    plain = render("claim one", docs, "zh")
+    assert a[0] == plain[0]
+    assert sorted(a[1]["content"].split("\n")) == sorted(plain[1]["content"].split("\n"))
+    head_a = a[1]["content"].split("</documents>")[0]
+    head_b = b[1]["content"].split("</documents>")[0]
+    assert head_a == head_b and head_a.startswith("<documents>")
+    assert a[1]["content"].index("</documents>") < a[1]["content"].index("<claim>")

@@ -154,6 +154,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_eclaims.add_argument("--model", help="default: the provider's default model")
     p_eclaims.add_argument("--context", choices=["retrieved", "all"], default="retrieved")
     p_eclaims.add_argument("--thinking", choices=["off", "on"], default="off")
+    p_eclaims.add_argument(
+        "--layout",
+        choices=["claim-first", "docs-first"],
+        default="claim-first",
+        help="docs-first: documents before the claim, a cacheable prefix (eval only)",
+    )
     p_eclaims.add_argument("--repeat", type=int, default=1)
     p_eclaims.add_argument(
         "--max-output-tokens",
@@ -476,6 +482,7 @@ def _eval_claims(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
         model=model,
         context=args.context,
         thinking=args.thinking,
+        layout=args.layout,
         repeat=args.repeat,
         no_llm=args.no_llm,
         max_output_tokens=args.max_output_tokens
