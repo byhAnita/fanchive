@@ -11,14 +11,14 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, Row, Select, select
 from sqlalchemy.exc import DBAPIError
 
 from fanchive.agent.citations import Quote, check
@@ -167,23 +167,45 @@ def retrieve(
             rows = []
             if ids:
                 stmt = (
-                    select(
-                        DOCS.c.id,
-                        DOCS.c.published_at,
-                        DOCS.c.platform,
-                        DOCS.c.role,
-                        DOCS.c.source_key,
-                        DOCS.c.title,
-                        DOCS.c.text,
-                        DOCS.c.title_norm,
-                        DOCS.c.text_norm,
-                    )
+                    _doc_columns()
                     .where(DOCS.c.id.in_(ids))
                     .order_by(DOCS.c.published_at, DOCS.c.id)
                 )
                 rows = list(conn.execute(stmt))
     except DBAPIError as exc:
         raise search_error(exc) from None
+    return _prompt_docs(rows)
+
+
+def whole_archive(
+    engine: Engine, encoder: QueryEncoder, claim: str, timeout_ms: int
+) -> list[PromptDoc]:
+    """Every post, oldest first, D1..Dn: the eval's whole-archive baseline (DESIGN
+    10.1, 3-5 details). Same signature as retrieve(); the encoder and claim are unused."""
+    try:
+        with engine.begin() as conn:
+            set_timeout(conn, timeout_ms)
+            rows = list(conn.execute(_doc_columns().order_by(DOCS.c.published_at, DOCS.c.id)))
+    except DBAPIError as exc:
+        raise search_error(exc) from None
+    return _prompt_docs(rows)
+
+
+def _doc_columns() -> Select[Any]:
+    return select(
+        DOCS.c.id,
+        DOCS.c.published_at,
+        DOCS.c.platform,
+        DOCS.c.role,
+        DOCS.c.source_key,
+        DOCS.c.title,
+        DOCS.c.text,
+        DOCS.c.title_norm,
+        DOCS.c.text_norm,
+    )
+
+
+def _prompt_docs(rows: Sequence[Row[Any]]) -> list[PromptDoc]:
     return [
         PromptDoc(
             ref=f"D{n}",
@@ -199,6 +221,9 @@ def retrieve(
         )
         for n, r in enumerate(rows, 1)
     ]
+
+
+Retriever = Callable[[Engine, QueryEncoder, str, int], list[PromptDoc]]
 
 
 def retrieved_doc(doc: PromptDoc) -> RetrievedDoc:
@@ -261,9 +286,13 @@ def verify(
     timeout_ms: int,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     clock: Callable[[], float] = time.perf_counter,
+    documents: Retriever | None = None,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
 ) -> VerifyResponse:
+    """`documents` and `max_output_tokens` exist for the eval (whole-archive baseline,
+    thinking on); the route always uses retrieve() and MAX_OUTPUT_TOKENS."""
     began = clock()
-    docs = retrieve(engine, encoder, claim, timeout_ms)
+    docs = (documents or retrieve)(engine, encoder, claim, timeout_ms)
     retrieval_ms = round((clock() - began) * 1000)
     by_ref = {d.ref: d for d in docs}
     started_at = now()
@@ -325,7 +354,7 @@ def verify(
     while answer is None:
         attempts += 1
         try:
-            replies.append(chat(client, provider, model, key, messages, MAX_OUTPUT_TOKENS))
+            replies.append(chat(client, provider, model, key, messages, max_output_tokens))
         except LlmError as exc:
             logged(exc.kind, usage())
             raise AgentFailure(exc.kind, str(exc), attempts) from None

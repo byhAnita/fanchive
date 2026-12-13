@@ -191,6 +191,7 @@ cd backend && uv run fanchive eval check --dir ../eval   # load both eval sets, 
 cd backend && uv run fanchive models fetch e5-small --data-dir ../data   # pinned files into data/models/ (also minilm-l12, bge-m3 2.3 GB); refuses a wrong hash
 cd backend && uv run fanchive embed --model e5-small --data-dir ../data   # vectors for new/changed documents in $DATABASE_URL; rerun = no change
 cd backend && uv run fanchive eval search --dir ../eval --model e5-small --model bge-m3 --data-dir ../data   # recall@10 / nDCG@10, keyword vs vector vs hybrid
+cd backend && uv run fanchive eval claims --dir ../eval --split dev --data-dir ../data   # fact-check eval through verify() (DESIGN 10.1, 3-5); key from the shell, spends credits; --no-llm recall only, --context all, --thinking on, --repeat N, --report PATH reprints a stored run from data/eval-runs/
 cd backend && uv run pytest -m models   # real models from data/models; local only, deselected by default
 cd backend && DEEPSEEK_API_KEY=... uv run pytest -m live -s   # one real DeepSeek call (3-3); spends credits, Yuhan's call each run; key from the shell only
 uv run --no-project python scripts/fixtures/trim_sina_blog.py   # rebuild blog fixtures from data/raw/ spike files
