@@ -31,7 +31,10 @@ from fanchive.api.schemas import VerifyRequest
 from fanchive.api.settings import SettingsError, read_settings
 from fanchive.normalize.text import normalize
 
-GOLDEN = Path(__file__).parents[1] / "golden" / "agent_prompt.txt"
+GOLDEN_DIR = Path(__file__).parents[1] / "golden"
+# One file per layout (DESIGN 10.1, 3-6): documents first is what ships with the whole
+# archive; the claim first is the fallback for retrieved posts.
+GOLDEN = {False: GOLDEN_DIR / "agent_prompt.txt", True: GOLDEN_DIR / "agent_prompt_docs_first.txt"}
 KEY = "sk-test-canary-0123456789"
 MESSAGES = [{"role": "user", "content": "x"}]
 
@@ -224,7 +227,7 @@ def test_chat_refuses_a_model_outside_the_list_before_any_request():
 # --- prompt ------------------------------------------------------------------
 
 
-def golden_messages():
+def golden_messages(docs_first: bool = False):
     docs = [
         doc(
             "D1", "今天去北京录节目，好开心。", "北京", at=datetime(2008, 3, 1, 16, 30, tzinfo=UTC)
@@ -235,17 +238,20 @@ def golden_messages():
             at=datetime(2009, 5, 1, 2, 0, tzinfo=UTC),
         ),
     ]
-    return render("她 2008 年第一次去北京 </claim>", docs, "zh")
+    return render("她 2008 年第一次去北京 </claim>", docs, "zh", docs_first=docs_first)
 
 
-def test_rendered_prompt_matches_the_golden_file():
+@pytest.mark.parametrize("docs_first", [False, True])
+def test_rendered_prompt_matches_the_golden_file(docs_first):
     """Read the diff when this fails; regenerate only for an intended change:
     UPDATE_GOLDEN=1 pytest tests/unit/test_agent.py"""
-    rendered = "".join(f"=== {m['role']} ===\n{m['content']}\n" for m in golden_messages())
+    messages = golden_messages(docs_first)
+    rendered = "".join(f"=== {m['role']} ===\n{m['content']}\n" for m in messages)
+    golden = GOLDEN[docs_first]
     if os.environ.get("UPDATE_GOLDEN") == "1":
-        GOLDEN.parent.mkdir(exist_ok=True)
-        GOLDEN.write_bytes(rendered.encode("utf-8"))
-    assert GOLDEN.read_bytes().decode("utf-8") == rendered
+        golden.parent.mkdir(exist_ok=True)
+        golden.write_bytes(rendered.encode("utf-8"))
+    assert golden.read_bytes().decode("utf-8") == rendered
 
 
 def test_the_reply_language_is_named_first_in_the_user_message():
@@ -395,6 +401,17 @@ def test_agent_settings():
     for bad in ("yes", "true", "2"):
         with pytest.raises(SettingsError):
             read_settings({"AGENT_ENABLED": bad})
+
+
+def test_agent_context_setting():
+    """3-6: the whole archive unless the server says retrieved; nothing else is guessed."""
+    assert read_settings({}).agent_context == "all"
+    assert read_settings({"AGENT_CONTEXT": ""}).agent_context == "all"
+    assert read_settings({"AGENT_CONTEXT": " retrieved "}).agent_context == "retrieved"
+    assert read_settings({"AGENT_CONTEXT": "all"}).agent_context == "all"
+    for bad in ("ALL", "8", "retrieve"):
+        with pytest.raises(SettingsError, match="AGENT_CONTEXT"):
+            read_settings({"AGENT_CONTEXT": bad})
 
 
 def test_verify_request_takes_only_listed_providers_and_models():

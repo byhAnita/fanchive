@@ -86,10 +86,12 @@ def test_context_all_sends_every_post(db, archive, add):  # noqa: F811
     sent = json.loads(fake.requests[0].content)["messages"][1]["content"]
     assert sent.count("<doc ") == 10
     assert "下雨了" in sent
+    # Oldest first: d1 is D1, b1 the last.
+    assert sent.index("我的狗叫豆豆") < sent.index("下雨了") < sent.index("今天第一次去北京录节目")
     [[o]] = run.runs
-    assert len(o.retrieved_keys) == 10
-    assert o.retrieved_keys[:2] == ["sina_blog:1/d1", "sina_blog:1/z1"]  # oldest first
-    assert o.retrieved_keys[-1] == "sina_blog:1/b1"
+    assert o.response is not None
+    assert (o.response.context, o.response.given) == ("all", 10)
+    assert o.retrieved_keys == []  # recall is for --context retrieved only
 
 
 def test_docs_first_layout_reaches_the_request(db, archive):
@@ -131,13 +133,14 @@ def test_refused_key_stops_the_run(db, archive):
 
 
 def test_bad_output_is_recorded_and_the_run_goes_on(db, archive):
-    fake = FakeDeepSeek(ok("not json"), answer("D3", "第一次去北京"))
+    fake = FakeDeepSeek(ok("not json"), ok("still not json"), answer("D3", "第一次去北京"))
     run = new_run()
     cases = [claim("c01", "她第一次去北京"), claim("c02", "她第一次去北京")]
     assert go(db, archive, fake, cases, run) == ["c01", "c02"]
     first, second = run.runs[0]
     assert first.failure is not None and first.failure.kind == "bad_model_output"
-    assert first.failure.raw == "not json"  # kept for reading, in the run file only
+    assert first.failure.attempts == 2
+    assert first.failure.raw == "still not json"  # kept for reading, in the run file only
     assert second.response is not None and run.stopped is None
 
 
@@ -149,3 +152,12 @@ def test_no_llm_makes_no_call(db, archive):
     [[o]] = run.runs
     assert o.response is None and o.failure is None
     assert "sina_blog:1/b1" in o.retrieved_keys
+
+
+@pytest.mark.parametrize(("context", "top", "given"), [("retrieved", 2, 2), ("all", 2, 3)])
+def test_no_llm_lists_the_posts_its_context_gives(db, archive, context, top, given):
+    """--no-llm follows --context and --top like a paid run (3-6)."""
+    run = new_run(no_llm=True, context=context, top=top)
+    go(db, archive, FakeDeepSeek(), [claim("c01", "她第一次去北京")], run)
+    [[o]] = run.runs
+    assert len(o.retrieved_keys) == given

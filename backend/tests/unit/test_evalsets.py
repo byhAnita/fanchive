@@ -61,9 +61,11 @@ def write(tmp_path: Path, name: str, rows: list[dict]) -> Path:
 # The committed sets, through the loader the eval uses.
 
 
-def test_the_claim_set_has_twenty_of_each_label():
+def test_the_claim_set_has_the_labels_yuhan_checked():
+    """20 of each at 3-1; c31 and c34 relabelled not_enough_evidence in 3-6 (closed-world
+    contradictions, DESIGN 10.1)."""
     labels = Counter(case.label for case in load_claims(EVAL_DIR))
-    assert labels == {"supported": 20, "contradicted": 20, "not_enough_evidence": 20}
+    assert labels == {"supported": 20, "contradicted": 18, "not_enough_evidence": 22}
 
 
 def test_the_dev_split_is_seven_seven_six_and_the_rest_is_test():

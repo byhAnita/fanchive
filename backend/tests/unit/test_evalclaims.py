@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from fanchive.agent.providers import DEEPSEEK
-from fanchive.agent.verify import Citation, VerifyResponse, VerifyUsage
+from fanchive.agent.verify import Citation, RetrievedDoc, VerifyResponse, VerifyUsage
 from fanchive.cli import main
 from fanchive.evalclaims import (
     DASH,
@@ -23,6 +23,7 @@ from fanchive.evalclaims import (
     Failure,
     Flags,
     Outcome,
+    default_layout,
     load_run,
     percentile,
     provider_for,
@@ -71,7 +72,8 @@ def answered(
     ]
     response = VerifyResponse(
         verdict=verdict, reason=reason, downgraded=downgraded, quotes=cites,
-        dropped_quotes=dropped, attempts=attempts, retrieved=[], usage=u or usage(),
+        dropped_quotes=dropped, attempts=attempts, context="retrieved", given=len(retrieved),
+        retrieved=[], usage=u or usage(),
     )  # fmt: skip
     return Outcome(
         case=c,
@@ -252,6 +254,31 @@ def test_stored_run_reprints_the_same_report(tmp_path: Path):
     assert report(load_run(path)) == report(run)
     text = "\n".join(report(run))
     assert "STOPPED: c02" in text and "(1 of 2 claims)" in text
+
+
+def test_the_default_layout_is_the_shipped_one():
+    assert default_layout("all") == "docs-first"
+    assert default_layout("retrieved") == "claim-first"
+
+
+@pytest.mark.parametrize("context", ["retrieved", "all"])
+def test_a_run_stored_before_3_6_loads_with_its_context_and_given(tmp_path: Path, context):
+    """Old responses have no context / given; their retrieved list was every post given."""
+    out = answered(case("c01", "supported", [G1]), "supported", quotes=[G1])
+    assert out.response is not None
+    doc = RetrievedDoc(document_id=uuid.uuid4(), published_at=T, source_key="s",
+                       title=None, preview="p")  # fmt: skip
+    out.response.retrieved = [doc, doc, doc]
+    run = EvalRun(started_at=T, commit="abc", flags=flags(context=context), claims=1,
+                  runs=[[out]])  # fmt: skip
+    data = json.loads(run.model_dump_json())
+    for key in ("context", "given"):
+        del data["runs"][0][0]["response"][key]
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    [[loaded]] = load_run(path).runs
+    assert loaded.response is not None
+    assert (loaded.response.context, loaded.response.given) == (context, 3)
 
 
 # -- the command's refusals: no call, no database ----------------------------------------

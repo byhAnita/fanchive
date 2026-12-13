@@ -9,6 +9,7 @@ Numbers only, no pass/fail. An unknown is printed as a dash, never as 0.
 
 from __future__ import annotations
 
+import json
 import re
 import statistics
 import subprocess
@@ -24,17 +25,15 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 
-from fanchive.agent.prompt import PromptDoc
 from fanchive.agent.providers import Provider
 from fanchive.agent.verify import (
     TOP_K,
     AgentFailure,
     AgentFailureType,
-    Retriever,
+    Context,
     VerifyResponse,
-    retrieve,
+    given_documents,
     verify,
-    whole_archive,
 )
 from fanchive.evalsearch import document_keys
 from fanchive.evalsets import ClaimCase, Label
@@ -56,9 +55,13 @@ KEY_ENV = {"deepseek": "DEEPSEEK_API_KEY"}  # read from the shell only, never st
 THINKING_OUTPUT_TOKENS = 8000  # thinking tokens count against max_tokens
 EVAL_LLM_TIMEOUT_S = 180.0  # the whole-archive prompt is about 25 times the usual size
 
-Context = Literal["retrieved", "all"]
 Thinking = Literal["off", "on"]
 Layout = Literal["claim-first", "docs-first"]
+
+
+def default_layout(context: Context) -> Layout:
+    """As shipped (DESIGN 10.1, 3-6): the whole archive goes first, so it is cached."""
+    return "docs-first" if context == "all" else "claim-first"
 
 
 class Flags(BaseModel):
@@ -407,7 +410,16 @@ def save(run: EvalRun, path: Path) -> None:
 
 
 def load_run(path: Path) -> EvalRun:
-    return EvalRun.model_validate_json(path.read_text(encoding="utf-8"))
+    """A stored run. Runs from before 3-6 have no `context` / `given` on their
+    responses: there `retrieved` listed every post given, in either context."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for outcomes in data.get("runs", []):
+        for o in outcomes:
+            response = o.get("response")
+            if response is not None and "context" not in response:
+                response["context"] = data["flags"]["context"]
+                response["given"] = len(response["retrieved"])
+    return EvalRun.model_validate(data)
 
 
 def run_claims(
@@ -427,12 +439,6 @@ def run_claims(
     balance, a provider rate limit or a database error stops the run (recorded in
     `run.stopped`); any other failure is recorded and the run goes on."""
     f = run.flags
-    documents: Retriever = whole_archive
-    if f.context == "retrieved":
-
-        def documents(e: Engine, enc: QueryEncoder, text: str, ms: int) -> list[PromptDoc]:
-            return retrieve(e, enc, text, ms, top=f.top)
-
     keys = document_keys(engine)
     for _ in range(f.repeat):
         outcomes: list[Outcome] = []
@@ -441,12 +447,14 @@ def run_claims(
             started = clock()
             try:
                 if f.no_llm:
-                    docs = documents(engine, encoder, case.claim, timeout_ms)
+                    docs, _ = given_documents(
+                        engine, encoder, case.claim, timeout_ms, f.context, f.top
+                    )
                     o = outcome(case, keys, started, clock, retrieved=[d.document_id for d in docs])
                 else:
                     response = verify(
                         engine, encoder, client, provider, f.model, key, case.claim, case.lang,
-                        timeout_ms=timeout_ms, documents=documents,
+                        timeout_ms=timeout_ms, context=f.context, top=f.top,
                         max_output_tokens=f.max_output_tokens, clock=clock,
                         docs_first=f.layout == "docs-first",
                     )  # fmt: skip

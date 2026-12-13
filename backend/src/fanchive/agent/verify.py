@@ -1,8 +1,10 @@
-"""verify(): one claim checked against the archive (DESIGN 10, 10.1 item 3, 3-3 details).
+"""verify(): one claim checked against the archive (DESIGN 10, 10.1 items 3 and 3-6).
 
-Retrieval (top 8, no filters: the 6 best by bigram score, then the vector list), one
-prompt, one LLM call (a blank reply is retried once), the reply parsed, every quote
-checked against its document, and one log line per verify. The claim and the key are never logged.
+The documents: the whole archive, oldest first and before the claim so the provider
+caches it, unless it is too large; then retrieval (top 8, no filters: the 6 best by
+bigram score, then the vector list) with the claim first. One prompt, one LLM call (an
+unreadable reply is retried once), the reply parsed, every quote checked against its
+document, and one log line per verify. The claim and the key are never logged.
 """
 
 from __future__ import annotations
@@ -35,7 +37,10 @@ log = logging.getLogger(__name__)
 
 TOP_K = 8
 KEYWORD_SLOTS = 6  # of the 8: measured on the eval claims (DESIGN 10.1, live smoke run)
-MAX_ATTEMPTS = 2  # a blank reply (DeepSeek's JSON-mode caveat) is retried once
+MAX_ATTEMPTS = 2  # an unreadable reply (blank, or not the json asked for) is retried once
+# Above this many code points of titles and texts the whole archive is not sent and
+# retrieval picks the posts (DESIGN 10.1, 3-6 details; 12,029 in the demo archive).
+ARCHIVE_MAX_CHARS = 40_000
 MAX_OUTPUT_TOKENS = 800
 PREVIEW_CHARS = 80  # code points of a retrieved post shown under the verdict
 # Shown as the reason when retrieval finds nothing, in the reader's language.
@@ -47,6 +52,7 @@ NOTHING_RETRIEVED: dict[ReplyLang, str] = {
 }
 
 Verdict = Literal["supported", "contradicted", "not_enough_evidence"]
+Context = Literal["all", "retrieved"]
 AgentFailureType = Literal[
     "provider_auth",
     "provider_balance",
@@ -128,7 +134,9 @@ class VerifyResponse(BaseModel):
     quotes: list[Citation]
     dropped_quotes: int
     attempts: int  # LLM calls made, each one paid for
-    retrieved: list[RetrievedDoc]
+    context: Context  # what the model was given: the whole archive, or retrieved posts
+    given: int  # posts the model was given
+    retrieved: list[RetrievedDoc]  # those posts with context "retrieved"; empty with "all"
     usage: VerifyUsage
 
 
@@ -182,11 +190,8 @@ def retrieve(
     return _prompt_docs(rows)
 
 
-def whole_archive(
-    engine: Engine, encoder: QueryEncoder, claim: str, timeout_ms: int
-) -> list[PromptDoc]:
-    """Every post, oldest first, D1..Dn: the eval's whole-archive baseline (DESIGN
-    10.1, 3-5 details). Same signature as retrieve(); the encoder and claim are unused."""
+def whole_archive(engine: Engine, timeout_ms: int) -> list[PromptDoc]:
+    """Every post, oldest first, D1..Dn (DESIGN 10.1, 3-6 details)."""
     try:
         with engine.begin() as conn:
             set_timeout(conn, timeout_ms)
@@ -228,7 +233,22 @@ def _prompt_docs(rows: Sequence[Row[Any]]) -> list[PromptDoc]:
     ]
 
 
-Retriever = Callable[[Engine, QueryEncoder, str, int], list[PromptDoc]]
+def given_documents(
+    engine: Engine,
+    encoder: QueryEncoder,
+    claim: str,
+    timeout_ms: int,
+    context: Context,
+    top: int = TOP_K,
+) -> tuple[list[PromptDoc], Context]:
+    """The posts for the prompt and the context they really are: `all` falls back to
+    retrieval when the archive passes ARCHIVE_MAX_CHARS."""
+    if context == "all":
+        docs = whole_archive(engine, timeout_ms)
+        size = sum(len(d.text) + len(d.title or "") for d in docs)
+        if size <= ARCHIVE_MAX_CHARS:
+            return docs, "all"
+    return retrieve(engine, encoder, claim, timeout_ms, top), "retrieved"
 
 
 def retrieved_doc(doc: PromptDoc) -> RetrievedDoc:
@@ -291,15 +311,18 @@ def verify(
     timeout_ms: int,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     clock: Callable[[], float] = time.perf_counter,
-    documents: Retriever | None = None,
+    context: Context = "all",
+    top: int = TOP_K,
     max_output_tokens: int = MAX_OUTPUT_TOKENS,
-    docs_first: bool = False,
+    docs_first: bool | None = None,
 ) -> VerifyResponse:
-    """`documents`, `max_output_tokens` and `docs_first` exist for the eval
-    (whole-archive baseline, thinking on, cache layout); the route leaves all three
-    at their defaults."""
+    """`context` comes from the server's AGENT_CONTEXT. `top`, `max_output_tokens` and
+    `docs_first` exist for the eval; None = documents first exactly when the whole
+    archive is given (the cacheable layout), claim first for retrieved posts."""
     began = clock()
-    docs = (documents or retrieve)(engine, encoder, claim, timeout_ms)
+    docs, used = given_documents(engine, encoder, claim, timeout_ms, context, top)
+    if docs_first is None:
+        docs_first = used == "all"
     retrieval_ms = round((clock() - began) * 1000)
     by_ref = {d.ref: d for d in docs}
     started_at = now()
@@ -335,10 +358,11 @@ def verify(
             "agent verify: provider=%s model=%s reported_model=%s fingerprint=%s "
             "finish=%s input=%s cached=%s output=%s latency_ms=%d retrieval_ms=%d "
             "total_ms=%d cost_usd=%s outcome=%s quotes_kept=%d quotes_dropped=%d "
-            "attempts=%d retrieved=%d",
+            "attempts=%d context=%s retrieved=%d",
             u.provider, u.model, u.reported_model, u.system_fingerprint, u.finish_reason,
             u.input_tokens, u.cached_input_tokens, u.output_tokens, u.latency_ms,
-            u.retrieval_ms, u.total_ms, cost, outcome, kept, dropped, attempts, len(docs),
+            u.retrieval_ms, u.total_ms, cost, outcome, kept, dropped, attempts, used,
+            len(docs),
         )  # fmt: skip
 
     if not docs:
@@ -352,7 +376,8 @@ def verify(
         logged("not_enough_evidence", none)
         return VerifyResponse(
             verdict="not_enough_evidence", reason=NOTHING_RETRIEVED[lang], downgraded=False,
-            quotes=[], dropped_quotes=0, attempts=0, retrieved=[], usage=none,
+            quotes=[], dropped_quotes=0, attempts=0, context=used, given=0, retrieved=[],
+            usage=none,
         )  # fmt: skip
 
     messages = render(claim, docs, lang, docs_first=docs_first)
@@ -367,14 +392,11 @@ def verify(
             raise AgentFailure(exc.kind, str(exc), attempts) from None
         try:
             answer, cut = parse_answer(replies[-1].content, set(by_ref))
-        except BlankReply as exc:
+        except BadModelOutput as exc:
             if attempts < MAX_ATTEMPTS:
                 continue
             logged("bad_model_output", usage())
-            raise AgentFailure("bad_model_output", str(exc), attempts) from None
-        except BadModelOutput as exc:
-            logged("bad_model_output", usage())
-            raw = replies[-1].content
+            raw = None if isinstance(exc, BlankReply) else replies[-1].content
             raise AgentFailure("bad_model_output", str(exc), attempts, raw) from None
 
     kept, failed = check(answer.quotes, by_ref)
@@ -400,6 +422,8 @@ def verify(
         ],
         dropped_quotes=failed + cut,
         attempts=attempts,
-        retrieved=[retrieved_doc(d) for d in docs],
+        context=used,
+        given=len(docs),
+        retrieved=[retrieved_doc(d) for d in docs] if used == "retrieved" else [],
         usage=u,
     )

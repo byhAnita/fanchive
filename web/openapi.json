@@ -1372,6 +1372,18 @@
             "type": "integer",
             "title": "Attempts"
           },
+          "context": {
+            "type": "string",
+            "enum": [
+              "all",
+              "retrieved"
+            ],
+            "title": "Context"
+          },
+          "given": {
+            "type": "integer",
+            "title": "Given"
+          },
           "retrieved": {
             "items": {
               "$ref": "#/components/schemas/RetrievedDoc"
@@ -1391,6 +1403,8 @@
           "quotes",
           "dropped_quotes",
           "attempts",
+          "context",
+          "given",
           "retrieved",
           "usage"
         ],

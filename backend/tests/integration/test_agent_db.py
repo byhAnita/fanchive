@@ -1,9 +1,9 @@
 """POST /api/agent/verify through the app and the test database (DESIGN 10.1, 3-3).
 
 The encoder is test_semantic_db's stand-in and DeepSeek is httpx.MockTransport, so
-what is under test is the wiring: retrieval, the request sent, the citation check,
-the retry on a blank reply, the error shapes, the limits, and that the key never
-reaches a log or a response.
+what is under test is the wiring: the documents given (whole archive or retrieved,
+3-6), the request sent, the citation check, the retry on an unreadable reply, the
+error shapes, the limits, and that the key never reaches a log or a response.
 """
 
 from __future__ import annotations
@@ -18,13 +18,17 @@ import pytest
 from fastapi.testclient import TestClient
 from test_semantic_db import ON, FakeEncoder, add  # noqa: F401  (add is a fixture)
 
+from fanchive.agent import verify as verify_module
 from fanchive.agent.providers import DEEPSEEK, PROVIDERS
 from fanchive.agent.verify import retrieve, verify
 from fanchive.api.app import create_app
 from fanchive.embed.store import embed_documents
 
 KEY = "sk-canary-7f3a9b2c4d5e6f70"
-AGENT_ON = replace(ON, agent_enabled=True)
+# Most tests here check the retrieved path (v0.5.0, still the fallback past the size
+# guard); the whole-archive default has its own tests below (DESIGN 10.1, 3-6).
+AGENT_ON = replace(ON, agent_enabled=True, agent_context="retrieved")
+AGENT_ALL = replace(ON, agent_enabled=True)
 T0 = datetime(2008, 6, 1, 4, 0, tzinfo=UTC)
 
 
@@ -200,17 +204,41 @@ def test_two_blank_replies_are_a_502(db, archive):
     assert len(fake.requests) == 2
 
 
-def test_a_malformed_reply_is_not_retried(db, archive):
+def test_one_malformed_reply_is_retried(db, archive):
+    """3-6: a reply that is not the json asked for gets one more call, like a blank one."""
     _, encoder = archive
-    fake = FakeDeepSeek(ok({"quotes": [{"ref": "D9", "text": "x"}], "verdict": "supported"}))
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    fake = FakeDeepSeek(ok('{"quotes": []\uff0c "verdict": "supported"}'), ok(good))
+    body = post(app_client(db, encoder, fake)).json()
+    assert body["verdict"] == "not_enough_evidence" and body["reason"] == "r"
+    assert body["attempts"] == 2 and len(fake.requests) == 2
+
+
+def test_two_malformed_replies_are_a_502(db, archive):
+    _, encoder = archive
+    bad = {"quotes": [{"ref": "D9", "text": "x"}], "verdict": "supported"}
+    fake = FakeDeepSeek(ok(bad), ok(bad), ok(bad))
     response = post(app_client(db, encoder, fake))
     assert response.status_code == 502
     assert response.json() == {
         "detail": response.json()["detail"],
         "type": "bad_model_output",
-        "attempts": 1,
+        "attempts": 2,
     }
+    assert len(fake.requests) == 2
     assert "D9" not in response.text  # the raw reply stays in the eval's run file only
+
+
+def test_the_last_unreadable_reply_is_kept_for_the_eval(db, archive):
+    _, encoder = archive
+    llm = httpx.Client(
+        transport=httpx.MockTransport(FakeDeepSeek(ok("first slip"), ok("second slip")))
+    )
+    with pytest.raises(verify_module.AgentFailure) as info:
+        verify(
+            db, encoder, llm, DEEPSEEK, "deepseek-flash", KEY, "claim", "zh", timeout_ms=2000
+        )  # fmt: skip
+    assert info.value.attempts == 2 and info.value.raw == "second slip"
 
 
 @pytest.mark.parametrize(
@@ -487,3 +515,71 @@ def test_providers_is_503_when_the_agent_is_off(db, archive):
         assert response.status_code == 503
         assert response.json()["type"] == "agent_unavailable"
         assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.fixture
+def ten_posts(db, add):  # noqa: F811
+    """Ten posts, more than retrieval's 8, so the whole archive is visible as such."""
+    vectors = {}
+    for n in range(10):
+        text = f"post number {n}"
+        add(f"p{n}", text, at=T0 + timedelta(days=30 * (9 - n)))  # stored newest first
+        vectors[text] = [1.0, n / 10, 0.0]
+    encoder = FakeEncoder({**vectors, "她2008年第一次去北京": [1.0, 0.0, 0.0]})
+    embed_documents(db, encoder)
+    return encoder
+
+
+def user_message(request: httpx.Request) -> str:
+    return json.loads(request.content)["messages"][1]["content"]
+
+
+def test_by_default_the_model_reads_the_whole_archive_documents_first(db, ten_posts, caplog):
+    good = {"quotes": [{"ref": "D10", "text": "post number 0"}], "verdict": "supported",
+            "reason": "r"}  # fmt: skip
+    fake = FakeDeepSeek(ok(good))
+    with caplog.at_level(logging.INFO, logger="fanchive.agent.verify"):
+        body = post(app_client(db, ten_posts, fake, settings=AGENT_ALL)).json()
+    assert body["context"] == "all" and body["given"] == 10
+    assert body["retrieved"] == []  # ten previews nobody reads; the quotes link the posts
+    assert body["verdict"] == "supported"  # D10 exists only in the whole archive
+    sent = user_message(fake.requests[0])
+    # Every post, oldest first (post 9 is the oldest), and before the claim: the cacheable prefix.
+    order = [sent.index(f"post number {n}") for n in range(9, -1, -1)]
+    assert order == sorted(order) and 'ref="D10"' in sent
+    assert sent.index("</documents>") < sent.index("<claim>")
+    [line] = [r.getMessage() for r in caplog.records if "agent verify" in r.getMessage()]
+    assert "context=all" in line and "retrieved=10" in line
+
+
+def test_past_the_size_guard_retrieval_takes_over_with_the_claim_first(
+    db, ten_posts, monkeypatch, caplog
+):
+    monkeypatch.setattr(verify_module, "ARCHIVE_MAX_CHARS", 10 * len("post number 0") - 1)
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    fake = FakeDeepSeek(ok(good))
+    with caplog.at_level(logging.INFO, logger="fanchive.agent.verify"):
+        body = post(app_client(db, ten_posts, fake, settings=AGENT_ALL)).json()
+    [line] = [r.getMessage() for r in caplog.records if "agent verify" in r.getMessage()]
+    assert "context=retrieved" in line and "retrieved=8" in line
+    assert body["context"] == "retrieved" and body["given"] == 8
+    assert len(body["retrieved"]) == 8
+    sent = user_message(fake.requests[0])
+    assert 'ref="D9"' not in sent
+    assert sent.index("<claim>") < sent.index("<documents>")
+
+
+def test_the_size_guard_counts_the_archive_inclusively(db, ten_posts, monkeypatch):
+    monkeypatch.setattr(verify_module, "ARCHIVE_MAX_CHARS", 10 * len("post number 0"))
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    body = post(app_client(db, ten_posts, FakeDeepSeek(ok(good)), settings=AGENT_ALL)).json()
+    assert body["context"] == "all" and body["given"] == 10
+
+
+def test_agent_context_retrieved_is_v050s_behaviour(db, ten_posts):
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    fake = FakeDeepSeek(ok(good))
+    body = post(app_client(db, ten_posts, fake)).json()  # AGENT_ON: agent_context="retrieved"
+    assert body["context"] == "retrieved" and body["given"] == 8
+    sent = user_message(fake.requests[0])
+    assert sent.index("<claim>") < sent.index("<documents>")
