@@ -24,10 +24,13 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 
+from fanchive.agent.prompt import PromptDoc
 from fanchive.agent.providers import Provider
 from fanchive.agent.verify import (
+    TOP_K,
     AgentFailure,
     AgentFailureType,
+    Retriever,
     VerifyResponse,
     retrieve,
     verify,
@@ -70,6 +73,7 @@ class Flags(BaseModel):
     no_llm: bool
     max_output_tokens: int
     layout: Layout = "claim-first"  # absent in runs stored before the option existed
+    top: int = TOP_K  # posts retrieved for --context retrieved
 
 
 class Failure(BaseModel):
@@ -251,7 +255,7 @@ def _ratio(a: int, b: int) -> str:
 
 def summary_lines(s: Summary, context: Context, no_llm: bool) -> list[str]:
     recall = (
-        f"retrieval recall@8: {_ratio(s.recall_hits, s.recall_of)} claims, a gold post retrieved"
+        f"retrieval recall: {_ratio(s.recall_hits, s.recall_of)} claims, a gold post retrieved"
         if context == "retrieved"
         else "retrieval recall: n/a (whole archive given)"
     )
@@ -300,6 +304,7 @@ def report(run: EvalRun) -> list[str]:
     head = (
         f"eval claims: split {f.split}, {f.provider}/{f.model}, context {f.context}, "
         f"thinking {f.thinking}, layout {f.layout}, max_output_tokens {f.max_output_tokens}"
+        + (f", top {f.top}" if f.context == "retrieved" else "")
         + (", no LLM" if f.no_llm else "")
     )
     lines = [head, f"commit {run.commit}, started {run.started_at.isoformat()}"]
@@ -365,9 +370,8 @@ def outcome(
 def default_out(data_dir: Path, run: EvalRun) -> Path:
     f = run.flags
     stamp = run.started_at.strftime("%Y%m%dT%H%M%SZ")
-    kind = (
-        "nollm" if f.no_llm else f"{f.model}-{f.context}-{f.layout}-think{f.thinking}-x{f.repeat}"
-    )
+    context = f.context if f.context == "all" or f.top == TOP_K else f"top{f.top}"
+    kind = "nollm" if f.no_llm else f"{f.model}-{context}-{f.layout}-think{f.thinking}-x{f.repeat}"
     return data_dir / "eval-runs" / f"{stamp}-{f.split}-{kind}.json"
 
 
@@ -423,7 +427,12 @@ def run_claims(
     balance, a provider rate limit or a database error stops the run (recorded in
     `run.stopped`); any other failure is recorded and the run goes on."""
     f = run.flags
-    documents = whole_archive if f.context == "all" else retrieve
+    documents: Retriever = whole_archive
+    if f.context == "retrieved":
+
+        def documents(e: Engine, enc: QueryEncoder, text: str, ms: int) -> list[PromptDoc]:
+            return retrieve(e, enc, text, ms, top=f.top)
+
     keys = document_keys(engine)
     for _ in range(f.repeat):
         outcomes: list[Outcome] = []

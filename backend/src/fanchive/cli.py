@@ -24,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from fanchive.agent.llm import CONNECT_TIMEOUT_S
 from fanchive.agent.providers import DEEPSEEK, PROVIDERS
-from fanchive.agent.verify import MAX_OUTPUT_TOKENS
+from fanchive.agent.verify import MAX_OUTPUT_TOKENS, TOP_K
 from fanchive.api.app import create_app
 from fanchive.api.semantic import SemanticSetupError, load_semantic
 from fanchive.api.settings import SettingsError, read_settings
@@ -161,6 +161,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="docs-first: documents before the claim, a cacheable prefix (eval only)",
     )
     p_eclaims.add_argument("--repeat", type=int, default=1)
+    p_eclaims.add_argument(
+        "--top", type=int, default=TOP_K, help=f"posts retrieved (default {TOP_K}, as shipped)"
+    )
     p_eclaims.add_argument(
         "--max-output-tokens",
         type=int,
@@ -448,6 +451,8 @@ def _eval_claims(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
         return 0
     if args.dir is None or args.split is None:
         parser.error("eval claims: pass --dir and --split (dev or test), or --report PATH")
+    if args.top < 1:
+        parser.error("eval claims: --top must be at least 1")
     if args.repeat < 1:
         parser.error("eval claims: --repeat must be at least 1")
     provider = PROVIDERS[args.provider]
@@ -484,6 +489,7 @@ def _eval_claims(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
         thinking=args.thinking,
         layout=args.layout,
         repeat=args.repeat,
+        top=args.top,
         no_llm=args.no_llm,
         max_output_tokens=args.max_output_tokens
         or (THINKING_OUTPUT_TOKENS if args.thinking == "on" else MAX_OUTPUT_TOKENS),

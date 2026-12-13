@@ -102,6 +102,17 @@ def test_docs_first_layout_reaches_the_request(db, archive):
     assert second.index("</documents>") < second.index("<reply_language>")
 
 
+def test_top_sets_how_many_posts_are_retrieved(db, archive, add):  # noqa: F811
+    for n in range(7):
+        add(f"e{n}", f"\u5176\u4ed6\u5e16\u5b50{n}", at=T0 + timedelta(days=20 + n))
+    embed_documents(db, archive)  # the vector list only holds embedded posts
+    fake = FakeDeepSeek(answer("D1", "x"), answer("D1", "x"))
+    for top in (8, 9):
+        go(db, archive, fake, [claim("c01", "她第一次去北京")], new_run(top=top))
+    counts = [json.loads(r.content)["messages"][1]["content"].count("<doc ") for r in fake.requests]
+    assert counts == [8, 9]
+
+
 def test_max_output_tokens_reaches_the_request(db, archive):
     fake = FakeDeepSeek(answer("D3", "第一次去北京"))
     go(db, archive, fake, [claim("c01", "她第一次去北京")], new_run(max_output_tokens=8000))
