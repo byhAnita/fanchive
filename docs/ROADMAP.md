@@ -82,7 +82,7 @@ Plan: DESIGN §10.1 (draft 2026-12-11, open for Yuhan).
 - [x] 3-3 `/api/agent/verify` with BYOK, server-side citation check (built 2026-12-12; live with 3-4 in v0.5.0)
 - [x] 3-4 Agent page in the PWA (built 2026-12-12/13; live with 3-3 in v0.5.0, 2026-12-13)
 - [x] 3-5 Eval run: accuracy and citation precision, retrieval against the whole-archive baseline (2026-12-13, `docs/EVAL.md`)
-- [x] 3-6 The 3-5 proposals: whole archive in the fact-check prompt by default, retry on an unreadable reply, label fixes, English dev drafts (2026-12-13, on `dev`, not released)
+- [x] 3-6 The 3-5 proposals: whole archive in the fact-check prompt by default, retry on an unreadable reply, label fixes, English dev drafts (2026-12-13; with 3-7, the closed-world prompt line and ten English dev claims, released in v0.6.0)
 - [ ] Write-up (blog post or thesis chapter)
 
 ## Phase 4: More sources

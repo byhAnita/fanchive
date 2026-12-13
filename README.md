@@ -4,11 +4,11 @@
 
 Read an idol's public posts in time order, and search them, from your phone. Fans call digging up early posts *考古* ("archaeology"), and platform search is weak at it. Fanchive gathers the posts from several sources into one archive.
 
-> **Status: v0.5.0.** The app is online with search: every post, by year and in order, search by meaning, keyword or regex, answered by a small server, and a fact-check of a sentence against the posts with your own DeepSeek key. See the [roadmap](docs/ROADMAP.md).
+> **Status: v0.6.0.** The app is online with search: every post, by year and in order, search by meaning, keyword or regex, answered by a small server, and a fact-check of a sentence against the posts with your own DeepSeek key. See the [roadmap](docs/ROADMAP.md).
 
 ## Open the app
 
-**https://byhanita.github.io/fanchive/**: online since 2026-12-10; search since 2026-12-11 (v0.3.0); search by meaning since 2026-12-12 (v0.4.0); fact-check since 2026-12-13 (v0.5.0). Search allows 30 searches at once per visitor, then 30 a minute.
+**https://byhanita.github.io/fanchive/**: online since 2026-12-10; search since 2026-12-11 (v0.3.0); search by meaning since 2026-12-12 (v0.4.0); fact-check since 2026-12-13 (v0.5.0; reads the whole archive since v0.6.0). Search allows 30 searches at once per visitor, then 30 a minute.
 
 Quick guide:
 
@@ -33,7 +33,7 @@ Counts are from the crawl on 2026-12-07 ([SOURCES.md](docs/SOURCES.md)).
 - **Read in order.** A year strip shows how many posts each year has. Tap a year, or start from the very first post with **Read from the start**. Every post has **Earlier** / **Later** links.
 - **Search by meaning.** The search box ranks posts by how close they are to what you typed, so a paraphrase or an English query finds posts that share no word with it (the 50 closest; a small multilingual model on the server, combined with keyword matches). Switch to **Oldest first** or **Newest first** for exact word matches.
 - **Search.** Search for words in titles and text. Under **Filters** you can also match any of several words, exclude words, use a regular expression, pick a year range and sources, and choose the oldest or newest first. Matches are marked in the results.
-- **Check a sentence.** Type something said about her; the app finds the closest posts and a language model says whether they support it, say otherwise, or settle nothing, quoting the posts by date. Quotes are checked word for word on the server. It uses your own DeepSeek API key, sent with each check and never stored by the server; the app keeps it only in the open tab unless you ask it to remember it.
+- **Check a sentence.** Type something said about her; a language model reads every post and says whether they support it, say otherwise, or settle nothing, quoting the posts by date. Quotes are checked word for word on the server. It uses your own DeepSeek API key, sent with each check and never stored by the server; the app keeps it only in the open tab unless you ask it to remember it.
 - **Traditional and simplified Chinese match each other.** So do full-width and half-width characters, and upper and lower case.
 - **Every post links to its original**, and to an archived copy where one exists. Photos and videos stay on the original site: the app shows how many there are and links to them.
 - **Phone first.** Installable as an app (PWA) that opens offline, though searching needs a connection. Chinese or English interface, light or dark, standard or larger text.
@@ -112,7 +112,7 @@ Why each technique beat the simple option: [TECH_NOTES.md](docs/TECH_NOTES.md).
 ## Coming next
 
 - Phase 2: public hosting (the app on GitHub Pages, the API on a small server). The deploy workflow and the release script are ready ([DESIGN §11](docs/DESIGN.md#11-deployment)).
-- Phase 3: the fact-check evaluation is written up in [EVAL.md](docs/EVAL.md) (held-out sentences: about 83% right as shipped, 97% with the whole archive in the prompt, which is under discussion); more LLM providers later.
+- Phase 3: the fact-check evaluation is written up in [EVAL.md](docs/EVAL.md) (held-out sentences: about 99% right since v0.6.0, which gives the model the whole archive; 83% in v0.5.0, which gave it the 8 closest posts); more LLM providers later.
 - Phase 4: more sources, starting with her Weibo account directly, to fill the 2010 to 2018 gap.
 
 ## Ethics
