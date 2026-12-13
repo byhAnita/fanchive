@@ -154,5 +154,6 @@ def agent_verify(
             body.model or provider.default_model,
             key,
             body.claim,
+            body.lang,
             timeout_ms=settings.search_timeout_ms,
         )

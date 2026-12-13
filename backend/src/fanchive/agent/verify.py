@@ -23,7 +23,7 @@ from sqlalchemy.exc import DBAPIError
 
 from fanchive.agent.citations import Quote, check
 from fanchive.agent.llm import LlmError, LlmReply, chat
-from fanchive.agent.prompt import MAX_QUOTES, VERDICTS, PromptDoc, render
+from fanchive.agent.prompt import MAX_QUOTES, VERDICTS, PromptDoc, ReplyLang, render
 from fanchive.agent.providers import Provider, estimate_cost
 from fanchive.search.bigrams import bigram_list
 from fanchive.search.hybrid import Ranked, vector_list
@@ -38,7 +38,13 @@ KEYWORD_SLOTS = 6  # of the 8: measured on the eval claims (DESIGN 10.1, live sm
 MAX_ATTEMPTS = 2  # a blank reply (DeepSeek's JSON-mode caveat) is retried once
 MAX_OUTPUT_TOKENS = 800
 PREVIEW_CHARS = 80  # code points of a retrieved post shown under the verdict
-NOTHING_RETRIEVED = "No document in the archive matches this claim."
+# Shown as the reason when retrieval finds nothing, in the reader's language.
+NOTHING_RETRIEVED: dict[ReplyLang, str] = {
+    "zh": (
+        "\u6863\u6848\u91cc\u6ca1\u6709\u548c\u8fd9\u53e5\u8bdd\u76f8\u5173\u7684\u5e16\u5b50\u3002"
+    ),
+    "en": "No post in the archive matches this claim.",
+}
 
 Verdict = Literal["supported", "contradicted", "not_enough_evidence"]
 AgentFailureType = Literal[
@@ -250,6 +256,7 @@ def verify(
     model: str,
     key: str,
     claim: str,
+    lang: ReplyLang,
     *,
     timeout_ms: int,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -308,11 +315,11 @@ def verify(
         )  # fmt: skip
         logged("not_enough_evidence", none)
         return VerifyResponse(
-            verdict="not_enough_evidence", reason=NOTHING_RETRIEVED, downgraded=False,
+            verdict="not_enough_evidence", reason=NOTHING_RETRIEVED[lang], downgraded=False,
             quotes=[], dropped_quotes=0, attempts=0, retrieved=[], usage=none,
         )  # fmt: skip
 
-    messages = render(claim, docs)
+    messages = render(claim, docs, lang)
     answer: Answer | None = None
     cut = 0
     while answer is None:

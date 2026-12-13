@@ -242,7 +242,8 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
     keepCheck(null);
     try {
       const answer = await postVerify(
-        { claim: sent, provider: provider.name, model: model.id },
+        // The reason comes back in the page's language (DESIGN 10.1, "Reply language from the page").
+        { claim: sent, provider: provider.name, model: model.id, lang },
         key.trim(),
         call.signal,
       );

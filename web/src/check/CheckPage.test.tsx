@@ -4,6 +4,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderOut, VerifyResponse } from "../api/agent";
+import en from "../i18n/en.json";
 import zh from "../i18n/zh.json";
 import { format } from "../i18n/messages";
 import { SOURCES } from "../test/fixtures";
@@ -364,8 +365,26 @@ describe("the key", () => {
       claim: "claim text",
       provider: "deepseek",
       model: "deepseek-flash",
+      lang: "zh",
     });
     expectNoCanaryOutsideTheHeader(calls);
+  });
+
+  it("asks for the reason in the page's language, not the claim's", async () => {
+    const calls = stub([200, answer()]);
+    renderRoute("/check", "en");
+    const claim = await screen.findByLabelText(en["check.claim.label"]);
+    fireEvent.change(claim, { target: { value: "\u5979\u53bb\u8fc7\u5317\u4eac" } });
+    fireEvent.click(screen.getByRole("button", { name: en["check.status.fill"] }));
+    const panel = screen.getByRole("dialog", { name: en["check.panel.title"] });
+    fireEvent.change(within(panel).getByLabelText(format(en["check.key.label"], { provider: "DeepSeek" })), {
+      target: { value: CANARY },
+    });
+    fireEvent.click(screen.getByRole("button", { name: en["check.panel.done"] }));
+    fireEvent.click(screen.getByRole("button", { name: en["check.submit"] }));
+    await screen.findByText(en["check.verdict.supported"]);
+    const [call] = verifyCalls(calls);
+    expect(JSON.parse(call!.init?.body as string)).toMatchObject({ lang: "en" });
   });
 });
 

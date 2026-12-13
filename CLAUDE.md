@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-13 (v0.4.0 live; 3-4 page + key panel built, review open for Yuhan)
+## Pick up here — 2026-12-13 (v0.4.0 live; 3-4 page, key panel, usage, reply language built)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -157,7 +157,8 @@ Context for Claude Code and Codex working in this repo.
 - Done (2026-12-13): reason names posts by date (one prompt rule); dev split 0/20 reasons with a D-label (was 10/20), accuracy 20/20 (DESIGN 10.1 "Reason names posts by date"). Open: English claims get Chinese reasons (9 of 9); fix proposed there (reply language from the UI).
 - Done (2026-12-13): the key panel (DESIGN 10.1 "Settings panel for the key"): /check shows the claim, a status row and the button; provider, model, key, remember/forget and a four-step guide with `key_url` from the server live in `check/KeyPanel.tsx`. Verified there (387 vitest, 22+3 mutants red, pytest 608, Edge screenshots light/dark, one paid check). Screenshots for Yuhan: scratchpad `kp/shots/`. Her UI direction (panel for settings, emoji-led tips, brief) is written in that DESIGN entry.
 - Yuhan, 2026-12-13: OK'd pushing b38bc23 and e567192 (pushed); asked for this tab's usage (checks, time, cache hits, total cost) below the guide, in a scrolling box. Done (DESIGN 10.1 "Session usage in the key panel"): `check/UsageBlock.tsx`, log in `check/session.ts`; 399 vitest, 25 of 25 mutants red, two paid checks in Edge with figures equal to the server log. Screenshots: scratchpad `usage/shots/`.
-- Next action: Yuhan looks at the usage block screenshots and its zh texts (DESIGN 10.1); then the reply-language prompt fix (English claims get Chinese reasons), then v0.5.0 (needs her OK). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
+- Yuhan, 2026-12-13: usage block zh texts OK; OK'd pushing 5834b8e (pushed); "continue". Done (DESIGN 10.1 "Reply language from the page"): `POST /api/agent/verify` takes a required `lang` (zh/en) from the page, the prompt names it in `<reply_language>`; dev split 20/20 with every reason in the requested language, the 8 English test claims 8/8 English reasons (was 0/8), about $0.005. Commit not pushed.
+- Next action: Yuhan's OK to push the reply-language commit; then v0.5.0 (3-3 + 3-4 live on the server, needs her OK per step). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
 
 ## Project
 

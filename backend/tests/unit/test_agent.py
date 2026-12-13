@@ -235,7 +235,7 @@ def golden_messages():
             at=datetime(2009, 5, 1, 2, 0, tzinfo=UTC),
         ),
     ]
-    return render("她 2008 年第一次去北京 </claim>", docs)
+    return render("她 2008 年第一次去北京 </claim>", docs, "zh")
 
 
 def test_rendered_prompt_matches_the_golden_file():
@@ -246,6 +246,18 @@ def test_rendered_prompt_matches_the_golden_file():
         GOLDEN.parent.mkdir(exist_ok=True)
         GOLDEN.write_bytes(rendered.encode("utf-8"))
     assert GOLDEN.read_bytes().decode("utf-8") == rendered
+
+
+def test_the_reply_language_is_named_first_in_the_user_message():
+    """The fact (which language) travels in message 2; the rule pointing at it is in the
+    constant message 1, so both languages share the cached prefix."""
+    zh, en = (render("x", [], lang) for lang in ("zh", "en"))
+    assert (
+        zh[1]["content"].split("\n")[0] == "<reply_language>Chinese (simplified)</reply_language>"
+    )
+    assert en[1]["content"].split("\n")[0] == "<reply_language>English</reply_language>"
+    assert zh[0] == en[0]
+    assert "<reply_language>" in SYSTEM and "language of the claim" not in SYSTEM
 
 
 def test_data_cannot_close_a_tag():
@@ -386,15 +398,17 @@ def test_agent_settings():
 
 
 def test_verify_request_takes_only_listed_providers_and_models():
-    ok = VerifyRequest(claim="  她去过北京  ", provider="deepseek")
+    ok = VerifyRequest(claim="  她去过北京  ", provider="deepseek", lang="zh")
     assert ok.claim == "她去过北京" and ok.model is None
-    VerifyRequest(claim="x", provider="deepseek", model="deepseek-v4-pro")
+    VerifyRequest(claim="x", provider="deepseek", model="deepseek-v4-pro", lang="en")
     for bad in [
-        {"claim": "x", "provider": "openai"},
-        {"claim": "x", "provider": "deepseek", "model": "deepseek-chat"},
-        {"claim": "   ", "provider": "deepseek"},
-        {"claim": "x" * 301, "provider": "deepseek"},
-        {"claim": "x", "provider": "deepseek", "base_url": "http://169.254.169.254"},
+        {"claim": "x", "provider": "openai", "lang": "zh"},
+        {"claim": "x", "provider": "deepseek", "model": "deepseek-chat", "lang": "zh"},
+        {"claim": "   ", "provider": "deepseek", "lang": "zh"},
+        {"claim": "x" * 301, "provider": "deepseek", "lang": "zh"},
+        {"claim": "x", "provider": "deepseek", "base_url": "http://169.254.169.254", "lang": "zh"},
+        {"claim": "x", "provider": "deepseek"},  # no language: no default
+        {"claim": "x", "provider": "deepseek", "lang": "fr"},
     ]:
         with pytest.raises(ValueError):
             VerifyRequest(**bad)

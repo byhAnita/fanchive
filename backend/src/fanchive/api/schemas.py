@@ -11,6 +11,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from fanchive.agent.prompt import ReplyLang
 from fanchive.agent.providers import PROVIDERS
 from fanchive.agent.verify import AgentFailureType
 from fanchive.models import DatePrecision, MediaRef, Role
@@ -107,6 +108,9 @@ class VerifyRequest(BaseModel):
     claim: str = Field(min_length=1, max_length=MAX_CLAIM_CHARS)
     provider: str
     model: str | None = None  # None = the provider's default model
+    # The page's language: the reason is written in it. Required, no default
+    # (DESIGN 10.1, "Reply language from the page").
+    lang: ReplyLang
 
     @field_validator("claim")
     @classmethod

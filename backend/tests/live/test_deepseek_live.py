@@ -37,7 +37,7 @@ def test_one_real_verify_call():
     )  # fmt: skip
     claim = "她 2008 年第一次去北京"
     with make_client() as client:
-        reply = chat(client, DEEPSEEK, DEEPSEEK.default_model, key, render(claim, [doc]),
+        reply = chat(client, DEEPSEEK, DEEPSEEK.default_model, key, render(claim, [doc], "zh"),
                      MAX_OUTPUT_TOKENS)  # fmt: skip
     answer, _ = parse_answer(reply.content, {"D1"})
     kept, dropped = check(answer.quotes, {"D1": doc})

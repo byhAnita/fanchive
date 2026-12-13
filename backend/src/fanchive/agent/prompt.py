@@ -1,10 +1,11 @@
-"""The verify prompt (DESIGN 10.1, 3-3 details): a pure function of the claim and the
-retrieved documents, snapshot-tested against tests/golden/agent_prompt.txt.
+"""The verify prompt (DESIGN 10.1, 3-3 details): a pure function of the reply language,
+the claim and the retrieved documents, snapshot-tested against tests/golden/agent_prompt.txt.
 
 Message 1 is a constant, so the provider's prefix cache can hit it. Message 2 holds
-the claim and the documents inside tags, as data. `<` and `>` inside that data become
-their full-width forms, so a post or a claim cannot close a tag; normalize() maps them
-back (NFKC), so the citation check still finds a quote that contains one.
+the reply language, the claim and the documents inside tags, as data. `<` and `>`
+inside that data become their full-width forms, so a post or a claim cannot close a
+tag; normalize() maps them back (NFKC), so the citation check still finds a quote
+that contains one.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -37,7 +39,9 @@ Rules:
   something, answer "not_enough_evidence" and say in the reason that you do not judge
   that.
 - With "not_enough_evidence", quotes may be empty.
-- The reason is one or two sentences, in the language of the claim.
+- The reason is one or two sentences, written in the language named in
+  <reply_language>. In Chinese, call the claim "\u8fd9\u53e5\u8bdd" and the documents
+  "\u5e16\u5b50"; never write "claim" or "\u6587\u6863" there.
 - Readers never see the refs. In the reason, name a document by its date and kind
   instead, for example "2008-03-02 \u7684\u535a\u5ba2" or "the Weibo post of 2019-05-01";
   never write D1, D2, ... there.
@@ -74,8 +78,18 @@ def _doc(d: PromptDoc) -> str:
     return f"<doc {attrs}>\n{body}\n</doc>"
 
 
-def render(claim: str, docs: Sequence[PromptDoc]) -> list[dict[str, str]]:
-    parts = [f"<claim>\n{as_data(claim)}\n</claim>", "<documents>"]
+# The reader's language, from the page (DESIGN 10.1, "Reply language from the page"):
+# the posts are Chinese, so a model left to guess answers in theirs.
+ReplyLang = Literal["zh", "en"]
+REPLY_LANGUAGES: dict[ReplyLang, str] = {"zh": "Chinese (simplified)", "en": "English"}
+
+
+def render(claim: str, docs: Sequence[PromptDoc], lang: ReplyLang) -> list[dict[str, str]]:
+    parts = [
+        f"<reply_language>{REPLY_LANGUAGES[lang]}</reply_language>",
+        f"<claim>\n{as_data(claim)}\n</claim>",
+        "<documents>",
+    ]
     parts += [_doc(d) for d in docs]
     parts.append("</documents>")
     return [

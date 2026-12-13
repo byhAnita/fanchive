@@ -17,7 +17,9 @@ Rules:
   something, answer "not_enough_evidence" and say in the reason that you do not judge
   that.
 - With "not_enough_evidence", quotes may be empty.
-- The reason is one or two sentences, in the language of the claim.
+- The reason is one or two sentences, written in the language named in
+  <reply_language>. In Chinese, call the claim "这句话" and the documents
+  "帖子"; never write "claim" or "文档" there.
 - Readers never see the refs. In the reason, name a document by its date and kind
   instead, for example "2008-03-02 的博客" or "the Weibo post of 2019-05-01";
   never write D1, D2, ... there.
@@ -26,6 +28,7 @@ Answer with one json object only, keys in this order:
 {"quotes": [{"ref": "D1", "text": "exact words from D1"}], "verdict": "supported", "reason": "..."}
 
 === user ===
+<reply_language>Chinese (simplified)</reply_language>
 <claim>
 她 2008 年第一次去北京 ＜/claim＞
 </claim>

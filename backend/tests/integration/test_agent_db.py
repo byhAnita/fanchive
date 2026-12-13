@@ -77,7 +77,7 @@ def post(client, claim="她2008年第一次去北京", key=KEY, **body):
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     return client.post(
         "/api/agent/verify",
-        json={"claim": claim, "provider": "deepseek", **body},
+        json={"claim": claim, "provider": "deepseek", "lang": "zh", **body},
         headers=headers,
     )
 
@@ -130,9 +130,37 @@ def test_verify_end_to_end(db, archive):
     payload = json.loads(sent.content)
     assert payload["model"] == "deepseek-flash"
     user = payload["messages"][1]["content"]
+    assert user.startswith("<reply_language>Chinese (simplified)</reply_language>\n<claim>")
     assert "她2008年第一次去北京" in user
     assert user.index("我的狗叫豆豆") < user.index("今天第一次去北京录节目")
     assert encoder.calls[-1] == (["她2008年第一次去北京"], "query")
+
+
+def test_the_page_language_reaches_the_prompt(db, archive):
+    """The reader's language comes from the request (DESIGN 10.1, "Reply language from
+    the page"); the posts are Chinese, so the model cannot be left to guess it."""
+    _, encoder = archive
+    good = {"quotes": [], "verdict": "not_enough_evidence", "reason": "r"}
+    fake = FakeDeepSeek(ok(good))
+    assert post(app_client(db, encoder, fake), lang="en").status_code == 200
+    [sent] = fake.requests
+    user = json.loads(sent.content)["messages"][1]["content"]
+    assert user.startswith("<reply_language>English</reply_language>\n<claim>")
+
+
+def test_a_request_without_a_known_language_is_refused_before_any_call(db, archive):
+    _, encoder = archive
+    fake = FakeDeepSeek()
+    client = app_client(db, encoder, fake)
+    for body in [
+        {"claim": "x", "provider": "deepseek"},
+        {"claim": "x", "provider": "deepseek", "lang": "fr"},
+    ]:
+        response = client.post(
+            "/api/agent/verify", json=body, headers={"Authorization": f"Bearer {KEY}"}
+        )
+        assert response.status_code == 422
+    assert fake.requests == []
 
 
 def test_a_quote_not_in_its_document_is_dropped_and_the_verdict_downgraded(db, archive):
@@ -279,7 +307,7 @@ def test_unknown_model_or_provider_is_a_422_before_any_call(db, archive):
     assert (
         client.post(
             "/api/agent/verify",
-            json={"claim": "x", "provider": "other"},
+            json={"claim": "x", "provider": "other", "lang": "zh"},
             headers={"Authorization": f"Bearer {KEY}"},
         ).status_code
         == 422
@@ -361,12 +389,20 @@ def test_one_log_line_per_verify_with_tokens_and_cost(db, archive, caplog):
     assert "cost_usd=-" not in line
 
 
-def test_nothing_retrieved_means_no_call(db, add):  # noqa: F811
+@pytest.mark.parametrize(
+    ("lang", "reason"),
+    [
+        ("zh", "档案里没有和这句话相关的帖子。"),
+        ("en", "No post in the archive matches this claim."),
+    ],
+)
+def test_nothing_retrieved_means_no_call(db, add, lang, reason):  # noqa: F811
     add("x1", "完全无关")  # no vector stored, and no keyword overlap with the claim
     encoder = FakeEncoder({})
     fake = FakeDeepSeek()
-    body = post(app_client(db, encoder, fake), claim="北京").json()
+    body = post(app_client(db, encoder, fake), claim="北京", lang=lang).json()
     assert body["verdict"] == "not_enough_evidence"
+    assert body["reason"] == reason  # in the page's language, like a model's reason
     assert body["attempts"] == 0 and body["retrieved"] == []
     assert body["usage"]["cost_usd"] == 0
     assert fake.requests == []
@@ -407,7 +443,7 @@ def test_timings_split_retrieval_from_the_whole_verify(db, archive):
     llm = httpx.Client(transport=httpx.MockTransport(FakeDeepSeek(ok(good))))
     ticks = iter([100.0, 100.040, 101.5])  # start, after retrieval, at the answer
     answer = verify(
-        db, encoder, llm, DEEPSEEK, "deepseek-flash", KEY, "她2008年第一次去北京",
+        db, encoder, llm, DEEPSEEK, "deepseek-flash", KEY, "她2008年第一次去北京", "zh",
         timeout_ms=2000, clock=lambda: next(ticks),
     )  # fmt: skip
     assert (answer.usage.retrieval_ms, answer.usage.total_ms) == (40, 1500)
