@@ -105,13 +105,14 @@ Why each technique beat the simple option: [TECH_NOTES.md](docs/TECH_NOTES.md).
 | [SOURCES.md](docs/SOURCES.md) | per-source notes and probe results |
 | [ETHICS.md](docs/ETHICS.md) | crawling and publishing rules |
 | [TECH_NOTES.md](docs/TECH_NOTES.md) | why each technique beat the simple option |
+| [EVAL.md](docs/EVAL.md) | how well the fact-check works: accuracy, citations, cost, the misses |
 | [CHANGELOG.md](CHANGELOG.md) | what each release contains |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | branches, commits, checks |
 
 ## Coming next
 
 - Phase 2: public hosting (the app on GitHub Pages, the API on a small server). The deploy workflow and the release script are ready ([DESIGN §11](docs/DESIGN.md#11-deployment)).
-- Phase 3, last step: an evaluation of the fact-check on held-out sentences (accuracy, citation precision, cost), and more LLM providers.
+- Phase 3: the fact-check evaluation is written up in [EVAL.md](docs/EVAL.md) (held-out sentences: about 83% right as shipped, 97% with the whole archive in the prompt, which is under discussion); more LLM providers later.
 - Phase 4: more sources, starting with her Weibo account directly, to fill the 2010 to 2018 gap.
 
 ## Ethics

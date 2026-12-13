@@ -81,7 +81,7 @@ Plan: DESIGN §10.1 (draft 2026-12-11, open for Yuhan).
 - [x] 3-2b int8 e5-small measured (memory, same eval), `semantic` sort in the API and PWA, server deploy (pgvector image, migration 0003, model file): done 2026-12-12, released in v0.4.0 (DESIGN 10.1 "Step 4 action 1-4 results")
 - [x] 3-3 `/api/agent/verify` with BYOK, server-side citation check (built 2026-12-12; live with 3-4 in v0.5.0)
 - [x] 3-4 Agent page in the PWA (built 2026-12-12/13; live with 3-3 in v0.5.0, 2026-12-13)
-- [ ] 3-5 Eval run: accuracy and citation precision, retrieval against the whole-archive baseline
+- [x] 3-5 Eval run: accuracy and citation precision, retrieval against the whole-archive baseline (2026-12-13, `docs/EVAL.md`; the whole-archive result is a proposal for Yuhan)
 - [ ] Write-up (blog post or thesis chapter)
 
 ## Phase 4: More sources

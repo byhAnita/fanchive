@@ -107,13 +107,14 @@ cd web && npm ci && npm run build && npm run preview   # 应用在 http://localh
 | [SOURCES.md](docs/SOURCES.md) | 各数据源说明与探查结果 |
 | [ETHICS.md](docs/ETHICS.md) | 抓取与发布规则 |
 | [TECH_NOTES.md](docs/TECH_NOTES.md) | 每种技术为什么胜过简单做法 |
+| [EVAL.md](docs/EVAL.md) | 核实功能的评估：准确率、引用、成本、出错的句子（英文） |
 | [CHANGELOG.md](CHANGELOG.md) | 每个版本包含什么 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 分支、提交、检查 |
 
 ## 接下来
 
 - 第 2 阶段：公开部署（应用放在 GitHub Pages 上，API 放在一台小服务器上）。部署工作流和发布脚本已经就绪（[DESIGN §11](docs/DESIGN.md#11-deployment)）。
-- 第 3 阶段最后一步：用留出的句子评估核实功能（准确率、引用准确率、成本），并支持更多大模型服务商。
+- 第 3 阶段：核实功能的评估见 [EVAL.md](docs/EVAL.md)（留出的句子：现版本约 83% 正确，把整个档案放进提示词时约 97%，是否采用待讨论）；以后支持更多大模型服务商。
 - 第 4 阶段：更多来源，先直接抓取她的微博账号，补上 2010 至 2018 年的空白。
 
 ## 伦理

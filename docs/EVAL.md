@@ -1,0 +1,88 @@
+# Fact-check evaluation (Phase 3, item 3-5)
+
+How well the fact-check (核实一句话, `POST /api/agent/verify`) judges a sentence against the archive, what it costs, and where it fails. Numbers only, no pass/fail. Design: DESIGN 10.1 "3-5 details"; command: `fanchive eval claims`.
+
+**Read this first: the test split is not a blind estimate.** I (Claude) looked at test-split claims while diagnosing retrieval in 3-3 (DESIGN 10.1, "3-3 live smoke run"), and the 6/2 bigram/vector split in retrieval was chosen with those misses in view. The test numbers below are an honest measurement of the shipped system on 40 held-out-by-label claims, but they are optimistic by an unknown amount. Nothing in this document was tuned on the test split after that.
+
+## The set
+
+- `eval/claims.jsonl`: 60 claims, 20 per label (`supported`, `contradicted`, `not_enough_evidence`); dev 20 (7/7/6), test 40 (13/13/14). Each claim names its gold posts (the posts that settle it) by stable key.
+- Drafted by Claude from the posts only (DESIGN 10.1, "3-1 details"), every line checked by Yuhan (91 lines across both eval sets, 87 right as drafted). Four claims she knows to be false in the world stay `not_enough_evidence`, because no post says so: the fact-check judges the archive, not the world.
+- Languages: dev 19 Chinese + 1 English; test 32 Chinese + 8 English. The dev split has too few English claims to tune anything English on (see "What the numbers do not show").
+- Written from the posts' own wording, which flatters word-overlap retrieval. A fan's paraphrase is not in the set (PROPOSALS, "Claims a fan would write").
+
+## How a run works
+
+`fanchive eval claims --dir ../eval --split dev|test --data-dir ../data [--model M] [--context retrieved|all] [--layout claim-first|docs-first] [--thinking off|on] [--repeat N]` runs each claim through `verify()` in process (the function the route calls, same e5-small encoder, the dev database with all 325 posts), with Yuhan's DeepSeek key from the shell. Every answer is stored in full under `data/eval-runs/` (not committed: it holds model output), and the report is computed from that file, so `--report PATH` reprints it without a call.
+
+Metrics:
+
+- **accuracy**: verdict equals the label; per label and as a confusion table.
+- **citation precision**: of the quotes that passed the server's check, the share from a gold post, over `supported` and `contradicted` claims. Gold lists name the posts that settle a claim, not every post that could; a quote from another relevant post counts against this (one such case found, c26, below).
+- **dropped quotes / downgrades**: quotes the server's citation check removed, and verdicts lowered to `not_enough_evidence` because no quote survived.
+- **D-label reasons**: reasons that mention the prompt's internal refs (D1, D2, ...), which readers never see. Should be 0.
+- **wrong-language reasons**: reasons not in the claim's language (CJK share above 20% = Chinese).
+- **retrieval recall@8**: claims with at least one gold post among the 8 posts the model was given (only claims with gold posts: 26 in test, 14 in dev).
+- **tokens, LLM latency (median, p90), cost**: cost is our estimate from DeepSeek's price table (read 2026-12-12), not the bill.
+
+DeepSeek is called at its default temperature, so one run is one sample; the reported runs are repeated three times.
+
+## Results
+
+All runs 2026-12-13, `deepseek-flash` unless named, thinking off unless named. Commit per run in its file; runs A and B were on `82cefef` with the eval code not yet committed (the same code as `bbf6f4b`), so they were repeated on `aec67b0` (A2, B2).
+
+| Run | Split | Setup | Accuracy | Recall@8 | Cost (est.) | LLM latency median / p90 |
+|---|---|---|---|---|---|---|
+| A | dev | shipped (retrieve 8, claim first) | 20/20 | 14/14 | $0.0015 | 693 / 874 ms |
+| A2 | dev | shipped, clean commit | 20/20 | 14/14 | $0.0016 | 720 / 951 ms |
+| B | test | shipped, 3 runs | 35, 31, 34 / 40 (mean 83.3%) | 23/26 | $0.0130 | 674-709 / 870-893 ms |
+| B2 | test | shipped, 3 runs, clean commit | 33, 33, 33 / 40 (mean 82.5%) | 23/26 | $0.0095 | 684-737 / 804-882 ms |
+| C | test | whole archive, claim first | 37/40 | n/a | $0.1078 | 945 / 1206 ms |
+| D | dev | shipped, **thinking on** (max_tokens 8000) | 20/20 | 14/14 | $0.0059 | 1111 / 2071 ms |
+| E | test | shipped, **deepseek-v4-pro** | 31/40 | 23/26 | $0.0284 | 1540 / 1825 ms |
+| F | dev | whole archive, **documents first** | 20/20 | n/a | $0.0052 | 1011 / 1331 ms |
+| G | test | whole archive, documents first, 3 runs | 39, 39, 38 / 40 (mean 96.7%) | n/a | $0.0162 | 967-987 / 1097-1262 ms |
+
+Every run: 0 reasons with a D-label except one in E (c60, v4-pro); 0 reasons in the wrong language; 0 quotes dropped except 2 in A, 1 in A2 and 2 in D (all dev); 0 downgrades; 2 failed calls in 520: G run 1, c20 (a reply with no valid verdict; the raw reply was not kept then) and B2 run 3, c54 (raw reply kept: valid content, but a full-width comma "，" between two JSON keys, so not JSON; the verdict inside was right).
+
+Cache, from the token counts: shipped prompt 32% of input cached on a first pass over the test split, 83% when the same prompts repeat (runs 2 and 3 of B); whole archive claim first 1.5%; whole archive documents first 94-99%.
+
+### The shipped system on the test split (B, B2)
+
+Six runs: 35, 31, 34, 33, 33, 33 of 40, mean 83.0%. Per label in B: `supported` 10, 8, 9 of 13; `contradicted` 11, 10, 11 of 13; `not_enough_evidence` 14, 13, 14 of 14. Almost every miss is a verdict of `not_enough_evidence` on a claim the posts do settle: the system errs on the side of saying nothing, which is the safe direction for this feature.
+
+The misses, read one by one (B and B2):
+
+- **Retrieval missed the gold post (c09, c14, c33; every run).** All three are English claims. The bigram list matches Latin words as substrings ("in", "she", "to") and its 6 slots push the vector list's right post out; for c33 the gold post is 5th on the vector list and not among the 8 given. The model then answered correctly from what it was given ("none of the posts mention a trip to Bangkok").
+- **Labels that assume the posts list everything (c31; c34 in one run).** c31 "2009年厉娜帮五月天拍了MV" is labelled `contradicted` because the post says the MV was for 青蛙合唱团; the prompt defines contradicted as "cannot be true together", and one MV does not rule out another. The model's `not_enough_evidence` follows our rule. A labelling question for Yuhan (PROPOSALS, "Closed-world contradictions").
+- **Needs two posts (c20; every run).** "2026年6月13日厉娜在北京有一场活动" is settled by "613" in one post and "倒计时18天 北京见" in another; the model found only the first among the 8.
+- **Unstable (c13, c16, c28, c34, c49 changed verdict between runs).** c13 and c16 sit on an inference the posts leave implicit (豆豆 is a dog only by an emoji in one post). c49 "首张专辑的名字叫《广州爱情故事》" once became `supported`: the post says the song is the album's lead single, and the model stepped from there to the album's name.
+
+### Thinking (D)
+
+Same 20/20 on dev, 4x the cost, p90 latency more than doubled. The dev split is already at 20/20 with thinking off, so it cannot show a gain: the run shows only the price. Not worth switching on without a harder dev set.
+
+### A bigger model (E)
+
+`deepseek-v4-pro` scored 31/40 against flash's 31-35, at 6.5x the cost and 2x the latency. It fails in a new direction: four `not_enough_evidence` claims became `supported` by over-inference (a hashtag #0222 read as her birthday; attending an award ceremony read as winning an award; two posts three weeks apart joined into one fact). It also put "D3" and "D5" in a reason, the only D-label leak in all runs. Flash stays.
+
+### The whole archive instead of retrieval (C, F, G)
+
+With all 325 posts (about 18,000 tokens) the model is right more often: 96.7% over three test runs against 83.3% for retrieve-8. The three English retrieval misses disappear (there is nothing to miss), and c20 is found, since both of its posts are present. The remaining misses: c49 (the album name, `contradicted` in two runs), c28 (one run), and one unreadable reply.
+
+The order of the prompt decides the price. With the claim first, as shipped, the prefix changes on every call and 1.5% is cached: $0.108 per 40 claims. With the documents first, the archive is the same prefix on every call and 94-99% is cached: $0.0054 per 40 claims, close to retrieve-8's $0.0032-0.0066. Latency rises from about 0.7 s to about 1.0 s.
+
+This is not shipped. It changes the design (retrieval out of the fact-check path, the prompt order, what the page lists), and it has costs this eval cannot see: DeepSeek caches per account, and every visitor uses their own key, so each visitor's first check pays for the whole archive uncached (about $0.0027, calculated); and it only works while the archive fits comfortably in the context window. Written up for Yuhan's decision in PROPOSALS, "The whole archive in the fact-check prompt".
+
+## Found on the way
+
+- **A gold list is not every relevant post (c26, dev).** "厉娜从来没有拍过MV" lists two gold posts; the model also quoted two other posts about the 青蛙合唱团 MV, which contradict the claim just as well. Citation precision counted them as wrong. PROPOSALS, "Gold posts for claims about never".
+- **An unreadable reply was lost.** The failed call in G kept only the error message, not what the model wrote. `AgentFailure` now carries the raw reply for the eval's file (never sent by the route; tested). The next failure (B2, c54) showed what such a reply looks like: a right answer with a full-width comma as a JSON separator. A reader sees a 502 and pays for a retry by hand. PROPOSALS, "Repair or retry a reply that is almost JSON".
+
+## What the numbers do not show
+
+- Claims written the way fans write them (paraphrase, nicknames, mixed language): the set's claims reuse the posts' words.
+- English: 1 dev claim, 8 test claims. Any English-specific fix would be chosen on the test split; PROPOSALS, "English claims in the dev split".
+- Variance beyond three runs; one model family (DeepSeek only, Yuhan's decision for Phase 3).
+- The live route's own path (rate limit, CORS, the visitor's network): checked once live in v0.5.0, not here.
+- Whether the reasons read well. Language and D-labels are counted; tone and accuracy of wording need a reader.

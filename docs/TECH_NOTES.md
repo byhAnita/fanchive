@@ -602,3 +602,23 @@ One entry per technique: anything where a reader could ask "why not just do the 
 **Why:** the safe default is that nothing stays once the tab is closed. Storage is the visitor's explicit choice and easy to undo. A canary test fills in the key, runs a success and every error kind (some with the key in the server's `detail` and the browser's error text), then searches the rendered page, the title, every request URL and body, and every console call; the only place the key may appear is the header. The client's network error carries only the path, never the browser's message, which could repeat the request.
 
 **Cost:** a reload means typing the key again unless the visitor opts in. A remembered key is as safe as the origin: a script injected into the page could read it (the PWA loads no third-party scripts). Module memory is per tab, so two tabs ask twice.
+
+## The fact-check eval: every answer stored, the report computed from the file (2026-12-13)
+
+**What:** `fanchive eval claims` (`evalclaims.py`) runs each claim of one split through `verify()`, the function the route calls, and writes the whole run (each claim row, the full response or the failure with the model's raw reply, the retrieved and quoted posts by stable key, the git commit, the flags) to `data/eval-runs/`, rewritten after every claim. The printed report is a pure function of that file; `--report PATH` prints it again with no call.
+
+**Instead of:** the 3-3 smoke script, which called the HTTP route, slept 13 s between claims for our own rate limit, printed one line per claim, and dumped the bodies at the end.
+
+**Why:** a grader is code too, and its bugs are found after the money is spent. With the run on disk, a fix to a metric (or a new metric) is a free recount, never a paid rerun; and a stopped run keeps what it paid for. Calling `verify()` in process measures the agent, not the route (the route's own parts, rate limit, header, CORS, were checked live in v0.5.0), and needs no server or sleep. Posts are named by `<source_key>/<external_id>`, so a run file means the same thing in any database. Measured: the first run found a labelling gap (c26's gold list misses two posts that contradict the claim just as well) without any further call, by reading the stored quotes.
+
+**Cost:** three eval-only knobs in `verify()` (`documents=`, `max_output_tokens=`, `docs_first=`), left at their defaults by the route. The run file holds model output, which may repeat claim text: it stays under `data/`, never committed.
+
+## Whole archive as a cached prefix vs retrieval, measured (2026-12-13)
+
+**What:** the eval's baseline `--context all --layout docs-first` puts every post (325, about 18,000 tokens) before the reply language and the claim, so all calls share one prefix that DeepSeek caches.
+
+**Instead of:** the shipped prompt order (rules, claim, then the documents), which is right for retrieval (the documents differ per claim, only the rules can be cached) and wrong for a fixed document set: the claim, first, changes the prefix on every call.
+
+**Measured (test split, deepseek-flash):** claim first, whole archive: 1.5% of input cached, $0.108 per 40 claims. Documents first: 94-99% cached, $0.0054 per 40 claims, LLM latency median about 0.98 s. Retrieve-8 (shipped): $0.0032-0.0066 per 40 claims, about 0.70 s. Accuracy, three runs each: whole archive 96.7% mean, retrieve-8 83.3% (EVAL.md).
+
+**Cost:** not shipped; it is a design change for Yuhan (PROPOSALS, "The whole archive in the fact-check prompt"). DeepSeek caches per account, so with visitors' own keys each visitor's first check would be uncached (about $0.0027, calculated); the archive must stay small enough for the context window.
