@@ -2,6 +2,26 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
+## 0.5.0 (2026-12-13)
+
+Phase 3 of the [roadmap](docs/ROADMAP.md), second part: **check a sentence against the archive** ([DESIGN.md](docs/DESIGN.md) §10.1, 3-3 and 3-4). It uses the visitor's own DeepSeek API key; the server holds none.
+
+### API
+
+- `POST /api/agent/verify` takes a sentence about the idol, finds the 8 closest posts (character bigrams and the embedding model) and asks the model whether they support it, say otherwise, or settle nothing. The answer cites posts by date with quotes, and the server drops any quote not found word for word in the post it names.
+- The key comes in the `Authorization` header for that one request: never stored, never logged (checked with a canary key in every log). Calls are limited per visitor (5 at once, then 5 a minute; 4 running at a time across the server).
+- `lang` (`zh` or `en`, required) sets the language of the reason; it follows the app's language, not the sentence's.
+- `GET /api/agent/providers` lists the providers and models the page may use, with the link to get a key.
+- Each call logs its tokens, cache hits, cost, latency and the model that answered, without the key.
+- Off unless `AGENT_ENABLED=1` (the rollback switch: off answers 503 `agent_unavailable`, search unchanged).
+
+### Web app
+
+- A **Check a sentence** (核实一句话) card on the home page opens `/check`: type the sentence, tap **Check**, read the verdict, the reason and the quoted posts, each linked.
+- Model and key live in a panel with a four-step guide to getting a DeepSeek key. The key stays in the tab's memory unless **Remember on this device** is ticked.
+- The panel shows this tab's usage: checks, average time, cache hits and total cost.
+- The About page says where the sentence and the key go.
+
 ## 0.4.0 (2026-12-12)
 
 Phase 3 of the [roadmap](docs/ROADMAP.md), first part: **search by meaning** ([DESIGN.md](docs/DESIGN.md) §10.1).
