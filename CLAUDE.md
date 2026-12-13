@@ -2,7 +2,7 @@
 
 Context for Claude Code and Codex working in this repo.
 
-## Pick up here — 2026-12-13 (v0.4.0 live; v0.5.0 prepared, not released)
+## Pick up here — 2026-12-13 (v0.5.0 live: fact-check on the server and the PWA)
 
 - Written by: Claude Code. Branch `dev`; `main` = v0.1.0 (7da9a4b, tagged). Remote `origin` = github.com/byhAnita/fanchive, **public, and staying public** (Yuhan, 2026-12-06): never commit anything that should not be world-readable.
 - Done (docs): design review; demo scope = two of 厉娜's own accounts (`role=idol`); roadmap; branch model; MIT `LICENSE`; data-flow diagrams in `docs/DATAFLOW.md` (render checked locally and on GitHub by Yuhan); README in en and zh. Decided: VPS choice at the start of Phase 2; UI sketch after the search API works.
@@ -159,7 +159,9 @@ Context for Claude Code and Codex working in this repo.
 - Yuhan, 2026-12-13: OK'd pushing b38bc23 and e567192 (pushed); asked for this tab's usage (checks, time, cache hits, total cost) below the guide, in a scrolling box. Done (DESIGN 10.1 "Session usage in the key panel"): `check/UsageBlock.tsx`, log in `check/session.ts`; 399 vitest, 25 of 25 mutants red, two paid checks in Edge with figures equal to the server log. Screenshots: scratchpad `usage/shots/`.
 - Yuhan, 2026-12-13: usage block zh texts OK; OK'd pushing 5834b8e (pushed); "continue". Done (DESIGN 10.1 "Reply language from the page"): `POST /api/agent/verify` takes a required `lang` (zh/en) from the page, the prompt names it in `<reply_language>`; dev split 20/20 with every reason in the requested language, the 8 English test claims 8/8 English reasons (was 0/8), about $0.005. Commit not pushed.
 - Yuhan, 2026-12-13: "push and go ahead": bda8746 pushed. v0.5.0 plan written (DESIGN 10.1 "v0.5.0 release plan", six steps); step 1 done (version 0.5.0, CHANGELOG, README en/zh, ROADMAP; ruff, format, mypy, pytest 612, web typecheck, lint, 400 vitest, build), commit not pushed.
-- Next action: Yuhan's OK for steps 2-6 of that plan (push and release, server with `AGENT_ENABLED=1`, GitHub Release + pages, one paid live check). Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
+- Yuhan, 2026-12-13: "Yes. All agree with these actions" (steps 2-6). **Released v0.5.0 (2026-12-13)**: `main` dcaefb8, tag pushed, `dev` merged back; server on the tag with `AGENT_ENABLED=1` (copy before: `~/env.prod.pre-agent`; no provider key on the server); GitHub Release with the v0.2.0 `archive.json`; pages run 49140940048 green; live check in Edge with one paid check (about $0.000068); canary and real key in no server log. Details: DESIGN 10.1 "v0.5.0 released". Not verified: phone, mainland China.
+- Known: `ssh host 'bash -s' < script` stops silently when a command in it reads stdin (`docker compose exec`): copy the script over and run it with `< /dev/null`. Never put a secret on a `sudo` command line (auth.log records it): pass search patterns on stdin.
+- Next action: 3-5, the eval run (`fanchive eval claims`, DESIGN 10.1 item 5): plan it first, each paid run is Yuhan's call. Still open for her: the distance-cutoff proposal; fan-written claims for the eval (PROPOSALS); the next measurements in PERFORMANCE.md.
 
 ## Project
 
