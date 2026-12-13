@@ -16,6 +16,9 @@ from fanchive.embed.specs import SPECS
 DEFAULT_SEARCH_TIMEOUT_MS = 2000
 DEFAULT_SEARCH_RATE_PER_MINUTE = 30  # DESIGN 11.3, 2b-3 details
 DEFAULT_SEARCH_BURST = 30
+DEFAULT_AGENT_RATE_PER_MINUTE = 5  # DESIGN 10.1, 3-3 details
+DEFAULT_AGENT_BURST = 5
+DEFAULT_AGENT_MAX_CONCURRENT = 4
 
 
 class SettingsError(ValueError):
@@ -32,6 +35,11 @@ class ApiSettings:
     # `fanchive serve`; None = the semantic sort is off (DESIGN 10.1, 3-2b step 2).
     semantic_model: str | None = None
     models_dir: Path | None = None
+    # The fact-check route; off unless AGENT_ENABLED=1 (DESIGN 10.1, 3-3 details).
+    agent_enabled: bool = False
+    agent_rate_per_minute: int = DEFAULT_AGENT_RATE_PER_MINUTE
+    agent_burst: int = DEFAULT_AGENT_BURST
+    agent_max_concurrent: int = DEFAULT_AGENT_MAX_CONCURRENT
 
 
 def read_settings(env: Mapping[str, str] = os.environ) -> ApiSettings:
@@ -45,7 +53,23 @@ def read_settings(env: Mapping[str, str] = os.environ) -> ApiSettings:
         search_burst=_positive("SEARCH_BURST", env, DEFAULT_SEARCH_BURST),
         semantic_model=semantic_model,
         models_dir=models_dir,
+        agent_enabled=_switch("AGENT_ENABLED", env),
+        agent_rate_per_minute=_positive(
+            "AGENT_RATE_PER_MINUTE", env, DEFAULT_AGENT_RATE_PER_MINUTE
+        ),
+        agent_burst=_positive("AGENT_BURST", env, DEFAULT_AGENT_BURST),
+        agent_max_concurrent=_positive("AGENT_MAX_CONCURRENT", env, DEFAULT_AGENT_MAX_CONCURRENT),
     )
+
+
+def _switch(name: str, env: Mapping[str, str]) -> bool:
+    """ "1" on, "0" or unset off; anything else is refused rather than guessed."""
+    value = env.get(name, "").strip()
+    if value in ("", "0"):
+        return False
+    if value == "1":
+        return True
+    raise SettingsError(f"{name}: {value!r} must be 1 or 0")
 
 
 def _semantic(env: Mapping[str, str]) -> tuple[str | None, Path | None]:

@@ -1,0 +1,279 @@
+/* The fact-check page (DESIGN 10.1, 3-4 details). Colours only from the palette. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+
+.page h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-title);
+}
+
+.intro,
+.muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.notice p,
+.problem p {
+  margin: 0;
+}
+
+.problem,
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.problem button {
+  align-self: flex-start;
+}
+
+.problemTitle {
+  font-weight: 600;
+}
+
+.problemBody {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field label:not([class]),
+.field legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.claim {
+  min-height: 5.5em;
+  padding: var(--sp-2) var(--sp-3);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.count,
+.countOver {
+  margin: 0;
+  align-self: flex-end;
+  font-size: var(--fs-small);
+}
+
+.count {
+  color: var(--muted);
+}
+
+.countOver {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.statusText,
+.statusRefused {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.statusRefused {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.status button {
+  flex: none;
+}
+
+.disclosure {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+
+.submit {
+  min-height: 48px;
+}
+
+.submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Result */
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.band {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--band);
+  border-left: 6px solid var(--band);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.band h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--band-text);
+  font-size: var(--fs-h2);
+}
+
+.band p {
+  margin: var(--sp-1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.supported {
+  --band: var(--idol-mark);
+  --band-text: var(--idol-text);
+}
+
+.contradicted {
+  --band: var(--danger);
+  --band-text: var(--danger);
+}
+
+.noEvidence {
+  --band: var(--line);
+  --band-text: var(--ink);
+}
+
+.block h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-body);
+}
+
+.reason {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.note {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--line-accent);
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.quotes,
+.retrieved ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote,
+.retrieved a {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--src);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.quote q {
+  line-height: 1.6;
+}
+
+.quote:focus-visible,
+.retrieved a:focus-visible {
+  outline: 2px solid var(--idol-text);
+  outline-offset: 2px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--src);
+}
+
+.retrieved summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retrieved[open] summary {
+  margin-bottom: var(--sp-2);
+}
+
+.retrieved a {
+  border-color: var(--line);
+}
+
+.docTitle {
+  font-size: var(--fs-small);
+}
+
+.preview {
+  overflow: hidden;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--sp-3);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-tag);
+}

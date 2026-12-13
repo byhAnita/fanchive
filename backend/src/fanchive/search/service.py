@@ -84,7 +84,7 @@ def search(
         return _semantic(engine, q, timeout_ms, encoder)
     try:
         with engine.begin() as conn:
-            _set_timeout(conn, timeout_ms)
+            set_timeout(conn, timeout_ms)
             # A bad pattern is refused even when no row reaches it: Postgres 16 compiles
             # it while planning (seen on an empty table; a test pins it).
             rows = conn.execute(page_statement(q)).mappings().all()
@@ -93,7 +93,7 @@ def search(
             else:
                 total = conn.execute(count_statement(q)).scalar_one() if q.page > 1 else 0
     except DBAPIError as exc:
-        raise _search_error(exc) from None
+        raise search_error(exc) from None
     return SearchPage(
         total=total,
         page=q.page,
@@ -102,7 +102,7 @@ def search(
     )
 
 
-def _set_timeout(conn: Connection, timeout_ms: int) -> None:
+def set_timeout(conn: Connection, timeout_ms: int) -> None:
     conn.execute(select(func.set_config("statement_timeout", str(timeout_ms), True)))
 
 
@@ -116,7 +116,7 @@ def _semantic(
     vector = encoder.encode([q.q], "query").vectors[0].tolist()  # before the transaction
     try:
         with engine.begin() as conn:
-            _set_timeout(conn, timeout_ms)
+            set_timeout(conn, timeout_ms)
             lists = [
                 keyword_list(conn, q.q, q),
                 vector_list(conn, vector, encoder.spec.name, q),
@@ -129,7 +129,7 @@ def _semantic(
                 by_id = {row["id"]: row for row in conn.execute(stmt).mappings()}
                 rows = [by_id[doc_id] for doc_id in page_ids]
     except DBAPIError as exc:
-        raise _search_error(exc) from None
+        raise search_error(exc) from None
     terms = query_terms(q.q)
     return SearchPage(
         total=len(ranked),
@@ -139,7 +139,7 @@ def _semantic(
     )
 
 
-def _search_error(exc: DBAPIError) -> Exception:
+def search_error(exc: DBAPIError) -> Exception:
     code = getattr(exc.orig, "sqlstate", None)
     if code == QUERY_CANCELED:
         return SearchTimeout("the search took too long and was stopped; narrow it down")

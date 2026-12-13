@@ -68,8 +68,11 @@ def make_fetcher(clock: FakeClock) -> Callable[..., Fetcher]:
 
 
 @pytest.fixture(autouse=True)
-def _no_real_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CLAUDE.md: never call live platforms in tests. A real httpx transport fails here."""
+def _no_real_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """CLAUDE.md: never call live platforms in tests. A real httpx transport fails here.
+    Only tests marked `live` (deselected by default, run by hand) may reach the network."""
+    if request.node.get_closest_marker("live") is not None:
+        return
 
     def refuse(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
         raise AssertionError(f"test tried the real network: {request.method} {request.url}")

@@ -37,10 +37,10 @@ interface BackState {
   from?: unknown;
 }
 
-/** Where the back link goes: the results page this came from, if it is one of ours. */
+/** Where the back link goes: the results page or the check page this came from, if one of ours. */
 export function backHref(state: unknown): string | null {
   const from = (state as BackState | null)?.from;
-  return typeof from === "string" && from.startsWith("/search") ? from : null;
+  return typeof from === "string" && (from.startsWith("/search") || from === "/check") ? from : null;
 }
 
 export function DocumentPage() {
@@ -55,7 +55,7 @@ export function DocumentPage() {
     <article className={styles.page}>
       <Link className={`${ui.secondary} ${styles.back}`} to={back ?? "/"}>
         <span aria-hidden="true">{"\u2039"}</span>
-        {back ? t("doc.back") : t("doc.home")}
+        {back === null ? t("doc.home") : back === "/check" ? t("doc.backCheck") : t("doc.back")}
       </Link>
       {state.status === "loading" && (
         <div className={`${ui.card} ${styles.skeleton}`} aria-busy="true" aria-label={t("results.loading")} />

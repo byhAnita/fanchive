@@ -95,3 +95,63 @@ export function canRetry(problem: Problem): boolean {
     problem.kind === "unknown"
   );
 }
+
+/** What went wrong with a fact-check call (DESIGN 10.1, 3-4 details, "Errors"). */
+export type CheckProblemKind =
+  | "key_refused"
+  | "balance"
+  | "rate_limited"
+  | "provider_rate_limited"
+  | "agent_busy"
+  | "agent_unavailable"
+  | "provider_timeout"
+  | "bad_model_output"
+  | "provider_error"
+  | "claim_length"
+  | "database"
+  | "offline"
+  | "unreachable"
+  | "unknown";
+
+export interface CheckProblem {
+  kind: CheckProblemKind;
+  /** LLM calls already made, each possibly billed; 0 when none or unknown. */
+  attempts: number;
+  /** The HTTP status, for the unknown case; null when there was no answer. */
+  status: number | null;
+}
+
+const AGENT_TYPES: Record<string, CheckProblemKind> = {
+  missing_key: "key_refused",
+  provider_auth: "key_refused",
+  provider_balance: "balance",
+  provider_rate_limited: "provider_rate_limited",
+  provider_timeout: "provider_timeout",
+  provider_error: "provider_error",
+  bad_model_output: "bad_model_output",
+  rate_limited: "rate_limited",
+  agent_busy: "agent_busy",
+  agent_unavailable: "agent_unavailable",
+  database_unavailable: "database",
+};
+
+/** Map a failed providers or verify call by the body's `type`, never by its text. */
+export function describeCheckError(error: unknown, online: boolean): CheckProblem {
+  if (error instanceof NetworkError) {
+    return { kind: online ? "unreachable" : "offline", attempts: 0, status: null };
+  }
+  if (!(error instanceof ApiError)) {
+    return { kind: "unknown", attempts: 0, status: null };
+  }
+  const body = isRecord(error.body) ? error.body : {};
+  const attempts = typeof body.attempts === "number" && body.attempts > 0 ? body.attempts : 0;
+  const mapped =
+    typeof body.type === "string" && Object.hasOwn(AGENT_TYPES, body.type) ? AGENT_TYPES[body.type] : undefined;
+  if (mapped !== undefined) {
+    return { kind: mapped, attempts, status: error.status };
+  }
+  if (error.status === 422) {
+    return { kind: "claim_length", attempts, status: 422 };
+  }
+  return { kind: "unknown", attempts, status: error.status };
+}

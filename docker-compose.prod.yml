@@ -42,6 +42,9 @@ services:
       # `fanchive embed` and the API read the same folder with no flags.
       SEMANTIC_MODEL: ${SEMANTIC_MODEL:-}
       DATA_DIR: /data
+      # The fact-check route (DESIGN 10.1, 3-3): off unless AGENT_ENABLED=1; on with v0.5.0.
+      # No server-side key: visitors send their own.
+      AGENT_ENABLED: ${AGENT_ENABLED:-}
       MODELS_DIR: /data/models
     volumes:
       - ./data/models:/data/models:ro # written only by `fanchive models fetch` (DESIGN 10.1)

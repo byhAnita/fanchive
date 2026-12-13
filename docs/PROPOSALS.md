@@ -13,3 +13,15 @@ Changes deliberately not made, each with the measurement that would settle it.
 - **What**: drop posts from the vector list whose cosine distance to the query is above a threshold, so `sort=semantic` stops returning 50 posts for a query the archive has nothing on (DESIGN 10.1, step 2 details).
 - **Why not now**: the eval set (31 queries) only scores the top 10, and every query in it has a relevant post. A threshold picked without a measurement would drop relevant posts for short texts, which sit at odd distances (the 🐈 post, *hubness*, 3-2 results).
 - **What would settle it**: add 5-10 queries with no relevant post to `eval/search.jsonl`, then print, per query, the distance of the best relevant post and of the 10th result. A threshold is worth having if one value keeps recall@10 where it is and empties most no-answer queries.
+
+## An index for claim bigrams
+
+- **What**: a `pg_trgm` GIN index on `text_norm` / `title_norm` (or a table of each post's bigrams) so `bigram_list()` stops running one `strpos` per piece per post (DESIGN 10.1, 3-3 live smoke run).
+- **Why not now**: 325 posts; the whole statement takes a few ms, far below the LLM call's second. An index is one more thing to migrate and keep in step with `normalize()`.
+- **What would settle it**: time `bigram_list()` with `EXPLAIN ANALYZE` on a 300-character claim after Phase 4 adds sources. Worth it once it passes ~50 ms, or ~5% of a verify's latency.
+
+## Claims a fan would write, for the claim eval
+
+- **What**: add 10-20 claims to `eval/claims.jsonl` written as a fan would say them (paraphrased, nicknames, English), not from the posts' wording.
+- **Why not now**: the 91 lines were just checked by Yuhan; new lines need her review too.
+- **What would settle it**: run `bigram top 6 + vector 2` against `vector only` and `bigram only` on the new lines. If the vector slots catch most paraphrases the bigrams miss, keep the split; if not, consider asking the model to rewrite the claim into search words first (one more call per verify).

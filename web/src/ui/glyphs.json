@@ -9,5 +9,15 @@
   "about": "ℹ️",
   "dark": "🌙",
   "light": "☀️",
-  "zh": "中"
+  "zh": "中",
+  "check": "⚖️",
+  "supported": "✅",
+  "contradicted": "❌",
+  "noEvidence": "❔",
+  "key": "🔑",
+  "guide": "💡",
+  "warning": "⚠️",
+  "renew": "🔄",
+  "lock": "🔒",
+  "usage": "📊"
 }

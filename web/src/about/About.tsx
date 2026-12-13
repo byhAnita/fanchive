@@ -136,6 +136,19 @@ export function About({ pack }: { pack: WebPack }) {
         )}
       </section>
 
+      {!IS_STATIC && (
+        <section>
+          <h2>{t("about.check.title")}</h2>
+          <p>{t("about.check.p1")}</p>
+          <p>{t("about.check.p2")}</p>
+          <p>{t("about.check.p3")}</p>
+          <p>{t("about.check.p4")}</p>
+          <p>
+            <Link to="/check">{t("home.check")}</Link>
+          </p>
+        </section>
+      )}
+
       <section>
         <h2>{t("about.privacy.title")}</h2>
         <p>{t("about.privacy.p1")}</p>

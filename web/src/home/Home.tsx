@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router";
 import { useSources } from "../api/client";
 import { IS_STATIC } from "../api/mode";
-import { useT } from "../display/DisplayContext";
+import { useLang, useT } from "../display/DisplayContext";
 import { PACK } from "../pack";
 import { SearchBar } from "../search/SearchBar";
 import { boxQuery, searchHref } from "../search/url";
@@ -13,6 +13,7 @@ import styles from "./Home.module.css";
 
 export function Home() {
   const t = useT();
+  const lang = useLang();
   const sources = useSources();
   const navigate = useNavigate();
   return (
@@ -39,6 +40,19 @@ export function Home() {
             {"\u203a"}
           </span>
         </Link>
+        {/* The fact-check needs the server (DESIGN 10.1, 3-4 details): no card in static mode. */}
+        {!IS_STATIC && (
+          <Link className={styles.fromStart} to="/check">
+            <Glyph name="check" />
+            <span className={styles.fromStartText}>
+              <strong>{t("home.check")}</strong>
+              <span>{t("home.check.note", { name: PACK.display_name[lang] })}</span>
+            </span>
+            <span className={styles.chevron} aria-hidden="true">
+              {"\u203a"}
+            </span>
+          </Link>
+        )}
       </section>
     </>
   );

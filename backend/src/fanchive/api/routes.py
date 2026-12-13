@@ -6,17 +6,25 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import Engine
 
+from fanchive.agent.providers import PROVIDERS
+from fanchive.agent.verify import VerifyResponse, verify
+from fanchive.api.agent import AgentUnavailable, Slots, bearer_key
 from fanchive.api.catalog import get_document, list_sources, ping
 from fanchive.api.ratelimit import TokenBucketLimiter, client_key
 from fanchive.api.schemas import (
+    AgentFailureBody,
     DocumentOut,
     Health,
+    ProviderOut,
     ServiceUnavailable,
     SourceOut,
     TooManyRequests,
+    VerifyRequest,
+    providers_out,
 )
 from fanchive.api.settings import ApiSettings
 from fanchive.search.query import SearchQuery
@@ -89,3 +97,63 @@ def read_sources(engine: EngineDep) -> list[SourceOut]:
 def health(engine: EngineDep) -> Health:
     ping(engine)  # no connection: OperationalError, 503 through the handler in app.py
     return Health(status="ok")
+
+
+def _agent_encoder(request: Request, settings: ApiSettings) -> QueryEncoder:
+    """The encoder, or AgentUnavailable (503) when the agent is off on this server."""
+    encoder: QueryEncoder | None = request.app.state.encoder
+    if not settings.agent_enabled or encoder is None:
+        raise AgentUnavailable("the fact-check is not available on this server")
+    return encoder
+
+
+@router.get("/agent/providers", dependencies=[Cacheable])
+def agent_providers(
+    request: Request, settings: Annotated[ApiSettings, Depends(_settings)]
+) -> list[ProviderOut]:
+    """The providers and models the fact-check accepts (DESIGN 10.1, 3-4 details);
+    503 `agent_unavailable` when the fact-check is off, so the page can say so first."""
+    _agent_encoder(request, settings)
+    return providers_out()
+
+
+@router.post(
+    "/agent/verify",
+    responses={
+        401: {"model": AgentFailureBody, "description": "no usable key, or refused"},
+        402: {"model": AgentFailureBody, "description": "the key has no balance left"},
+        429: {
+            "model": TooManyRequests | AgentFailureBody,
+            "description": "too many checks from this address, or the provider is limiting the key",
+        },
+        502: {"model": AgentFailureBody, "description": "the provider failed or answered badly"},
+        504: {"model": AgentFailureBody, "description": "the provider did not answer in time"},
+    },
+)
+def agent_verify(
+    request: Request,
+    body: VerifyRequest,
+    engine: EngineDep,
+    settings: Annotated[ApiSettings, Depends(_settings)],
+) -> VerifyResponse:
+    """Checks a claim against the archive with the visitor's own key (DESIGN 10.1, 3-3).
+    The key is used for this request only, never stored or logged. `no-store`."""
+    encoder = _agent_encoder(request, settings)
+    key = bearer_key(request.headers.get("authorization"))
+    limiter: TokenBucketLimiter = request.app.state.agent_limiter
+    limiter.check(client_key(request.client.host if request.client else None))
+    slots: Slots = request.app.state.agent_slots
+    client: httpx.Client = request.app.state.llm_client
+    provider = PROVIDERS[body.provider]
+    with slots.hold():
+        return verify(
+            engine,
+            encoder,
+            client,
+            provider,
+            body.model or provider.default_model,
+            key,
+            body.claim,
+            body.lang,
+            timeout_ms=settings.search_timeout_ms,
+        )
