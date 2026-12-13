@@ -26,18 +26,6 @@ Changes deliberately not made, each with the measurement that would settle it.
 - **Why not now**: the 91 lines were just checked by Yuhan; new lines need her review too.
 - **What would settle it**: run `bigram top 6 + vector 2` against `vector only` and `bigram only` on the new lines. If the vector slots catch most paraphrases the bigrams miss, keep the split; if not, consider asking the model to rewrite the claim into search words first (one more call per verify).
 
-## Closed-world contradictions: which reading should the set reward? (labelling rule: Yuhan's call, reopened)
-
-- **What**: in 3-6 c31 "2009年厉娜帮五月天拍了MV" and c34 "厉娜2025年去英国是在夏天" were relabelled `not_enough_evidence` (Yuhan's OK to the 3-5 recommendation): one MV for 青蛙合唱团 does not rule out one for 五月天, and a winter trip does not rule out a summer one, which is the prompt's rule ("cannot be true together").
-- **New evidence (EVAL.md, run J)**: with the whole archive the model answers `contradicted` on these two in 5 of 6 answers, with reasons a fan would accept ("the 2009-07-09 blog says the MV was for 青蛙合唱团, not 五月天"). It reads "the MV" and "the trip" as the one the posts describe. Under the new labels the test split scores 94.2%, under the old 97.5%, with the same answers.
-- **What would settle it**: Yuhan picks the reading a fan wants. (a) Keep the new labels and tighten nothing (the model's answers count as misses); (b) go back to the old labels, since a fan asking about "the" trip means the one in the posts; (c) keep the labels and add one prompt line on definite claims ("the trip", "the MV") so the model says which post it read them as, measured on dev first. I lean (b): the reasons are right for the reader, and the rule would be changed to match, in one prompt line measured on dev.
-
-## English dev claims: drafts waiting for Yuhan's check
-
-- **What**: 10 English dev claims (c61-c70) in `eval/claims-draft.jsonl`, `checked: false`, drafted from posts no other claim uses; `eval claims` does not load that file. Retrieve-8 finds a gold post for 2 of their 8 gold-bearing claims (indicative: the labels are unchecked).
-- **Why it still matters with the whole archive**: dev has 1 English claim of 20, so nothing English is measured on dev; and retrieval is still the fallback past the size guard (DESIGN 10.1, 3-6), where English claims fail.
-- **What would settle it**: Yuhan checks the ten; they move into `claims.jsonl`; then one dev run with the shipped path, and `--context retrieved --no-llm` (free) with and without the rule "a claim with no CJK character gets all 8 slots from the vector list".
-
 ## The first check on a new key, measured
 
 - **What**: each visitor's first check sends the archive uncached: about 17,900 input tokens, **about $0.0027 by calculation** from the price table. Not measured: the eval key had the archive cached from earlier runs, and DeepSeek's cache lifetime is not documented in what we read.

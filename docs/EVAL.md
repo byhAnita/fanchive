@@ -1,4 +1,4 @@
-# Fact-check evaluation (Phase 3, items 3-5 and 3-6)
+# Fact-check evaluation (Phase 3, items 3-5 to 3-7)
 
 How well the fact-check (核实一句话, `POST /api/agent/verify`) judges a sentence against the archive, what it costs, and where it fails. Numbers only, no pass/fail. Design: DESIGN 10.1 "3-5 details"; command: `fanchive eval claims`.
 
@@ -6,9 +6,9 @@ How well the fact-check (核实一句话, `POST /api/agent/verify`) judges a sen
 
 ## The set
 
-- `eval/claims.jsonl`: 60 claims, 20 per label (`supported`, `contradicted`, `not_enough_evidence`); dev 20 (7/7/6), test 40 (13/13/14). Since 3-6: 20/18/22, test 13/11/16 (c31 and c34 relabelled, below); runs A-H were scored with the old labels. Each claim names its gold posts (the posts that settle it) by stable key.
+- `eval/claims.jsonl`: 60 claims, 20 per label (`supported`, `contradicted`, `not_enough_evidence`); dev 20 (7/7/6), test 40 (13/13/14). In 3-6 c31 and c34 were relabelled (20/18/22, run J); in 3-7 they went back, and ten English dev claims (c61-c70) were added: now 70 claims, 25/23/22, dev 30 (12/10/8), test 40 (13/13/14). Each claim names its gold posts (the posts that settle it) by stable key.
 - Drafted by Claude from the posts only (DESIGN 10.1, "3-1 details"), every line checked by Yuhan (91 lines across both eval sets, 87 right as drafted). Four claims she knows to be false in the world stay `not_enough_evidence`, because no post says so: the fact-check judges the archive, not the world.
-- Languages: dev 19 Chinese + 1 English; test 32 Chinese + 8 English. The dev split has too few English claims to tune anything English on (see "What the numbers do not show").
+- Languages: dev 19 Chinese + 11 English (since 3-7); test 32 Chinese + 8 English. c61-c70 were checked by Claude against the post text and moved in on Yuhan's OK without her reading each line (their `note` says so).
 - Written from the posts' own wording, which flatters word-overlap retrieval. A fan's paraphrase is not in the set (PROPOSALS, "Claims a fan would write").
 
 ## How a run works
@@ -55,7 +55,7 @@ Six runs: 35, 31, 34, 33, 33, 33 of 40, mean 83.0%. Per label in B: `supported` 
 The misses, read one by one (B and B2):
 
 - **Retrieval missed the gold post (c09, c14, c33; every run).** All three are English claims. The bigram list matches Latin words as substrings ("in", "she", "to") and its 6 slots push the vector list's right post out; for c33 the gold post is 5th on the vector list and not among the 8 given. The model then answered correctly from what it was given ("none of the posts mention a trip to Bangkok").
-- **Labels that assume the posts list everything (c31; c34 in one run).** c31 "2009年厉娜帮五月天拍了MV" is labelled `contradicted` because the post says the MV was for 青蛙合唱团; the prompt defines contradicted as "cannot be true together", and one MV does not rule out another. The model's `not_enough_evidence` follows our rule. A labelling question for Yuhan (PROPOSALS, "Closed-world contradictions").
+- **Labels that assume the posts list everything (c31; c34 in one run).** c31 "2009年厉娜帮五月天拍了MV" is labelled `contradicted` because the post says the MV was for 青蛙合唱团; the prompt defines contradicted as "cannot be true together", and one MV does not rule out another. The model's `not_enough_evidence` follows our rule. A labelling question for Yuhan; settled in 3-7 (below).
 - **Needs two posts (c20; every run).** "2026年6月13日厉娜在北京有一场活动" is settled by "613" in one post and "倒计时18天 北京见" in another; the model found only the first among the 8.
 - **Unstable (c13, c16, c28, c34, c49 changed verdict between runs).** c13 and c16 sit on an inference the posts leave implicit (豆豆 is a dog only by an emoji in one post). c49 "首张专辑的名字叫《广州爱情故事》" once became `supported`: the post says the song is the album's lead single, and the model stepped from there to the album's name.
 
@@ -86,11 +86,26 @@ Yuhan approved the 3-5 proposals on 2026-12-13 (DESIGN 10.1, "3-6 details"): the
 | I | dev | shipped (3-6) | 20/20; citation precision 17/17 | $0.0027 | 866 / 994 ms |
 | J | test | shipped (3-6), 3 runs | 38, 36, 39 / 40 (mean 94.2%) with the new labels; 40, 38, 39 (97.5%) with the 3-5 labels | $0.0167 | 881-891 / 1009-1047 ms |
 
-- **The relabel and the model disagree.** With the whole archive the model calls c31 and c34 `contradicted` in 5 of 6 answers, with reasons a fan would accept: "the 2009-07-09 blog says the MV was for 青蛙合唱团, not 五月天"; "the 2025-02-07 post says 剑桥的冬天, so the trip was in winter". It reads "the MV" and "the trip" as the one the posts describe; the prompt's rule ("cannot be true together") says otherwise. With retrieve-8 it had answered `not_enough_evidence` on c31 every time and on c34 once. So the label change cost these runs 5 points without the model changing; which reading the set should reward is Yuhan's call again (PROPOSALS, "Closed-world contradictions").
+- **The relabel and the model disagree.** With the whole archive the model calls c31 and c34 `contradicted` in 5 of 6 answers, with reasons a fan would accept: "the 2009-07-09 blog says the MV was for 青蛙合唱团, not 五月天"; "the 2025-02-07 post says 剑桥的冬天, so the trip was in winter". It reads "the MV" and "the trip" as the one the posts describe; the prompt's rule ("cannot be true together") says otherwise. With retrieve-8 it had answered `not_enough_evidence` on c31 every time and on c34 once. So the label change cost these runs 5 points without the model changing; which reading the set should reward went back to Yuhan; settled in 3-7 (below).
 - **The other misses**: c17 and c28 once each became `not_enough_evidence` (run 2).
 - **The retry worked once**: run 3 made 41 calls for 40 claims; c20's first reply was unreadable and the second was right. 0 failed claims in 120.
 - **First check on a key**: the dev run's first claim was already 99% cached (17,664 of 17,873 input tokens), because this key had sent the same archive minutes before. The uncached first check (about $0.0027) is still a calculation, not a measurement.
-- **English drafts** (`eval/claims-draft.jsonl`, 10 dev claims not yet checked by Yuhan, so indicative only): retrieve-8 finds a gold post for 2 of the 8 claims that have one, the same weakness as in the test split. Nothing to retrieve with the whole archive.
+- **English drafts** (c61-c70, then unchecked drafts; in `claims.jsonl` since 3-7): retrieve-8 finds a gold post for 2 of the 8 claims that have one, the same weakness as in the test split. Nothing to retrieve with the whole archive.
+
+## 3-7: the closed-world reading in the prompt (K, L)
+
+Yuhan chose option (b) on 2026-12-13 (DESIGN 10.1, "3-7 details"): c31 and c34 back to `contradicted`, and one prompt line under `contradicted` saying that a claim about one event is about the event the documents describe, so another date, season, place or person contradicts it. c26's two MV posts moved from gold to near (they are gold for c31, and no post may be gold in both splits). c61-c70 joined dev. Shipped path, no flags:
+
+| Run | Split | Setup | Accuracy | Cost (est.) | LLM latency median / p90 |
+|---|---|---|---|---|---|
+| K | dev (30) | 3-7 prompt | 29/30; citation precision 26/28 | $0.0069 | 927 / 1027 ms |
+| L | test | 3-7 prompt, 3 runs | 39, 40, 40 / 40 (mean 99.2%) | $0.0170 | 842-888 / 996-1011 ms |
+
+- **Against run J under the same labels** (97.5%): 99.2%. c31 and c34 right in all three runs.
+- **The new line reached too far once**: c49 ("首张专辑的名字叫《广州爱情故事》", not enough evidence) was answered `contradicted` in run 1 ("the post only says it is the lead song, which shows the claim is not true"), right in runs 2 and 3. Watch it; one in three is not enough to change the line.
+- **c69 (Spotify) held**: the post lists three platforms; the model answered `not_enough_evidence`, so the line did not turn "a list without X" into a contradiction.
+- **The dev miss, c06**, is a quoting slip: the right verdict, but the quote was not word for word, so the server dropped it and the verdict fell to `not_enough_evidence` (the downgrade rule, 3-3). It passed in run I.
+- **English dev claims**: 10 of 10 right (5 supported, 3 contradicted, 2 not enough evidence).
 
 ## Found on the way
 
@@ -100,7 +115,7 @@ Yuhan approved the 3-5 proposals on 2026-12-13 (DESIGN 10.1, "3-6 details"): the
 ## What the numbers do not show
 
 - Claims written the way fans write them (paraphrase, nicknames, mixed language): the set's claims reuse the posts' words.
-- English: 1 dev claim, 8 test claims. Any English-specific fix would be chosen on the test split; PROPOSALS, "English claims in the dev split".
+- English: 11 dev claims since 3-7, all right in run K; checked by Claude, not line by line by Yuhan.
 - Variance beyond three runs; one model family (DeepSeek only, Yuhan's decision for Phase 3).
 - The live route's own path (rate limit, CORS, the visitor's network): checked once live in v0.5.0, not here.
 - Whether the reasons read well. Language and D-labels are counted; tone and accuracy of wording need a reader.

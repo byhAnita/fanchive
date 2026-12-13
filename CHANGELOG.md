@@ -2,13 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
-## Unreleased
+## 0.6.0 (2026-12-13)
 
-- Fact-check: the model reads the whole archive (every post, oldest first, placed before the sentence so DeepSeek caches it) instead of the 8 posts retrieval picks; retrieval stays as the fallback past a size guard and as the server switch `AGENT_CONTEXT=retrieved`. Test split accuracy 94.2% (97.5% with the earlier labels) against 83% (`docs/EVAL.md`).
+- Fact-check: the model reads the whole archive (every post, oldest first, placed before the sentence so DeepSeek caches it) instead of the 8 posts retrieval picks; retrieval stays as the fallback past a size guard and as the server switch `AGENT_CONTEXT=retrieved`. Test split accuracy 99.2% against 83% for 0.5.0 (`docs/EVAL.md`, runs L and G).
+- Fact-check: a claim about one event (an MV, a trip) is read as the event the posts describe, so another date, season, place or person contradicts it.
 - Fact-check: a reply that is not the JSON asked for is retried once, like a blank one.
 - The result says the model read all posts instead of listing them; About explains that the first check with a key costs more.
 - `fanchive eval claims`: the shipped path is the default (`--context all`, layout follows it).
-- Eval set: c31 and c34 relabelled, c26 gets two gold posts; ten English dev claims drafted for review.
+- Eval set: ten English dev claims (dev is now 30); c26's two MV posts noted as near.
 
 ## 0.5.0 (2026-12-13)
 

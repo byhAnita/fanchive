@@ -62,16 +62,17 @@ def write(tmp_path: Path, name: str, rows: list[dict]) -> Path:
 
 
 def test_the_claim_set_has_the_labels_yuhan_checked():
-    """20 of each at 3-1; c31 and c34 relabelled not_enough_evidence in 3-6 (closed-world
-    contradictions, DESIGN 10.1)."""
+    """20 of each at 3-1 (c31/c34 relabelled in 3-6 and back in 3-7), plus the ten
+    English dev claims of 3-7: 5 supported, 3 contradicted, 2 not enough evidence."""
     labels = Counter(case.label for case in load_claims(EVAL_DIR))
-    assert labels == {"supported": 20, "contradicted": 18, "not_enough_evidence": 22}
+    assert labels == {"supported": 25, "contradicted": 23, "not_enough_evidence": 22}
 
 
-def test_the_dev_split_is_seven_seven_six_and_the_rest_is_test():
+def test_the_dev_split_is_twelve_ten_eight_and_the_rest_is_test():
+    """7/7/6 at 3-1, plus c61-c70 (English) in 3-7."""
     claims = load_claims(EVAL_DIR)
     dev = Counter(case.label for case in claims if case.split == "dev")
-    assert dev == {"supported": 7, "contradicted": 7, "not_enough_evidence": 6}
+    assert dev == {"supported": 12, "contradicted": 10, "not_enough_evidence": 8}
     assert sum(case.split == "test" for case in claims) == 40
 
 
