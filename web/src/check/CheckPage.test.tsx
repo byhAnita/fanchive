@@ -10,7 +10,7 @@ import { SOURCES } from "../test/fixtures";
 import { renderRoute } from "../test/render";
 import { GLYPHS } from "../ui/Glyph";
 import { forgetAllKeysInMemory, storageKey } from "./keyStore";
-import { keepCheck } from "./session";
+import { clearUsage, keepCheck } from "./session";
 
 const CANARY = "sk-CANARY-7f3a9c";
 const ID1 = "00000000-0000-0000-0000-0000000000a1";
@@ -112,6 +112,7 @@ let spies: { mock: { calls: unknown[][] } }[] = [];
 beforeEach(() => {
   forgetAllKeysInMemory();
   keepCheck(null);
+  clearUsage();
   spies = CONSOLE.map((name) => vi.spyOn(console, name));
 });
 
@@ -542,6 +543,130 @@ describe("errors", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(zh["error.unreachable.title"]);
     expectNoCanaryOutsideTheHeader(calls);
+  });
+});
+
+describe("session usage in the panel", () => {
+  /** The figure under a label in the usage block. */
+  function figure(panel: HTMLElement, label: keyof typeof zh): string {
+    const term = within(panel).getByText(zh[label], { selector: "dt" });
+    return term.nextElementSibling?.textContent ?? "";
+  }
+
+  function usage(over: Partial<VerifyResponse["usage"]>): VerifyResponse {
+    return answer({ usage: { ...answer().usage, ...over } });
+  }
+
+  /** Replies in turn, the last one repeated. */
+  function replies(...list: Reply[]): Reply {
+    let n = 0;
+    return () => {
+      const r = list[Math.min(n++, list.length - 1)];
+      if (r === undefined) throw new Error("no reply given");
+      return typeof r === "function"
+        ? r()
+        : Promise.resolve(new Response(JSON.stringify(r[1]), { status: r[0] }));
+    };
+  }
+
+  function again(form: { claim: HTMLElement; submit: HTMLElement }, text: string) {
+    fireEvent.change(form.claim, { target: { value: text } });
+    fireEvent.click(form.submit);
+  }
+
+  it("shows dashes and no list before the first check", async () => {
+    stub([200, answer()]);
+    await openForm();
+    const { panel } = openPanel();
+    expect(within(panel).getByRole("heading", { name: zh["check.usage.title"] })).toBeTruthy();
+    within(panel).getByText(zh["check.usage.empty"]);
+    expect(figure(panel, "check.usage.checks")).toBe("0");
+    for (const label of ["check.usage.average", "check.usage.cache", "check.usage.total"] as const) {
+      expect(figure(panel, label)).toBe("\u2014");
+    }
+    expect(within(panel).queryByRole("list", { name: zh["check.usage.list"] })).toBeNull();
+  });
+
+  it("sums this tab's checks: count, average time, pooled cache rate, cost, newest first in a scrolling list", async () => {
+    stub(
+      replies(
+        [200, usage({ reported_model: "first-model", total_ms: 1000, input_tokens: 1000, cached_input_tokens: 900, cost_usd: 0.0001 })],
+        [200, usage({ reported_model: "second-model", total_ms: 3000, input_tokens: 3000, cached_input_tokens: 0, cost_usd: 0.0002 })],
+      ),
+    );
+    const form = await check();
+    await screen.findByText("first-model");
+    again(form, "another claim");
+    await screen.findByText("second-model");
+    const { panel } = openPanel();
+    expect(figure(panel, "check.usage.checks")).toBe("2");
+    expect(figure(panel, "check.usage.average")).toBe(format(zh["check.usage.time"], { s: "2.0" }));
+    expect(figure(panel, "check.usage.cache")).toBe("23%"); // 900 / 4000, not the mean of 90% and 0%
+    expect(figure(panel, "check.usage.total")).toBe("$0.00030");
+    expect(within(panel).queryByText(zh["check.usage.unknownCosts"].slice(0, 3), { exact: false })).toBeNull();
+    const list = within(panel).getByRole("list", { name: zh["check.usage.list"] });
+    expect(list.tabIndex).toBe(0);
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent?.includes("second-model"))).toEqual([true, false]);
+    expect(rows[0]?.textContent).toContain(format(zh["check.usage.rowCache"], { p: "0%" }));
+    expect(rows[1]?.textContent).toContain(format(zh["check.usage.rowCache"], { p: "90%" }));
+    expect(rows[1]?.textContent).toContain("$0.00010");
+    expect(rows[1]?.textContent).toMatch(/\d\d:\d\d:\d\d/);
+  });
+
+  it("lists a failed check that made calls, and a call with no answer, as unknown costs", async () => {
+    stub(
+      replies(
+        [200, { ...usage({ cost_usd: 0.0001 }), attempts: 2 }],
+        [502, { detail: "x", type: "bad_model_output", attempts: 2 }],
+        () => Promise.reject(new TypeError("down")),
+      ),
+    );
+    const form = await check();
+    await screen.findByText("deepseek-flash-served");
+    again(form, "second");
+    await screen.findByRole("alert");
+    again(form, "third");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain(zh["error.unreachable.title"]));
+    const { panel } = openPanel();
+    expect(figure(panel, "check.usage.checks")).toBe(
+      "3" + format(zh["check.usage.attempts"], { n: 4 }), // 2 + 2 calls known; the unanswered one unknown
+    );
+    expect(figure(panel, "check.usage.total")).toBe("$0.00010");
+    within(panel).getByText(format(zh["check.usage.unknownCosts"], { n: 2 }));
+    const rows = within(within(panel).getByRole("list", { name: zh["check.usage.list"] })).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((r) => r.textContent?.includes(zh["check.usage.failed"]))).toHaveLength(2);
+  });
+
+  it("does not list a refused key, an empty balance or our own rate limit: none is billed", async () => {
+    stub(
+      replies(
+        [401, { detail: "x", type: "provider_auth", attempts: 1 }],
+        [402, { detail: "x", type: "provider_balance", attempts: 1 }],
+        [429, { detail: "x", type: "rate_limited" }],
+      ),
+    );
+    const form = await check();
+    await screen.findByRole("dialog");
+    closePanel();
+    again(form, "second");
+    await screen.findByText(zh["check.error.balance.title"], { exact: false });
+    again(form, "third");
+    await screen.findByText(zh["check.error.rateLimited.title"], { exact: false });
+    const { panel } = openPanel();
+    expect(figure(panel, "check.usage.checks")).toBe("0");
+    within(panel).getByText(zh["check.usage.empty"]);
+  });
+
+  it("keeps the usage when the page is left and opened again in the tab", async () => {
+    stub([200, answer()]);
+    const view = await check();
+    await screen.findByText("deepseek-flash-served");
+    view.unmount();
+    await openForm();
+    const { panel } = openPanel();
+    expect(figure(panel, "check.usage.checks")).toBe("1");
   });
 });
 

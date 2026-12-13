@@ -7,6 +7,7 @@ import { fetchProviders, postVerify } from "../api/agent";
 import type { ModelOut, ProviderOut, VerifyResponse } from "../api/agent";
 import { useSources } from "../api/client";
 import { describeCheckError } from "../api/errors";
+import { ApiError, NetworkError } from "../api/failures";
 import type { CheckProblem, CheckProblemKind } from "../api/errors";
 import { IS_STATIC } from "../api/mode";
 import { useLoad } from "../api/useLoad";
@@ -20,10 +21,30 @@ import { CheckResult } from "./CheckResult";
 import { CLAIM_MAX, codePoints } from "./cost";
 import { KeyPanel } from "./KeyPanel";
 import { forgetKey, loadKey, saveKey } from "./keyStore";
-import { keepCheck, lastCheck } from "./session";
+import { keepCheck, lastCheck, recordUsage, usageLog } from "./session";
+import type { UsageEntry } from "./session";
 import styles from "./Check.module.css";
 
 /** Title and body of each problem shown as a card (key_refused sits under the key field). */
+/** Calls the server says it made before failing: those may be billed. 0 when the body does not say. */
+function failedCalls(error: unknown): number {
+  if (!(error instanceof ApiError) || typeof error.body !== "object" || error.body === null) {
+    return 0;
+  }
+  const attempts = (error.body as { attempts?: unknown }).attempts;
+  return typeof attempts === "number" && attempts > 0 ? attempts : 0;
+}
+
+/** The usage entry for a failed check, or null when no call can have been made. */
+function failureEntry(error: unknown, model: string): UsageEntry | null {
+  const blank = { at: Date.now(), model, ok: false, totalMs: null, inputTokens: null, cachedTokens: null, costUsd: null };
+  if (error instanceof NetworkError) {
+    return { ...blank, calls: null }; // no answer: unknown whether the provider was called
+  }
+  const calls = failedCalls(error);
+  return calls > 0 ? { ...blank, calls } : null;
+}
+
 const CARD: Record<Exclude<CheckProblemKind, "key_refused" | "unknown">, [MessageKey, MessageKey]> = {
   balance: ["check.error.balance.title", "check.error.balance.body"],
   rate_limited: ["check.error.rateLimited.title", "check.error.rateLimited.body"],
@@ -147,6 +168,7 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<VerifyResponse | null>(() => lastCheck()?.result ?? null);
   const [problem, setProblem] = useState<CheckProblem | null>(null);
+  const [usage, setUsage] = useState(usageLog);
   const controller = useRef<AbortController | null>(null);
 
   // Leaving the page stops the wait; the call itself may still be billed.
@@ -226,9 +248,28 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
       );
       setResult(answer);
       keepCheck({ claim: sent, result: answer });
+      const u = answer.usage;
+      recordUsage({
+        at: Date.now(),
+        model: u.reported_model ?? u.model,
+        ok: true,
+        calls: answer.attempts,
+        totalMs: u.total_ms,
+        inputTokens: u.input_tokens,
+        cachedTokens: u.cached_input_tokens,
+        costUsd: u.cost_usd,
+      });
+      setUsage(usageLog());
     } catch (error) {
       if (!call.signal.aborted) {
         const found = describeCheckError(error, navigator.onLine);
+        // A refused key or an empty balance is not billed: nothing to list.
+        const billable = found.kind !== "key_refused" && found.kind !== "balance";
+        const entry = billable ? failureEntry(error, model.id) : null;
+        if (entry !== null) {
+          recordUsage(entry);
+          setUsage(usageLog());
+        }
         setProblem(found);
         if (found.kind === "key_refused") {
           setPanelOpen(true); // the fix is in the panel; the message waits there
@@ -295,6 +336,7 @@ function CheckForm({ providers }: { providers: ProviderOut[] }) {
           keyValue={key}
           remembered={remembered}
           keyRefused={keyRefused}
+          usage={usage}
           onProvider={changeProvider}
           onModel={setModelId}
           onKey={changeKey}

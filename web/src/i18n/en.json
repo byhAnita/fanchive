@@ -212,5 +212,16 @@
   "check.guide.step4": "Copy the key and paste it into the field above.",
   "check.tip.share": "Don't share your key, or others can spend your balance.",
   "check.tip.lost": "Lost or leaked it? Delete the old key on the {provider} platform and make a new one.",
-  "check.tip.kept": "The key stays in this tab only and is gone when you close it; tick “Remember on this device” to keep it in this browser."
+  "check.tip.kept": "The key stays in this tab only and is gone when you close it; tick “Remember on this device” to keep it in this browser.",
+  "check.usage.title": "This session",
+  "check.usage.checks": "Checks",
+  "check.usage.average": "Average time",
+  "check.usage.cache": "Cache hits",
+  "check.usage.total": "Estimated cost",
+  "check.usage.unknownCosts": "{n} more with unknown cost; the total counts only the known ones.",
+  "check.usage.empty": "No checks in this tab yet.",
+  "check.usage.list": "Each check",
+  "check.usage.rowCache": "cache {p}",
+  "check.usage.failed": "failed",
+  "check.usage.foot": "Kept in this tab only and cleared on reload. Costs are this site's estimate from the price table; {provider}'s bill is what counts."
 }

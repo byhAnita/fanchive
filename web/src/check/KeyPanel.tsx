@@ -1,5 +1,5 @@
 // The key panel (DESIGN 10.1, "Settings panel for the key"): provider, model,
-// key, remember / forget, and a short guide to getting a key. /check shows only
+// key, remember / forget, a short guide to getting a key, and this tab's usage. /check shows only
 // the task and a status row that opens this.
 import { useEffect, useId, useRef, useState } from "react";
 import type { ModelOut, ProviderOut } from "../api/agent";
@@ -10,6 +10,8 @@ import ui from "../ui/controls.module.css";
 import sheet from "../ui/sheet.module.css";
 import { costRatio } from "./cost";
 import styles from "./KeyPanel.module.css";
+import type { UsageEntry } from "./session";
+import { UsageBlock } from "./UsageBlock";
 
 interface Props {
   providers: ProviderOut[];
@@ -19,6 +21,7 @@ interface Props {
   keyValue: string;
   remembered: boolean;
   keyRefused: boolean;
+  usage: readonly UsageEntry[];
   onProvider: (name: string) => void;
   onModel: (id: string) => void;
   onKey: (value: string) => void;
@@ -215,6 +218,8 @@ export function KeyPanel(props: Props) {
               </li>
             </ul>
           </section>
+
+          <UsageBlock provider={provider} entries={props.usage} headingId={`${ids}-usage`} />
 
           <p className={styles.note}>{t("check.disclosure", { provider: name })}</p>
         </div>

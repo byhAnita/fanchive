@@ -212,5 +212,16 @@
   "check.guide.step4": "复制这个密钥，粘贴到上面的输入框。",
   "check.tip.share": "不要把密钥给别人，否则余额可能被别人用掉。",
   "check.tip.lost": "密钥丢了或泄露了？在 {provider} 平台删掉旧密钥，再建一个新的。",
-  "check.tip.kept": "密钥只留在这个标签页，关掉就没了；勾选「记住在这台设备上」才会存进这台设备的浏览器。"
+  "check.tip.kept": "密钥只留在这个标签页，关掉就没了；勾选「记住在这台设备上」才会存进这台设备的浏览器。",
+  "check.usage.title": "本次用量",
+  "check.usage.checks": "核实次数",
+  "check.usage.average": "平均用时",
+  "check.usage.cache": "缓存命中",
+  "check.usage.total": "估算费用",
+  "check.usage.unknownCosts": "另有 {n} 次费用未知，总额只算了已知的部分。",
+  "check.usage.empty": "这个标签页还没有核实过。",
+  "check.usage.list": "每次核实",
+  "check.usage.rowCache": "缓存 {p}",
+  "check.usage.failed": "失败",
+  "check.usage.foot": "只记在这个标签页，刷新就清空。费用是本站按价格表估算的，以 {provider} 的账单为准。"
 }
