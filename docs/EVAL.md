@@ -42,6 +42,7 @@ All runs 2026-12-13, `deepseek-flash` unless named, thinking off unless named. C
 | E | test | shipped, **deepseek-v4-pro** | 31/40 | 23/26 | $0.0284 | 1540 / 1825 ms |
 | F | dev | whole archive, **documents first** | 20/20 | n/a | $0.0052 | 1011 / 1331 ms |
 | G | test | whole archive, documents first, 3 runs | 39, 39, 38 / 40 (mean 96.7%) | n/a | $0.0162 | 967-987 / 1097-1262 ms |
+| H | test | retrieve **30**, claim first, 3 runs | 34, 33, 32 / 40 (mean 82.5%) | 25/26 (at 30) | $0.0175 | 731-749 / 837-886 ms |
 
 Every run: 0 reasons with a D-label except one in E (c60, v4-pro); 0 reasons in the wrong language; 0 quotes dropped except 2 in A, 1 in A2 and 2 in D (all dev); 0 downgrades; 2 failed calls in 520: G run 1, c20 (a reply with no valid verdict; the raw reply was not kept then) and B2 run 3, c54 (raw reply kept: valid content, but a full-width comma "，" between two JSON keys, so not JSON; the verdict inside was right).
 
@@ -71,6 +72,8 @@ Same 20/20 on dev, 4x the cost, p90 latency more than doubled. The dev split is 
 With all 325 posts (about 18,000 tokens) the model is right more often: 96.7% over three test runs against 83.3% for retrieve-8. The three English retrieval misses disappear (there is nothing to miss), and c20 is found, since both of its posts are present. The remaining misses: c49 (the album name, `contradicted` in two runs), c28 (one run), and one unreadable reply.
 
 The order of the prompt decides the price. With the claim first, as shipped, the prefix changes on every call and 1.5% is cached: $0.108 per 40 claims. With the documents first, the archive is the same prefix on every call and 94-99% is cached: $0.0054 per 40 claims, close to retrieve-8's $0.0032-0.0066. Latency rises from about 0.7 s to about 1.0 s.
+
+**Is it just more posts? No (run H).** Retrieving 30 posts instead of 8 lifts recall from 23/26 to 25/26 (also 25/26 at 50, measured free with `--no-llm`) but not accuracy: 82.5% over three runs, the same as top 8. c33's post is now among the 30 and c33 is answered right; but c09's post is still not found, c14 (three posts needed) gets two, c20 (two needed) gets one, and c16 has its gold post among the 30 yet stays `not_enough_evidence` in all three runs, while with the whole archive (several posts mention 豆豆) it is right. What the whole archive adds is the *other* posts a claim leans on, not a better rank for the one gold post. So a bigger top-k is not a cheaper middle path.
 
 This is not shipped. It changes the design (retrieval out of the fact-check path, the prompt order, what the page lists), and it has costs this eval cannot see: DeepSeek caches per account, and every visitor uses their own key, so each visitor's first check pays for the whole archive uncached (about $0.0027, calculated); and it only works while the archive fits comfortably in the context window. Written up for Yuhan's decision in PROPOSALS, "The whole archive in the fact-check prompt".
 
