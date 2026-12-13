@@ -269,6 +269,13 @@
   text-overflow: ellipsis;
 }
 
+/* With the whole archive (3-6): one line instead of a list of every post. */
+.readAll {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
 .usage {
   display: flex;
   flex-wrap: wrap;

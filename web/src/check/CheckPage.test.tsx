@@ -59,6 +59,8 @@ function answer(overrides: Partial<VerifyResponse> = {}): VerifyResponse {
     ],
     dropped_quotes: 0,
     attempts: 1,
+    context: "retrieved",
+    given: 2,
     retrieved: [
       { document_id: ID1, published_at: "2008-10-07T12:38:00Z", source_key: "blog", title: null, preview: "preview one" },
       { document_id: ID2, published_at: "2019-01-02T01:00:00Z", source_key: "mirror", title: "T2", preview: "preview two" },
@@ -437,6 +439,21 @@ describe("result", () => {
     expect(links[1]!.textContent).toContain("T2");
     expect(links[1]!.textContent).toContain("preview two");
     expect(links[1]!.textContent).toContain("2019-01-02");
+  });
+
+  it("with the whole archive, says how many posts were read instead of listing them", async () => {
+    stub([200, answer({ context: "all", given: 325, retrieved: [] })]);
+    await check();
+    await screen.findByText(zh["check.verdict.note"]);
+    screen.getByText(format(zh["check.readAll"], { n: 325 }));
+    expect(document.querySelector("details")).toBeNull();
+  });
+
+  it("with retrieved posts, lists them and says nothing about the whole archive", async () => {
+    stub([200, answer()]);
+    await check();
+    await screen.findByText(zh["check.verdict.note"]);
+    expect(screen.queryByText(format(zh["check.readAll"], { n: 2 }))).toBeNull();
   });
 
   it("shows the usage line: served model, tokens, seconds, cost as an estimate", async () => {
