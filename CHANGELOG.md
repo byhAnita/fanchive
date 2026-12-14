@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
-## Unreleased
+## 0.6.1 (2026-12-14)
 
 - Fact-check page: the intro, the cost line and the guide say the model reads every post and that the first check with a key costs more (they still described 0.5.0).
 
