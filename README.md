@@ -4,7 +4,7 @@
 
 Read an idol's public posts in time order, and search them, from your phone. Fans call digging up early posts *考古* ("archaeology"), and platform search is weak at it. Fanchive gathers the posts from several sources into one archive.
 
-> **Status: v0.6.0.** The app is online with search: every post, by year and in order, search by meaning, keyword or regex, answered by a small server, and a fact-check of a sentence against the posts with your own DeepSeek key. See the [roadmap](docs/ROADMAP.md).
+> **Status: v0.6.1.** The app is online with search: every post, by year and in order, search by meaning, keyword or regex, answered by a small server, and a fact-check of a sentence against the posts with your own DeepSeek key. See the [roadmap](docs/ROADMAP.md).
 
 ## Open the app
 

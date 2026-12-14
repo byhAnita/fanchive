@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything.
 
+## 0.6.1 (2026-12-14)
+
+- Fact-check page: the intro, the cost line and the guide say the model reads every post and that the first check with a key costs more (they still described 0.5.0).
+
 ## 0.6.0 (2026-12-13)
 
 - Fact-check: the model reads the whole archive (every post, oldest first, placed before the sentence so DeepSeek caches it) instead of the 8 posts retrieval picks; retrieval stays as the fallback past a size guard and as the server switch `AGENT_CONTEXT=retrieved`. Test split accuracy 99.2% against 83% for 0.5.0 (`docs/EVAL.md`, runs L and G).
